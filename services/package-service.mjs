@@ -10,6 +10,7 @@ import {characterBase,characterPackages,characterRoute} from './character-catalo
 import {installCharacter,inspectCharacter} from './character-install.mjs'
 import {setupCharacterTools} from './character-tools/setup.mjs'
 import {SetupError} from './character-download.mjs'
+import {genesisPackPath,hasGenesisPack} from './genesis-pack.mjs'
 
 const loopback=new Set(['127.0.0.1','::1','::ffff:127.0.0.1'])
 const builds=new Map(Object.keys(characterPackages).map(id=>[characterRoute(id),id]))
@@ -90,6 +91,10 @@ export function packageHandler({root=modelRoot,pack,source,download=downloadVeri
           try{await readMountedFile(key,pack,root,source)}catch{present.delete(key)}
         }))
         for(const name of installed)if(managed[name]?.key)present.add(managed[name].key)
+        // The Genesis 9 pack lives in the private source folder (or an explicit
+        // developer mount); temp pack roots in tests never see a user's install.
+        const genesisRoot=source??pack?join(source??pack,'Addons','genesis'):genesisPackPath()
+        if(await hasGenesisPack(genesisRoot))present.add('genesis9')
         return json(200,{present:[...present],installed:installed.filter(Boolean)})
       }
       try{

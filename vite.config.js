@@ -1,4 +1,5 @@
 import {packageService} from './services/package-service.mjs'
+import {genesisService} from './services/genesis-service.mjs'
 import {epicLocal} from './services/epic-local.mjs'
 import {localMotion} from './services/motion-local.mjs'
 import {projects} from './services/projects.mjs'
@@ -24,7 +25,7 @@ function coffeeServer(server){
 }
 export default defineConfig(({mode,command})=>{
   const web=mode==='web'
-  const plugins=web?[webAssets()]:[epicLocal,packageService,apiKeys,wizardService,projects,localMotion,hairService,clothService,lipService,voiceService]
+  const plugins=web?[webAssets()]:[epicLocal,packageService,genesisService,apiKeys,wizardService,projects,localMotion,hairService,clothService,lipService,voiceService]
   return {
     // A local assistant must use the bridge belonging to this dev checkout.
     // Never emit workstation paths in distributions.
@@ -40,7 +41,7 @@ export default defineConfig(({mode,command})=>{
       {name:'humanoit-coffee',configureServer:coffeeServer,configurePreviewServer:coffeeServer}],
     // Prebundle the lazy wizard’s development JSX runtime so the first open
     // cannot trigger a second Vite optimization and reload the active editor.
-    optimizeDeps:{include:['react','react-dom','react-dom/client','react/jsx-runtime','react/jsx-dev-runtime','lucide-react','clsx','tailwind-merge','three','three/addons/loaders/GLTFLoader.js','three/addons/loaders/OBJLoader.js','three/addons/loaders/DRACOLoader.js','three/addons/libs/meshopt_decoder.module.js','three/addons/controls/OrbitControls.js','three/addons/exporters/GLTFExporter.js','three/addons/exporters/OBJExporter.js','fflate','lucide','meshoptimizer/meshopt_simplifier.module.js','three-mesh-bvh']},
+    optimizeDeps:{include:['react','react-dom','react-dom/client','react/jsx-runtime','react/jsx-dev-runtime','lucide-react','clsx','tailwind-merge','three','three/addons/loaders/GLTFLoader.js','three/addons/loaders/OBJLoader.js','three/addons/loaders/DRACOLoader.js','three/addons/libs/meshopt_decoder.module.js','three/addons/controls/OrbitControls.js','three/addons/environments/RoomEnvironment.js','three/addons/exporters/GLTFExporter.js','three/addons/exporters/OBJExporter.js','fflate','lucide','meshoptimizer/meshopt_simplifier.module.js','three-mesh-bvh']},
     server:{hmr:false,host:'127.0.0.1',port:devPort,strictPort:true,
       watch:{ignored:['**/output/**','**/tmp/hair-research/**']},
       // Local model assets, portraits and research output are never editor resources.

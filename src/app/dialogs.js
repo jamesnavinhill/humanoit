@@ -142,7 +142,8 @@ export function bindDialogs(ctx){
   }
   ctx.changeEngine=()=>{
     const {main,close}=modal('Choose a body engine')
-    for(const [key,name] of Object.entries(engines))main.append(action(name,key==='epic'?'MetaHuman body, face, rig and wardrobe':'Momentum parametric body and pose preview',key==='epic'?'UserRound':'PersonStanding',async()=>{
+    const engineCopy={epic:['MetaHuman body, face, rig and wardrobe','UserRound'],momentum:['Momentum parametric body and pose preview','PersonStanding'],genesis:['DAZ Genesis 9 body, GNM face, strand hair and outfits','PersonStanding']}
+    for(const [key,name] of Object.entries(engines))main.append(action(name,...(engineCopy[key]||['','PersonStanding']),async()=>{
       close()
       if(key!==ctx.s.engine)ctx.task('Preparing model…',()=>ctx.replace(stateFor(undefined,key),{newProject:true,tab:'Body',sub:'Params'}))
     }))
@@ -188,6 +189,12 @@ export function bindDialogs(ctx){
     if(ctx.hairPreview)return ctx.notify('Apply or leave the hairstyle preview before exporting.')
     const {main,close}=modal('Export '+ctx.s.name,{cls:'export-window'})
     const save=(name,description,ico,fn)=>main.append(action(name,description,ico,()=>{close();fn()}))
+    if(ctx.s.engine==='genesis'){
+      save('Editable project','Humanoit file with local Genesis 9 character state','FileBox',()=>ctx.downloadProject())
+      main.append(titleRow('Reference'))
+      save('Viewport image','PNG of the current camera view','Camera',()=>ctx.capture())
+      return
+    }
     const send=kind=>()=>ctx.task('Preparing export…',async()=>{
       const {exportAsset}=await import('./export.js')
       await exportAsset(ctx,kind)

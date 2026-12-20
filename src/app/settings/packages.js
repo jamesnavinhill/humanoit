@@ -36,6 +36,12 @@ export function packagesPage(){
   attr(content.lastChild,{href:'./licenses/index.html',target:'_blank',rel:'noopener'})
   const row=(title,ready,absent='Missing')=>h('li','',span('',title),
     span(ready?'package-ready':'hint',ready?'Installed':ready===false?absent:'Unchecked'))
+  function genesisRow(item,missing){
+    if(!missing?.length)return row(item.title,true)
+    const card=h('li','',h('details','',h('summary','',item.title+' · Optional'),
+      info(item.use+' Build a pack with body-lab/scripts/package_genesis_pack.py, then run node scripts/packages.mjs import-genesis <pack-dir>. It is a local-use licensed content pack and is never downloaded.')))
+    return card
+  }
   async function load(){
     if(signal.aborted)return
     try{
@@ -50,6 +56,7 @@ export function packagesPage(){
         if(id==='textiles'&&missing?.length)
           return h('li','',h('details','',h('summary','',item.title+' · Optional'),
             info(item.use+' Place the nine verified PNGs in Addons/textiles under your private pack. The clothes also work without them.')))
+        if(id==='genesis9')return genesisRow(item,missing)
         return row(item.title,missing&&missing.length===0,['skin','athletic','momentum','stockings'].includes(id)?'Optional':'Missing')
       }),...Object.entries(models).map(([id,item])=>row(item.title,data?.installed?.includes(id))))
       if(!web||currentCompanion()?.connected){

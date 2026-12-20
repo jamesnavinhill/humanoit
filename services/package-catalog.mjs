@@ -21,7 +21,10 @@ export const groups={
     source:'Local material swatches generated with Google Nano Banana from user-supplied references',
     use:'Optional garment surface maps. Import only an authorized local copy and reopen the workspace.'},
   stockings:{title:'Stocking detail',publisher:'Sakura Rabbit',license:'Rights review pending',
-    use:'Fold, weave and tear maps. Only use locally converted files from a source you have permission to use.'}
+    use:'Fold, weave and tear maps. Only use locally converted files from a source you have permission to use.'},
+  genesis9:{title:'Genesis 9 characters',publisher:'DAZ 3D · licensed local content',license:'DAZ EULA · local use only',
+    terms:'./Addons/genesis/NOTICE.txt',source:'Local pack import (not downloadable)',
+    use:'River, Soline and Dylan Genesis 9 characters for the Genesis 9 engine. Import a locally built pack.'}
 }
 // Verify size and digest together, including supported earlier versions.
 export function fileVersions(record){
@@ -81,6 +84,7 @@ export function supportsPackageRoute(path,service){
 export function inventory(present){
   const found=new Set(present)
   return Object.fromEntries(Object.keys(groups).map(id=>{
+    if(id==='genesis9')return [id,{count:1,bytes:0,missing:found.has('genesis9')?[]:['genesis9']}]
     const list=id==='character'?requiredKeys:entries.filter(([,record])=>record.group===id).map(([key])=>key)
     const missing=list.filter(key=>!found.has(key))
     return [id,{count:list.length,bytes:list.reduce((n,key)=>n+files[key].bytes,0),missing}]

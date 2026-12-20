@@ -11,6 +11,7 @@ import files from '../services/pack-files.json' with {type:'json'}
 import {entries,groups,inventory,managed,textileKeys,footsieKeys} from '../services/package-catalog.mjs'
 import {missingCharacter,generatedKeys} from '../services/character-catalog.mjs'
 import {fileURLToPath} from 'node:url'
+import {importGenesisPack,genesisPackPath,verifyGenesisPack} from '../services/genesis-pack.mjs'
 
 export async function checkPack(root,report=console.log,mounted=false,models,source){
   const present=mounted?await availableMountedFiles(root,models,source):await availableFiles(root)
@@ -114,6 +115,9 @@ if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
     console.log('Installed verified local library package',item.title)
   }else if(action==='import-textiles'&&dir){
     console.log('Verified local textile maps at',await importTextiles(dir))
+  }else if(action==='import-genesis'&&dir){
+    const result=await importGenesisPack(dir,genesisPackPath())
+    console.log('Installed Genesis 9 pack at '+result.path+' ('+result.files+' files, '+(result.bytes/1e6).toFixed(1)+' MB, '+result.characters.join(', ')+')')
   }else if(['import','import-parts'].includes(action)&&dir){
     await importPack(dir,target??epicRoot,{partial:action==='import-parts'})
     console.log('Prepared local pack at '+(target??epicRoot))
@@ -126,5 +130,5 @@ if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
       console.log(item.title+' · '+status+' · optional')
     }
     if(!valid)process.exitCode=1
-  }else throw Error('Use check [pack], import <prepared-pack> [new-destination], import-textiles <folder>, import-footsie2 <runtime> or import-footsie2-profile <folder>.')
+  }else throw Error('Use check [pack], import <prepared-pack> [new-destination], import-genesis <pack-dir>, import-textiles <folder>, import-footsie2 <runtime> or import-footsie2-profile <folder>.')
 }

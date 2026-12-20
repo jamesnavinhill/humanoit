@@ -21,8 +21,13 @@ import {crops} from '../studio/view.js'
 import {bodyParams,bodyBlend,customBody,surveyPanel} from './body-panel.js'
 import {partsPanel,posePanel,stylePanel} from './parts.js'
 import {headPanel} from './face-panel.js'
+import {genesisPanel} from '../genesis/panels.js'
 export function pages(ctx){
   const epic=ctx.s.engine==='epic'
+  if(ctx.s.engine==='genesis')return {
+    Body:['Params'],Face:['Identity','Expression'],Eyes:['Iris','Gaze'],Hair:['Hairstyle'],
+    Style:['Skin','Scene'],Clothing:['Outfit'],Pose:['Motion']
+  }
   return {
     Body:epic?['Params','Sculpt','Blend','Measure']:['Params','Blend'],
     Face:['Shape','Precision','Transform','Sculpt','Blend','Features','Expression','Measure'],
@@ -83,7 +88,10 @@ export function shell(ctx){
   }
   const props=tool('PanelRight','Toggle inspector',()=>ctx.drawer('inspector'),'puck right-open')
   const rack=div('stage-left floating',drawer)
-  const cloth=toggle('Show clothing',false,on=>ctx.edit(s=>{s.look.clothing=on},'commit',{panel:ctx.tab==='Clothing'}),'show-clothes')
+  const cloth=toggle('Show clothing',false,on=>{
+    if(ctx.s.engine==='genesis')ctx.edit(s=>{s.genesis.clothing.on=on},'commit',{panel:ctx.tab==='Clothing'})
+    else ctx.edit(s=>{s.look.clothing=on},'commit',{panel:ctx.tab==='Clothing'})
+  },'show-clothes')
   const clothBox=$('input',cloth)
   clothBox.setAttribute('aria-label','Show clothing')
   const hair=toggle('Show hair',false,on=>ctx.edit(s=>{s.look.showHair=on}),'show-hair')
@@ -162,7 +170,7 @@ export function shell(ctx){
     const switcher=list.length>1&&choose(ctx.tab+' tools',list,ctx.sub,key=>ctx.switchSub(key),'subtabs'+(list.length>5?' dense':''))
     const fields=div('fields')
     const bodyTools={Params:bodyParams,Blend:bodyBlend,Measure:surveyPanel,Sculpt:customBody}
-    const fn={Dynamics:()=>ctx.dynamics.panel(),Animation:()=>ctx.motion.panel(),Body:bodyTools[ctx.sub],Face:headPanel,Eyes:eyePanel,Hair:stylePanel,Hands:partsPanel,Feet:partsPanel,Pose:posePanel,Style:stylePanel,Clothing:stylePanel}[ctx.tab]
+    const fn=ctx.s.engine==='genesis'?()=>genesisPanel(ctx):{Dynamics:()=>ctx.dynamics.panel(),Animation:()=>ctx.motion.panel(),Body:bodyTools[ctx.sub],Face:headPanel,Eyes:eyePanel,Hair:stylePanel,Hands:partsPanel,Feet:partsPanel,Pose:posePanel,Style:stylePanel,Clothing:stylePanel}[ctx.tab]
     const rigPage=ctx.tab==='Pose'&&ctx.sub==='Rigging'
     const locked=blocksRigEdit(ctx.s,ctx.tab,ctx.sub)
     reset.hidden=ctx.tab==='Animation'||rigPage||isRigged(ctx.s)&&['Body','Eyes','Face','Hands','Feet'].includes(ctx.tab)
@@ -240,13 +248,15 @@ export function shell(ctx){
     render()
     scroll.append(grid)
     const footer=div('library-bottom')
-    const options=ctx.presetChoices()
-    if(!options.some(x=>x[0]===ctx.compareKey)){
-      if(ctx.comparing)options.unshift([ctx.compareKey,labelOf(ctx.compareKey)])
-      else ctx.compareKey=options[0]?.[0]
+    if(ctx.s.engine!=='genesis'){
+      const options=ctx.presetChoices()
+      if(!options.some(x=>x[0]===ctx.compareKey)){
+        if(ctx.comparing)options.unshift([ctx.compareKey,labelOf(ctx.compareKey)])
+        else ctx.compareKey=options[0]?.[0]
+      }
+      if(ctx.comparing)footer.append(select('Compare with',options,ctx.compareKey,v=>ctx.compare(v),'slim'))
+      if(options.length)footer.append(pressed(button(ctx.comparing?'End comparison':'Compare',()=>ctx.compare(ctx.comparing?null:ctx.compareKey),'Columns2','secondary fill'),ctx.comparing))
     }
-    if(ctx.comparing)footer.append(select('Compare with',options,ctx.compareKey,v=>ctx.compare(v),'slim'))
-    if(options.length)footer.append(pressed(button(ctx.comparing?'End comparison':'Compare',()=>ctx.compare(ctx.comparing?null:ctx.compareKey),'Columns2','secondary fill'),ctx.comparing))
     footer.append(button('Import',()=>ctx.importAny(),'Upload','link fill'))
     if(ctx.s.engine==='epic')footer.append(tool('Scan','Conform mesh',()=>ctx.conformMesh(),'conform-link'))
     presets.replaceChildren(choices,scroll,footer)
@@ -265,15 +275,22 @@ export function shell(ctx){
     const {look}=ctx.s
     hair.hidden=ctx.s.engine!=='epic'||!!ctx.hairPreview
     const covered=look.clothing!==false&&look.head&&look.head!=='none'
-    hairBox.disabled=look.hair==='none'||!!covered
-    hairBox.checked=!hairBox.disabled&&look.showHair!==false
-    hair.title=look.hair==='none'?'Choose a hairstyle in Hair first':covered?'Headwear covers the hair':'Show or hide the selected hairstyle'
-    clothBox.disabled=!hasClothing(ctx.s)
-    clothBox.checked=!clothBox.disabled&&look.clothing!==false
-    cloth.title=clothBox.disabled?'Add or show a garment in Clothing first':'Show or hide the current outfit'
+    if(ctx.s.engine==='genesis'){
+      hairBox.disabled=true;hairBox.checked=false
+      clothBox.disabled=!hasClothing(ctx.s)
+      clothBox.checked=!clothBox.disabled&&ctx.s.genesis?.clothing?.on!==false
+      cloth.title=clothBox.disabled?'Add or show a garment in Clothing first':'Show or hide the current outfit'
+    }else{
+      hairBox.disabled=look.hair==='none'||!!covered
+      hairBox.checked=!hairBox.disabled&&look.showHair!==false
+      hair.title=look.hair==='none'?'Choose a hairstyle in Hair first':covered?'Headwear covers the hair':'Show or hide the selected hairstyle'
+      clothBox.disabled=!hasClothing(ctx.s)
+      clothBox.checked=!clothBox.disabled&&look.clothing!==false
+      cloth.title=clothBox.disabled?'Add or show a garment in Clothing first':'Show or hide the current outfit'
+    }
     comparison.replaceChildren()
     if(ctx.comparing)comparison.append(span('floating',ctx.s.name),button(labelOf(ctx.compareKey),()=>ctx.compare(null),'X','floating'))
-    status.textContent=isRigged(ctx.s)?'Rigged':ctx.s.engine==='momentum'?'Momentum':ctx.fixed?'Fixed body':(ctx.s.custom||ctx.s.detail.breasts||ctx.s.detail.glutes)&&ctx.tab==='Body'?'Creator + sculpt':''
+    status.textContent=isRigged(ctx.s)?'Rigged':ctx.s.engine==='momentum'?'Momentum':ctx.s.engine==='genesis'?'Genesis 9':ctx.fixed?'Fixed body':(ctx.s.custom||ctx.s.detail.breasts||ctx.s.detail.glutes)&&ctx.tab==='Body'?'Creator + sculpt':''
     status.hidden=ctx.comparing||!status.textContent
     pressed(drawer,gallery.offsetWidth>0)
     pressed(props,inspector.root.offsetWidth>0)

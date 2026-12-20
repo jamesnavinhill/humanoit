@@ -48,7 +48,8 @@ const requestedFile=query.get('project')
 const params=requestedFile?new URLSearchParams([...query].filter(([key])=>['tab','tool','motion','precision'].includes(key))):query
 // Reload linked presets in this tab until Save or Open.
 const preview=!requestedFile&&history.state?.presetPreview
-const validTab=(tab,s)=>['Body','Style','Clothing','Pose'].includes(tab)||s.engine==='epic'&&['Face','Eyes','Hair','Hands','Feet','Dynamics','Animation'].includes(tab)
+const genesisTabs=['Body','Face','Eyes','Hair','Style','Clothing','Pose']
+const validTab=(tab,s)=>s.engine==='genesis'?genesisTabs.includes(tab):['Body','Style','Clothing','Pose'].includes(tab)||s.engine==='epic'&&['Face','Eyes','Hair','Hands','Feet','Dynamics','Animation'].includes(tab)
 const cropFor=tab=>({Face:'head',Eyes:'eyes',Hair:'head',Hands:'hands',Feet:'feet'})[tab]||'full'
 const ctx={
   measurements:measurementPreview(),
@@ -464,7 +465,7 @@ const ctx={
   },
   async downloadProject(state=ctx.snapshot(true)){
     if(!await confirmHairExport(state.look?.groom,undefined,state.attachments?.groom?.id).catch(e=>{ctx.error(e);return false}))return false
-    return ctx.task('Packing project…',async()=>download(await bundle(state),projectFilename(state),'application/zip'))
+    return ctx.task('Packing project…',async()=>download(await bundle(state),projectFilename(state),'application/zip',{covered:state.engine==='epic'}))
   },
   async importDocument(file){
     return ctx.task('Importing '+file.name+'…',async()=>{
@@ -805,7 +806,8 @@ export async function start(choice){
     const prev=record?.state
     let origin
     const key=params.get('source')==='creator'?'neutral':params.get('preset')||choice?.preset||preview?.key
-    const engine=(params.get('engine')||choice?.engine||preview?.engine||(!key&&(workspace?.engine||prev?.engine)))==='momentum'?'momentum':'epic'
+    const requestedEngine=params.get('engine')||choice?.engine||preview?.engine||(!key&&(workspace?.engine||prev?.engine))
+    const engine=requestedEngine==='momentum'?'momentum':requestedEngine==='genesis'?'genesis':'epic'
     // Engine progress ends before the project, materials and viewport are ready.
     const data=await engineFor(engine,f=>advance(Math.round(5+70*f),f>.59?'Preparing face and rig…':'Reading body model…'))
     advance(80,'Opening project…')
@@ -881,7 +883,7 @@ export async function start(choice){
     }
     params.delete('eyeSurfaces')
     const pose=params.get('pose')
-    if(pose&&Object.hasOwn(data.root.poses,pose)){
+    if(pose&&data.root.poses&&Object.hasOwn(data.root.poses,pose)){
       if(study&&pose!==state.pose)delete state.viewpoint
       state.pose=pose
     }

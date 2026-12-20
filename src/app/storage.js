@@ -40,6 +40,7 @@ import {readViewpoint} from '../studio/view.js'
 import {validateGroom,retiredCut} from '../hair-studio/curves.js'
 import {project,names,faceSettings,lookFor,presetsFor} from './models.js'
 import {donorsFor} from './studio-presets.js'
+import {normalizeGenesisState} from '../genesis/state.js'
 import {poses as momentumPoses} from '../body/parameters.js'
 import {presets,poses} from '../epic/index.js'
 import {defaultRanges} from '../epic/ranges.js'
@@ -123,7 +124,7 @@ export function normalizeProject(input,library){
   }
   const source=safe(ordinary)
   if(plain(source.look))Object.assign(source.look,maps)
-  const engine=source.engine==='momentum'?'momentum':'epic'
+  const engine=source.engine==='momentum'?'momentum':source.engine==='genesis'?'genesis':'epic'
   const key=source.preset||'neutral'
   const native=engine==='epic'&&okKey(key)?library?.get(key):null
   if(!native&&key!=='neutral'&&!presetsFor(engine).includes(key))throw Error('This project references an unavailable preset')
@@ -155,6 +156,8 @@ export function normalizeProject(input,library){
   const viewpoint=readViewpoint(source.viewpoint)
   if(viewpoint)s.viewpoint=viewpoint
   for(const k of core)s[k]={...base[k],...(plain(source[k])?source[k]:{})}
+  if(engine==='genesis')s.genesis=normalizeGenesisState(source.genesis,key==='neutral'?undefined:key)
+  else delete s.genesis
   // Older projects carried an unused default donor even when no blend was applied.
   const donors=donorsFor(engine)
   const available=id=>donors.includes(id)||okKey(id)&&library?.get(id)
@@ -299,7 +302,7 @@ export function normalizeProject(input,library){
     else delete s.detail.breasts
   }
   if(!Array.isArray(s.layers))s.layers=[]
-  if(engine==='momentum')s.layers=[]
+  if(engine==='momentum'||engine==='genesis')s.layers=[]
   s.engine=engine;s.preset=key;s.version=3
   if(typeof s.name!=='string')s.name=base.name
   s.name=s.name.trim().slice(0,80)||base.name

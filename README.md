@@ -56,6 +56,8 @@ Open [localhost:5848/editor](http://localhost:5848/editor). The first setup down
 
 [First launch and troubleshooting](docs/editor.md#first-launch) · [System requirements](docs/packages.md#what-a-new-computer-still-needs) · [What runs locally](docs/companion.md#what-runs-where)
 
+The editor also includes a **Genesis 9** body engine for locally imported DAZ Genesis 9 character packs (River, Soline and Dylan) beside MetaHuman and Momentum. Build and import a pack with [the Genesis 9 guide](docs/packages.md#genesis-9-characters).
+
 ## Your first character
 
 Start a new **Petite** project. In **Body → Params**, pin **Height** and adjust another measurement. Press <kbd>F</kbd> to frame the body, then hold <kbd>Alt</kbd> and drag to orbit. Each image below opens at full size.

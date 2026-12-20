@@ -1,5 +1,9 @@
 # Humanoit editor guide
 
+## Change the body engine
+
+The editor opens on MetaHuman. Choose **Humanoit menu → Change body engine** to switch the project to **Momentum** or **Genesis 9**; changing engines opens a new project and Undo returns to the previous one. Genesis 9 needs the optional local [Genesis 9 character pack](packages.md#genesis-9-characters). Its tool panel exposes Presets, Body, Face, Eyes, Hair, Style, Clothing and Pose tabs; Export offers the editable project and a viewport PNG while rigged export for Genesis 9 is being completed.
+
 Start with [Run locally](../README.md#run-locally). This walkthrough uses the Petite template, the standard character packages and a desktop mouse or trackpad.
 
 ## First launch
