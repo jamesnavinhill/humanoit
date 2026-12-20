@@ -49,7 +49,8 @@ const params=requestedFile?new URLSearchParams([...query].filter(([key])=>['tab'
 // Reload linked presets in this tab until Save or Open.
 const preview=!requestedFile&&history.state?.presetPreview
 const genesisTabs=['Body','Face','Eyes','Hair','Style','Clothing','Pose']
-const validTab=(tab,s)=>s.engine==='genesis'?genesisTabs.includes(tab):['Body','Style','Clothing','Pose'].includes(tab)||s.engine==='epic'&&['Face','Eyes','Hair','Hands','Feet','Dynamics','Animation'].includes(tab)
+const dazTabs=['Body','Face','Style']
+const validTab=(tab,s)=>s.engine==='daz'?dazTabs.includes(tab):s.engine==='genesis'?genesisTabs.includes(tab):['Body','Style','Clothing','Pose'].includes(tab)||s.engine==='epic'&&['Face','Eyes','Hair','Hands','Feet','Dynamics','Animation'].includes(tab)
 const cropFor=tab=>({Face:'head',Eyes:'eyes',Hair:'head',Hands:'hands',Feet:'feet'})[tab]||'full'
 const ctx={
   measurements:measurementPreview(),
@@ -403,6 +404,28 @@ const ctx={
       ctx.drawer(null)
       return true
     })
+  },
+  async refreshDazBridge(){
+    const {dazStatus,dazManifest,resetDazAssets}=await import('../daz/assets.js')
+    const {setDazLibrary,dazIds,dazName}=await import('../daz/library.js')
+    resetDazAssets()
+    try{
+      const [status,manifest]=await Promise.all([dazStatus(),dazManifest()])
+      setDazLibrary(status,manifest)
+      const root=ctx.runtime?.root
+      if(root?.engine==='daz'){
+        root.status=status;root.manifest=manifest
+        root.characters=dazIds();root.presets=dazIds()
+        root.names=Object.fromEntries(root.characters.map(id=>[id,dazName(id)||id]))
+      }
+      if(ctx.s.engine==='daz'&&!ctx.s.daz?.character&&root?.characters?.length){
+        const id=root.characters[0]
+        await ctx.loadCard(id,false)
+      }else{
+        ctx.dom?.library?.()
+        ctx.notify?.('DAZ character bridge refreshed.')
+      }
+    }catch(error){ctx.notify?.(error.message,true)}
   },
   cacheClothPreview(id,drape){
     const row=ctx.saved.find(project=>project.id===ctx.saveId)
@@ -801,13 +824,21 @@ export async function start(choice){
   }
   try{
     ctx.saved=await listProjects().catch(()=>[])
+    // Hydrate bridged DAZ characters before saved projects and presets resolve.
+    await Promise.all([
+      import('../daz/assets.js').then(async({dazStatus,dazManifest})=>{
+        const [status,manifest]=await Promise.all([dazStatus(),dazManifest()])
+        const {setDazLibrary}=await import('../daz/library.js')
+        setDazLibrary(status,manifest)
+      }),
+    ]).catch(()=>{})
     const workspace=choice||(requestedFile?{file:requestedFile}:previousWorkspace())
     const record=workspace?.id?ctx.saved.find(row=>row.id===workspace.id):workspace?null:lastSavedProject(ctx.saved)
     const prev=record?.state
     let origin
     const key=params.get('source')==='creator'?'neutral':params.get('preset')||choice?.preset||preview?.key
     const requestedEngine=params.get('engine')||choice?.engine||preview?.engine||(!key&&(workspace?.engine||prev?.engine))
-    const engine=requestedEngine==='momentum'?'momentum':requestedEngine==='genesis'?'genesis':'epic'
+    const engine=requestedEngine==='momentum'?'momentum':requestedEngine==='genesis'?'genesis':requestedEngine==='daz'?'daz':'epic'
     // Engine progress ends before the project, materials and viewport are ready.
     const data=await engineFor(engine,f=>advance(Math.round(5+70*f),f>.59?'Preparing face and rig…':'Reading body model…'))
     advance(80,'Opening project…')

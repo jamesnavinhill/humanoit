@@ -95,7 +95,7 @@ export function cameraTools(stage,host){
     const genesisAlias={head:'head','spine_04':'spine3',c_spine2:'spine3',pelvis:'hip',c_root:'hip',thigh_l:'l_thigh',l_upleg:'l_thigh',foot_l:'l_foot',hand_l:'l_hand',l_wrist:'l_hand'}
     function jointIndex(name,alt){
       if(body.engine==='epic')return joint(name)
-      if(body.engine==='genesis'){const mapped=genesisAlias[name]??name;const i=joint(mapped);return i>=0?i:joint(alt)}
+      if(body.engine==='genesis'||body.engine==='daz'){const mapped=genesisAlias[name]??name;const i=joint(mapped);return i>=0?i:joint(alt)}
       return joint(alt)
     }
     function target(name,alt,y=0){
@@ -117,7 +117,7 @@ export function cameraTools(stage,host){
       for(const id of ids)v.add(dir.fromArray(m.positions,id*3))
       v.multiplyScalar(1/ids.length);v.z+=.005
       size=side==='both'?Math.max(.066,.118/stage.camera.aspect):Math.max(.035,.045/stage.camera.aspect)
-    }else if(crop==='eyes'&&body.engine==='genesis'){
+    }else if(crop==='eyes'&&(body.engine==='genesis'||body.engine==='daz')){
       const names=side==='left'?['l_eye']:side==='right'?['r_eye']:['l_eye','r_eye']
       v.setScalar(0);let count=0
       for(const name of names){const i=joint(name);if(i>=0){v.x+=m.joints[3*i];v.y+=m.joints[3*i+1];v.z+=m.joints[3*i+2];count++}}
@@ -146,7 +146,7 @@ export function cameraTools(stage,host){
       size=Math.max(v.y*2.47,.68/stage.camera.aspect)
     }else if(crop==='feet'||crop==='hands'||crop==='handPair'){
       const feet=crop==='feet',right=side==='right',includeBoth=side==='both'&&feet||crop==='handPair'
-      const genesis=body.engine==='genesis'
+      const genesis=body.engine==='genesis'||body.engine==='daz'
       const names=genesis?(feet?/^(l_|r_)?(foot|toes|bigtoe|indextoe|middletoe|ringtoe|littletoe)\d*($|_)/:/^(l_|r_)?(hand|thumb|index|middle|ring|pinky)/):
         (feet?/^(foot|ball|bigtoe|indextoe|middletoe|ringtoe|littletoe)(_|$)/:/^(hand|thumb|index|middle|ring|pinky)(_|$)/)
       const area=new T.Box3(),p=new T.Vector3()

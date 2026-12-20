@@ -120,7 +120,7 @@ export function overlay(ctx,root){
     }
     const settings=!edit&&ctx.stage.pipeline?.look.rigOverlay
     const names=b.jointNames,chosen=ctx.joint,end=edit&&ctx.boneEnd,all=ctx.allBones
-    const momentum=b.engine==='momentum',genesis=b.engine==='genesis'
+    const momentum=b.engine==='momentum',genesis=b.engine==='genesis'||b.engine==='daz'
     const genesisMain=/^(spine\d|neck\d|head|hip|pelvis|eye)$|^[lr]_(eye|shoulder|upperarm|forearm|hand|thigh|shin|foot|toes|bigtoe\d?)$/
     const main=k=>genesis?genesisMain.test(k):momentum?!/(_proc|_null|_twist|_teeth|_tongue\d|_talocrural|_subtalar|_transversetarsal)$/.test(k):mainRig.has(k)||fingerPattern.test(k)
     const isDigit=k=>fingerPattern.test(k)||momentum&&/(pinky|thumb|ring|index|middle)/.test(k)

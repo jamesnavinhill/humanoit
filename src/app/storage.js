@@ -41,6 +41,8 @@ import {validateGroom,retiredCut} from '../hair-studio/curves.js'
 import {project,names,faceSettings,lookFor,presetsFor} from './models.js'
 import {donorsFor} from './studio-presets.js'
 import {normalizeGenesisState} from '../genesis/state.js'
+import {normalizeDazState} from '../daz/state.js'
+import {dazName} from '../daz/library.js'
 import {poses as momentumPoses} from '../body/parameters.js'
 import {presets,poses} from '../epic/index.js'
 import {defaultRanges} from '../epic/ranges.js'
@@ -104,7 +106,7 @@ export function fixedLabel(name){
 }
 export function labelOf(key){
   if(key===athleticKey)return 'Athletic'
-  return names[key]||(/^ue:[fm]_/.test(key)?fixedLabel(key.slice(3)):key.replace(/^ue:/,''))
+  return names[key]||dazName(key)||(/^ue:[fm]_/.test(key)?fixedLabel(key.slice(3)):key.replace(/^ue:/,''))
 }
 import {profile as dynamicsProfile} from '../dynamics/engine.js'
 export function normalizeProject(input,library){
@@ -124,7 +126,7 @@ export function normalizeProject(input,library){
   }
   const source=safe(ordinary)
   if(plain(source.look))Object.assign(source.look,maps)
-  const engine=source.engine==='momentum'?'momentum':source.engine==='genesis'?'genesis':'epic'
+  const engine=source.engine==='momentum'?'momentum':source.engine==='genesis'?'genesis':source.engine==='daz'?'daz':'epic'
   const key=source.preset||'neutral'
   const native=engine==='epic'&&okKey(key)?library?.get(key):null
   if(!native&&key!=='neutral'&&!presetsFor(engine).includes(key))throw Error('This project references an unavailable preset')
@@ -158,6 +160,8 @@ export function normalizeProject(input,library){
   for(const k of core)s[k]={...base[k],...(plain(source[k])?source[k]:{})}
   if(engine==='genesis')s.genesis=normalizeGenesisState(source.genesis,key==='neutral'?undefined:key)
   else delete s.genesis
+  if(engine==='daz')s.daz=normalizeDazState(source.daz,key==='neutral'?undefined:key)
+  else delete s.daz
   // Older projects carried an unused default donor even when no blend was applied.
   const donors=donorsFor(engine)
   const available=id=>donors.includes(id)||okKey(id)&&library?.get(id)
@@ -302,7 +306,7 @@ export function normalizeProject(input,library){
     else delete s.detail.breasts
   }
   if(!Array.isArray(s.layers))s.layers=[]
-  if(engine==='momentum'||engine==='genesis')s.layers=[]
+  if(engine==='momentum'||engine==='genesis'||engine==='daz')s.layers=[]
   s.engine=engine;s.preset=key;s.version=3
   if(typeof s.name!=='string')s.name=base.name
   s.name=s.name.trim().slice(0,80)||base.name

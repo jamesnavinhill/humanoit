@@ -142,7 +142,7 @@ export function bindDialogs(ctx){
   }
   ctx.changeEngine=()=>{
     const {main,close}=modal('Choose a body engine')
-    const engineCopy={epic:['MetaHuman body, face, rig and wardrobe','UserRound'],momentum:['Momentum parametric body and pose preview','PersonStanding'],genesis:['DAZ Genesis 9 body, GNM face, strand hair and outfits','PersonStanding']}
+    const engineCopy={epic:['MetaHuman body, face, rig and wardrobe','UserRound'],momentum:['Momentum parametric body and pose preview','PersonStanding'],genesis:['DAZ Genesis 9 body, GNM face, strand hair and outfits','PersonStanding'],daz:['Daz Studio characters exported through the DAZ character bridge','PersonStanding']}
     for(const [key,name] of Object.entries(engines))main.append(action(name,...(engineCopy[key]||['','PersonStanding']),async()=>{
       close()
       if(key!==ctx.s.engine)ctx.task('Preparing model…',()=>ctx.replace(stateFor(undefined,key),{newProject:true,tab:'Body',sub:'Params'}))
@@ -189,8 +189,8 @@ export function bindDialogs(ctx){
     if(ctx.hairPreview)return ctx.notify('Apply or leave the hairstyle preview before exporting.')
     const {main,close}=modal('Export '+ctx.s.name,{cls:'export-window'})
     const save=(name,description,ico,fn)=>main.append(action(name,description,ico,()=>{close();fn()}))
-    if(ctx.s.engine==='genesis'){
-      save('Editable project','Humanoit file with local Genesis 9 character state','FileBox',()=>ctx.downloadProject())
+    if(ctx.s.engine==='genesis'||ctx.s.engine==='daz'){
+      save('Editable project',ctx.s.engine==='genesis'?'Humanoit file with local Genesis 9 character state':'Humanoit file with local DAZ bridge character state','FileBox',()=>ctx.downloadProject())
       main.append(titleRow('Reference'))
       save('Viewport image','PNG of the current camera view','Camera',()=>ctx.capture())
       return

@@ -52,7 +52,7 @@ function momentumRegion(body,i,y,z){
 }
 
 export function surfaceRegion(body,i){
-  if(body.engine==='genesis')return ''
+  if(body.engine==='genesis'||body.engine==='daz')return ''
   const y=body.anchor[3*i+1],z=body.anchor[3*i+2]
   if(body.engine==='momentum')return momentumRegion(body,i,y,z)
   const key=body.regionNames.reduce((best,k)=>body.regions[k][i]>body.regions[best][i]?k:best)
@@ -104,7 +104,7 @@ const momentum={
 }
 
 export function regionControls(ctx,key,catalog){
-  if(ctx.s.engine==='genesis')return {title:'',items:[]}
+  if(ctx.s.engine==='genesis'||ctx.s.engine==='daz')return {title:'',items:[]}
   const param=id=>({tab:'Body',sub:'Params',id,label:ctx.body.controls.find(c=>c.id===id).label})
   const shape=({area,id,label})=>({tab:area,sub:'Shape',id,label})
   const [title,...ids]=face[key]||regions[key]||[]

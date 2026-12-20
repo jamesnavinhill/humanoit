@@ -56,7 +56,7 @@ Open [localhost:5848/editor](http://localhost:5848/editor). The first setup down
 
 [First launch and troubleshooting](docs/editor.md#first-launch) · [System requirements](docs/packages.md#what-a-new-computer-still-needs) · [What runs locally](docs/companion.md#what-runs-where)
 
-The editor also includes a **Genesis 9** body engine for locally imported DAZ Genesis 9 character packs (River, Soline and Dylan) beside MetaHuman and Momentum. Build and import a pack with [the Genesis 9 guide](docs/packages.md#genesis-9-characters).
+The editor also includes a **Genesis 9** body engine for locally imported DAZ Genesis 9 character packs (River, Soline and Dylan) and a **DAZ Studio** engine fed by the local DAZ character bridge, beside MetaHuman and Momentum. Build and import a pack with [the Genesis 9 guide](docs/packages.md#genesis-9-characters) or export characters from Daz Studio with [the DAZ bridge guide](docs/daz-bridge.md).
 
 ## Your first character
 

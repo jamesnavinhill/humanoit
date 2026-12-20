@@ -8,6 +8,7 @@ import {textureSlots} from '../studio/overrides.js'
 import {responseDefaults} from '../extremities/foot-response.js'
 import {digitControls} from '../extremities/index.js'
 import {resetGenesisPart} from '../genesis/state.js'
+import {resetDazPart} from '../daz/state.js'
 
 // Undo entries share this object within a project. Saving advances the reset
 // point even for entries made before Save. Opening another project starts a new one.
@@ -50,6 +51,7 @@ const sizes={Hands:['hands'],Feet:['length','feet','instep','ankles']}
 // attachments should change when resetting an inspector.
 export function restoreTab(s,base,tab,sub,head){
   if(s.engine==='genesis')return resetGenesisPart(s,base,tab)
+  if(s.engine==='daz')return resetDazPart(s,base,tab)
   if(tab==='Body'){
     restoreKeys(s,base,['preset','scale','detail','targets','custom','clean','ranges','blend','layers','solved','parametric','bodyDelta','prior','sourceRaw'])
     restoreKeys(s.attachments,base.attachments,['body'])

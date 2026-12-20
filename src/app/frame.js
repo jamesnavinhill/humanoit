@@ -6,10 +6,11 @@ import {pref} from './preferences.js'
 export const tabs=[['Body','UserRound'],['Face','ScanFace'],['Eyes','Eye'],['Hair','Scissors'],['Hands','Hand'],['Feet','Footprints'],['Style','Palette'],['Clothing','Shirt'],['Pose','PersonStanding'],['Dynamics','Activity'],['Animation','Play']]
 
 const genesisTabs=['Presets','Body','Face','Eyes','Hair','Style','Clothing','Pose']
+const dazTabs=['Presets','Body','Face','Style']
 export function sections(nav,engine,select){
   nav.replaceChildren()
   for(const [tab,ico] of [['Presets','Library'],...tabs]){
-    if(engine==='genesis'?!genesisTabs.includes(tab):engine!=='epic'&&!['Presets','Body','Style','Clothing','Pose'].includes(tab))continue
+    if(engine==='daz'?!dazTabs.includes(tab):engine==='genesis'?!genesisTabs.includes(tab):engine!=='epic'&&!['Presets','Body','Style','Clothing','Pose'].includes(tab))continue
     const btn=button(tab,select?()=>select(tab):null,ico,'library-entry mode',tab)
     btn.dataset.id=tab
     btn.setAttribute('aria-label',tab)
