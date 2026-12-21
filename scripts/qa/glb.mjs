@@ -123,7 +123,7 @@ try{
   await page.waitForTimeout(500)
   const gnm=await state()
   ok(gnm.engine==='glb'&&gnm.preset==='base_female_1k_gnm'&&gnm.glb.character==='base_female_1k_gnm'&&gnm.name==='Base Female 1k GNM 01','Base Female 1k GNM opens from the preset card',JSON.stringify({preset:gnm.preset,name:gnm.name}))
-  ok(gnm.counts.meshes===20&&gnm.counts.bones===188&&gnm.counts.materials===22&&gnm.counts.textures===64&&gnm.counts.triangles===223975&&gnm.morphCount===321,'GNM variant loads its 20-mesh 22-material scene with 321 morph targets',JSON.stringify({counts:gnm.counts,morphs:gnm.morphCount}))
+  ok(gnm.counts.meshes===19&&gnm.counts.bones===188&&gnm.counts.materials===22&&gnm.counts.textures===64&&gnm.counts.triangles===238575&&gnm.morphCount===321,'GNM variant loads its 19-mesh 22-material scene with 321 morph targets',JSON.stringify({counts:gnm.counts,morphs:gnm.morphCount}))
   await shot('base-1k-gnm')
   await page.evaluate(()=>window.humanoit.focus?.('head',false));await page.waitForTimeout(300);await shot('base-1k-gnm-head');await page.evaluate(()=>window.humanoit.focus?.('full',false));await page.waitForTimeout(300)
 

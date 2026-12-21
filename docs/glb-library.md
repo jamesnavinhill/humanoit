@@ -100,16 +100,18 @@ The two characters installed on this machine for verification are built by
 | Character | Meshes | Bones | Triangles | Materials / textures | Morphs | Embedded clip |
 | --- | --- | --- | --- | --- | --- | --- |
 | Base Female 1k | 25 | 188 | 203,937 | 24 / 70 | none | Sexy Poses (8 s) |
-| Base Female 1k GNM | 20 | 188 | 223,975 | 22 / 64 | 321 (253 identity + 63 expression + 5 tongue) | Sexy Poses (8 s) |
+| Base Female 1k GNM | 19 | 188 | 238,575 | 22 / 64 | 321 (253 identity + 63 expression + 5 tongue) | Sexy Poses (8 s) |
 
 The source is the Sketchfab **Base Female Character** by BlackProject
-(CC-BY-4.0); the GNM variant uses Google's **GNM v4** head (Apache-2.0) as
-four material components (`GNM Head`, `GNM Upper Teeth`, `GNM Lower Teeth`,
-`GNM Tongue`, each with its own UV atlas) baked from the character's own
-Face/Lips/Ears/Torso/Teeth/Mouth maps. Both GLBs rescale the embedded clip's
-`hip_03` translation track from source centimetres into metres; the GNM maps
-use neutral flat tangent-space normals and white AO. Credits travel in each
-record and `CREDITS.md` in the build output.
+(CC-BY-4.0); the GNM variant uses Google's **GNM v4** head/neck (Apache-2.0),
+welded at the mid-neck to the smoothly expanded 1k torso neck into one
+continuous `GNM_Head` mesh exposed as five material primitives (`GNM Head`,
+`GNM Upper Teeth`, `GNM Lower Teeth`, `GNM Tongue` and the reused 1k `Torso`
+material). The four GNM components each have their own UV atlas and real
+basecolor, ORM and tangent-normal maps projected from the character's own
+Face/Lips/Ears/EyeSocket/Mouth/Torso/Teeth/Mouth surfaces. Both GLBs rescale
+the embedded clip's `hip_03` translation track from source centimetres into
+metres. Credits travel in each record and `CREDITS.md` in the build output.
 
 ## Limits
 
