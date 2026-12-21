@@ -42,6 +42,7 @@ export const HAIR_COLORS=[
 export const CLOTHING_COLORS=['Black','White','Gray','Pink','Red','Green','Turquoise','Blue','Dark Purple','Brown','Yellow']
 export const ACCESSORY_NAMES=['Necklace','Earrings','Stockings','Shoes','Boots']
 export const GENESIS_CLIPS=['Idle','Walk','Jog','Run']
+export {GLB_CLIP_TEMPLATES as GENESIS_CLIP_TEMPLATES} from '../glb/controls.js'
 export const CLIP_FALLBACK_SPEEDS={Idle:0,Walk:1.488,Jog:2.295,Run:3.345}
 
 export const GENESIS_CHARACTERS={

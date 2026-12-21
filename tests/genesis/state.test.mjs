@@ -17,6 +17,7 @@ test('genesis default state per character',()=>{
   assert.equal(Object.values(river.body).every(v=>v===0),true)
   assert.equal(river.motion.clip,'Idle')
   assert.equal(river.motion.playing,false)
+  assert.deepEqual(river.motion.customClips,[])
   const dylan=defaultGenesisState('dylan')
   assert.deepEqual(Object.keys(dylan.clothing.accessories),['Necklace','Earrings','Boots'])
   assert.equal(dylan.eyes,'Brown')
@@ -49,7 +50,20 @@ test('genesis state normalization clamps and sanitizes',()=>{
   assert.equal(s.clothing.on,false)
   assert.equal(s.clothing.color,'Red')
   assert.deepEqual(s.clothing.accessories,{Necklace:false,Earrings:true,Boots:false})
-  assert.deepEqual(s.motion,{clip:'Run',speed:1.5,playing:true})
+  assert.deepEqual(s.motion,{clip:'Run',speed:1.5,playing:true,customClips:[]})
+  const custom=normalizeGenesisState({motion:{clip:'Custom 1',playing:true,customClips:[
+    {name:'Custom 1',template:'wave',duration:99,amplitude:9,loop:false},
+    {name:'Custom 1',template:'nod',duration:2,amplitude:0.5},
+    {name:'Bad!',template:'wave',duration:2,amplitude:0.5},
+    {name:'Bad Template',template:'dance',duration:2,amplitude:0.5},
+    {name:'Custom 2',template:'march',duration:0.1,amplitude:0.01},
+  ]}})
+  assert.equal(custom.motion.clip,'Custom 1')
+  assert.deepEqual(custom.motion.customClips,[
+    {name:'Custom 1',template:'wave',duration:12,amplitude:1,loop:false},
+    {name:'Custom 2',template:'march',duration:1,amplitude:0.05,loop:true},
+  ])
+  assert.equal(normalizeGenesisState({motion:{clip:'Not a clip'}}).motion.clip,'Idle')
   assert.deepEqual(s.look.skin,{tone:0.5,warmth:-0.2,saturation:1.5,gloss:0.5})
   assert.deepEqual(s.look.eye,{hue:180,pupil:2,wetness:0,lash:'Blonde'})
   assert.equal(s.look.dye.color,'#ffffff')
@@ -88,8 +102,9 @@ test('genesis reset restores one tab only',()=>{
   current.hair.style='Pixie'
   current.clothing.color='Red'
   current.look.skin.tone=0.3
-  current.motion.clip='Walk'
+  current.motion.clip='Custom 1'
   current.motion.playing=true
+  current.motion.customClips=[{name:'Custom 1',template:'wave',duration:2,amplitude:0.5,loop:true}]
   const baseProject={genesis:base},currentProject={genesis:current}
   const body=resetGenesisPart(currentProject,baseProject,'Body')
   assert.equal(body.genesis.body.Body_Height,0)
@@ -105,6 +120,7 @@ test('genesis reset restores one tab only',()=>{
   const motion=resetGenesisPart(currentProject,baseProject,'Pose')
   assert.equal(motion.genesis.motion.clip,'Idle')
   assert.equal(motion.genesis.motion.playing,false)
+  assert.equal(motion.genesis.motion.customClips.length,1)
   // The source snapshot is never mutated.
   assert.equal(currentProject.genesis.body.Body_Height,1)
 })

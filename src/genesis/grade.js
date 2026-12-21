@@ -34,6 +34,14 @@ const TINT_GLSL = `
   }
 `;
 
+const WHITEN_GLSL = `
+  {
+    float wl = dot(max(diffuseColor.rgb, vec3(0.0)), ${LUM});
+    vec3 wh = vec3(clamp(wl + 0.10, 0.0, 1.0)) * vec3(1.0, 0.985, 0.95);
+    diffuseColor.rgb = mix(diffuseColor.rgb, wh, clamp(uFeature.x, 0.0, 1.0));
+  }
+`;
+
 const EYE_COMMON = `
   uniform vec4 uEye;
   uniform vec4 uEyeMap;
@@ -82,6 +90,7 @@ export function installGrade(material, kind) {
     uEyeMap: { value: new THREE.Vector4(0.249, 0.252, 0.748, 0.250) },
     uEyePupil: { value: new THREE.Vector2(0.046, 1) },    // base radius, dilation
     uTint: { value: new THREE.Vector3(1, 1, 1) },         // flat albedo tint (lashes)
+    uFeature: { value: new THREE.Vector4(0, 0, 0, 0) },    // feature amounts (teeth whiten)
   };
   let common = '';
   let body = '';
@@ -89,6 +98,7 @@ export function installGrade(material, kind) {
   else if (kind === 'dye') { common = 'uniform vec4 uDye;'; body = DYE_GLSL; }
   else if (kind === 'eye') { common = EYE_COMMON; body = EYE_GLSL; }
   else if (kind === 'tint') { common = 'uniform vec3 uTint;'; body = TINT_GLSL; }
+  else if (kind === 'whiten') { common = 'uniform vec4 uFeature;'; body = WHITEN_GLSL; }
   else return null;
   const previousCompile = material.onBeforeCompile;
   material.onBeforeCompile = (shader, renderer) => {

@@ -1,7 +1,7 @@
 // Genesis 9 creator panels in Humanoit's native tool-panel components.
 import {button,button as btn,div,h,info,icon,section,select,slider,span,titleRow,toggle,pressed,attr} from '../app/ui.js'
 import {
-  BODY_MORPHS,BODY_KEYS,G9_EXPRESSIONS,GENESIS_CLIPS,HAIR_STYLES,HAIR_COLORS,CLOTHING_COLORS,characterConfig,
+  BODY_MORPHS,BODY_KEYS,G9_EXPRESSIONS,GENESIS_CLIPS,GENESIS_CLIP_TEMPLATES,HAIR_STYLES,HAIR_COLORS,CLOTHING_COLORS,characterConfig,
 } from './controls.js'
 import {LASH_TINTS} from './state.js'
 
@@ -14,6 +14,10 @@ const colorInput=(value,onInput)=>{
   return el
 }
 const colorLine=(label,value,onInput)=>h('label','line',span('line-label',label),colorInput(value,onInput))
+const textInput=(value,placeholder,onChange)=>{
+  const el=h('input');el.type='text';el.value=value??'';el.placeholder=placeholder||'';el.setAttribute('aria-label',placeholder||'Text')
+  el.onchange=()=>onChange(el.value);return el
+}
 
 function gnmMorphNames(ctx){
   const keys=new Set()
@@ -268,17 +272,55 @@ function clothingPanel(ctx){
 function motionPanel(ctx){
   const g=()=>ctx.s.genesis
   const panel=div('param-body')
+  const custom=()=>g().motion.customClips||[]
   panel.append(div('pad stack',titleRow('Motion',button('Reset motion',()=>ctx.edit(s=>{
-    s.genesis.motion={clip:'Idle',speed:1,playing:false}
+    s.genesis.motion={clip:'Idle',speed:1,playing:false,customClips:s.genesis.motion.customClips||[]}
   },'commit',{panel:true}),'RotateCcw','link'))))
+  const allNames=()=>[...GENESIS_CLIPS,...custom().map(item=>item.name)]
+  const taken=name=>allNames().some(n=>n.toLowerCase()===String(name||'').toLowerCase())
   panel.append(section(ctx,'Clip',[
     chipRow('Clip',GENESIS_CLIPS.map(name=>chip(name,g().motion.clip===name,()=>ctx.edit(s=>{s.genesis.motion.clip=name;if(name!=='Idle')s.genesis.motion.playing=true},'commit',{panel:true})))),
+    ...(custom().length?[chipRow('Authored clips',custom().map(item=>chip(item.name,g().motion.clip===item.name,()=>ctx.edit(s=>{
+      s.genesis.motion.clip=item.name;s.genesis.motion.playing=true
+    },'commit',{panel:true}))))]:[]),
     chipRow('Playback',[
       chip('Play',g().motion.playing,()=>ctx.edit(s=>{s.genesis.motion.playing=true},'commit',{panel:true})),
       chip('Pause',!g().motion.playing,()=>ctx.edit(s=>{s.genesis.motion.playing=false},'commit',{panel:true})),
     ]),
-    slider(ctx,{id:'genesis-motion-speed',label:'Speed',unit:'×',step:0.05,min:0.5,max:1.5},()=>g().motion.speed,(value,phase)=>ctx.edit(s=>{s.genesis.motion.speed=Number(value)||1},phase),{places:2}),
+    slider(ctx,{id:'genesis-motion-speed',label:'Speed',unit:'x',step:0.05,min:0.5,max:1.5},()=>g().motion.speed,(value,phase)=>ctx.edit(s=>{s.genesis.motion.speed=Number(value)||1},phase),{places:2}),
   ],true))
+  const ui=ctx.genesisUi??={}
+  const draft=ui.clipDraft??={template:'wave',name:'',duration:2,amplitude:0.6,loop:true}
+  if(!draft.name||taken(draft.name)){
+    draft.name='Custom 1'
+    for(let i=1;i<9;i++){const name='Custom '+i;if(!taken(name)){draft.name=name;break}}
+  }
+  ui.clipDraft=draft
+  panel.append(section(ctx,'Author clip',[
+    select('Clip template',GENESIS_CLIP_TEMPLATES.map(item=>[item.id,item.label]),draft.template,value=>{draft.template=value;ctx.panel(true)},'fill'),
+    row('Clip name',textInput(draft.name,'Clip name',value=>{draft.name=String(value||'').trim().slice(0,60)||'Custom 1'})),
+    slider(ctx,{id:'genesis-clip-duration',label:'Duration',unit:'s',step:0.1,min:1,max:12},()=>draft.duration,(value)=>draft.duration=Number(value)||2,{places:1}),
+    slider(ctx,{id:'genesis-clip-amplitude',label:'Amplitude',unit:'',step:0.05,min:0.05,max:1},()=>draft.amplitude,(value)=>draft.amplitude=Number(value)||0.5,{places:2}),
+    row('Loop clip',toggle('Loop authored clip',draft.loop!==false,on=>{draft.loop=on})),
+    button('Add authored clip',()=>{
+      const name=String(draft.name||'').trim()
+      if(!/^[A-Za-z0-9 ._-]{1,60}$/.test(name)){ctx.notify?.('Choose a clip name with letters, numbers, spaces or ._-');return}
+      if(taken(name)){ctx.notify?.('That clip name is already in the library.');return}
+      const item={name,template:draft.template,duration:Number(draft.duration)||2,amplitude:Number(draft.amplitude)||0.5,loop:draft.loop!==false}
+      const template=draft.template
+      ui.clipDraft={template,name:'',duration:item.duration,amplitude:item.amplitude,loop:item.loop}
+      ctx.edit(s=>{s.genesis.motion.customClips.push(item);s.genesis.motion.clip=name;s.genesis.motion.playing=false},'commit',{panel:true})
+    },'Plus','secondary fill'),
+    info('Authored clips are generated on the G9 skeleton from the chosen template, duration and amplitude and are saved with the project.'),
+  ],true))
+  if(custom().length)panel.append(section(ctx,'Authored clips ('+custom().length+')',custom().map(item=>row(item.name,
+    div('line-actions',
+      chip('Select',g().motion.clip===item.name,()=>ctx.edit(s=>{s.genesis.motion.clip=item.name;s.genesis.motion.playing=true},'commit',{panel:true})),
+      span('hint',item.template+' - '+Number(item.duration).toFixed(1)+' s - '+Number(item.amplitude).toFixed(2)),
+      button('Remove',()=>ctx.edit(s=>{
+        s.genesis.motion.customClips=s.genesis.motion.customClips.filter(c=>c.name!==item.name)
+        if(s.genesis.motion.clip===item.name){s.genesis.motion.clip='Idle';s.genesis.motion.playing=false}
+      },'commit',{panel:true}),'Trash2','link')))),true))
   return panel
 }
 

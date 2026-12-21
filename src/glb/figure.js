@@ -4,11 +4,13 @@
 // clips. Applies s.glb.
 import * as THREE from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
+import {GLTFExporter} from 'three/addons/exporters/GLTFExporter.js'
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
 import {installGrade,measureEyeMap} from '../genesis/grade.js'
 import {glbCharacterBytes} from './assets.js'
 import {glbCharacter} from './library.js'
 import {defaultGlbState} from './state.js'
+import {GNM_FACE_SHAPE_COEFF} from './face-sculpt.js'
 
 const SKIN_MATERIAL=/^(Head|Body|Arms|Legs|Fingernails|Toenails|Mouth Cavity|Mouth|Torso|Face|Ears|Lips|Genitalia|EyeSocket|GNM Head)(-|$)/
 const LASH_HEX={Black:'#000000',Brown:'#3a2214',Blonde:'#8a6a3a',Auburn:'#6b1f1f'}
@@ -59,11 +61,14 @@ export async function createGlbFigure(body){
   let renderer=null
   let loadToken=0,character=null,record=null,gltf=null,model=null,loadingChar=null
   let mixer=null,actions=new Map(),currentAction=null,currentClip='',wasPlaying=false,finished=false,lastSeek=-1
-  let restBones=[],eyeRig=null,fingerRig=[],toeRig=[],handBones=[],footBones=[],swayTime=0
+  let restBones=[],restByBone=new Map(),eyeRig=null,fingerRig=[],toeRig=[],handBones=[],footBones=[],swayTime=0
+  let rigRoles={},faceBones={},headRig=null
+  let restModelPos=new THREE.Vector3(),restModelScale=new THREE.Vector3(1,1,1),restFootMinY=0,baseMeasure=null,hasIdentityMorphs=false
+  let customClipSignature='',customClipMeta=new Map()
   let counts=null,current=null,lastLook=null,clayMaterial=null
   const skinGrades=[],skinMaterials=[],morphNames=[]
   const hairParts=new Map(),hairMaterials=[],lashMaterials=[],browMaterials=[],lashMeshes=[],browMeshes=[]
-  const eyeGrades=[],wetMaterials=[],lashGrades=[]
+  const eyeGrades=[],wetMaterials=[],lashGrades=[],teethGrades=[],lipDyes=[]
   const garmentSlots=new Map(),garmentMaterials=[],dyeControls=[],garmentSlotByMaterial=new Map()
   const swayControllers=[]
   let materialByName=new Map()
@@ -76,6 +81,8 @@ export async function createGlbFigure(body){
     get clips(){return Array.from(actions.keys())},
     get currentClip(){return currentClip},
     get clipInfo(){return Array.isArray(record?.clips)?record.clips:[]},
+    get customClipNames(){return Array.from(customClipMeta.keys())},
+    get customClipInfo(){return Array.from(customClipMeta.values())},
     get actionTime(){return currentAction?currentAction.time:0},
     get clipDuration(){return currentAction?.getClip?.()?.duration||0},
     get finished(){return finished},
@@ -85,6 +92,7 @@ export async function createGlbFigure(body){
     get hasClothing(){return garmentSlots.size>0},
     get hairPartNames(){return Array.from(hairParts.keys())},
     get garments(){return Array.from(garmentSlots.values()).map(({id,name,object,materials,colors})=>({id,name,object,materials,colors:{...colors}}))},
+    bodyMeasurements,faceMeasurements,exportRiggedGlb,analyzeContacts,
     attachRenderer(next){renderer=next},
     update,applyState,setCharacter,dispose,jointPositions,step,
     previewSurface(){},updatePolish(look){lastLook=look;applyState(current,look)},
@@ -114,13 +122,16 @@ export async function createGlbFigure(body){
     skinGrades.length=0;skinMaterials.length=0;morphNames.length=0
     hairParts.clear();hairMaterials.length=0;lashMaterials.length=0;browMaterials.length=0
     lashMeshes.length=0;browMeshes.length=0
-    eyeGrades.length=0;wetMaterials.length=0;lashGrades.length=0
+    eyeGrades.length=0;wetMaterials.length=0;lashGrades.length=0;teethGrades.length=0;lipDyes.length=0
     garmentSlots.clear();garmentMaterials.length=0;dyeControls.length=0;garmentSlotByMaterial.clear()
     swayControllers.length=0
     materialByName=new Map()
     model=null;gltf=null;record=null;character=null;counts=null;current=null
     mixer=null;actions=new Map();currentAction=null;currentClip='';wasPlaying=false;finished=false;lastSeek=-1
-    restBones=[];eyeRig=null;fingerRig=[];toeRig=[];handBones=[];footBones=[];swayTime=0
+    restBones=[];restByBone=new Map();eyeRig=null;fingerRig=[];toeRig=[];handBones=[];footBones=[];swayTime=0
+    rigRoles={};faceBones={};headRig=null
+    restModelPos=new THREE.Vector3();restModelScale=new THREE.Vector3(1,1,1);restFootMinY=0;baseMeasure=null;hasIdentityMorphs=false
+    customClipSignature='';customClipMeta=new Map()
     body.jointNames=[];body.parents=[]
     geometry.boundingBox.makeEmpty()
   }
@@ -211,6 +222,21 @@ export async function createGlbFigure(body){
     if(name==='Brows01'&&!browMaterials.includes(material))browMaterials.push(material)
   }
 
+  function configureFeatures(material){
+    if(!material)return
+    const name=material.name||''
+    if(/^(Teeth|GNM Upper Teeth|GNM Lower Teeth)$/.test(name)&&!teethGrades.some(c=>c.material===material)){
+      if(material.userData.__glbBaseRoughness==null)material.userData.__glbBaseRoughness=Number.isFinite(material.roughness)?material.roughness:0.5
+      const c=installGrade(material,'whiten')
+      if(c)teethGrades.push(c)
+    }
+    if(/^Lips$/.test(name)&&!lipDyes.some(c=>c.material===material)){
+      if(material.userData.__glbBaseRoughness==null)material.userData.__glbBaseRoughness=Number.isFinite(material.roughness)?material.roughness:0.5
+      const c=installGrade(material,'dye')
+      if(c)lipDyes.push(c)
+    }
+  }
+
   function applyViewport(look){
     const mode=look?.shade
     if(!clayMaterial)clayMaterial=new THREE.MeshStandardMaterial({name:'GLB clay',color:new THREE.Color(0.48,0.477,0.485),roughness:0.72})
@@ -238,6 +264,313 @@ export async function createGlbFigure(body){
     }
   }
 
+  function ellipseCirc(w,d){
+    const a=Math.max(w,1e-5)/2,b=Math.max(d,1e-5)/2
+    const h=Math.pow((a-b)/(a+b),2)
+    return Math.PI*(a+b)*(1+3*h/(10+Math.sqrt(Math.max(0,4-3*h))))
+  }
+  function captureBodyData(){
+    if(!model)return
+    model.updateMatrixWorld(true)
+    restModelPos.copy(model.position)
+    restModelScale.copy(model.scale)
+    restFootMinY=Infinity
+    for(const {bone} of footBones){
+      _v.setFromMatrixPosition(bone.matrixWorld)
+      if(_v.y<restFootMinY)restFootMinY=_v.y
+    }
+    if(!Number.isFinite(restFootMinY))restFootMinY=0
+    const points=[]
+    model.traverse(node=>{
+      if(!node.isMesh||!node.geometry?.attributes?.position)return
+      const pos=node.geometry.attributes.position
+      const step=Math.max(1,Math.floor(pos.count/1800))
+      const v=new THREE.Vector3()
+      for(let i=0;i<pos.count;i+=step){
+        if(typeof node.getVertexPosition==='function'){
+          try{node.getVertexPosition(i,v)}catch{v.fromBufferAttribute(pos,i)}
+        }else v.fromBufferAttribute(pos,i)
+        v.applyMatrix4(node.matrixWorld)
+        points.push([v.x,v.y,v.z])
+      }
+    })
+    const height=points.length?Math.max(...points.map(p=>p[1]))-Math.min(...points.map(p=>p[1])):1.73
+    const bands={chest:[0.69,0.76],waist:[0.59,0.65],hips:[0.50,0.57],thigh:[0.335,0.415],calf:[0.16,0.245]}
+    const torso=[],legs=[]
+    model.traverse(node=>{
+      if(!node.isMesh||!node.geometry?.attributes?.position)return
+      const names=[node.material].flat().filter(Boolean).map(m=>m.name||'')
+      const isTorso=names.some(n=>/^(Torso|Body)$/i.test(n))
+      const isLegs=names.some(n=>/^Legs$/i.test(n))
+      if(!isTorso&&!isLegs)return
+      const pos=node.geometry.attributes.position
+      const step=Math.max(1,Math.floor(pos.count/1400))
+      const v=new THREE.Vector3()
+      for(let i=0;i<pos.count;i+=step){
+        if(typeof node.getVertexPosition==='function'){
+          try{node.getVertexPosition(i,v)}catch{v.fromBufferAttribute(pos,i)}
+        }else v.fromBufferAttribute(pos,i)
+        v.applyMatrix4(node.matrixWorld)
+        if(isTorso)torso.push([v.x,v.y,v.z])
+        if(isLegs)legs.push([v.x,v.y,v.z])
+      }
+    })
+    const bandCirc=(list,y0,y1)=>{
+      let minX=Infinity,maxX=-Infinity,minZ=Infinity,maxZ=-Infinity,count=0
+      for(const [x,y,z] of list){
+        if(y<y0||y>y1)continue
+        if(x<minX)minX=x;if(x>maxX)maxX=x;if(z<minZ)minZ=z;if(z>maxZ)maxZ=z;count++
+      }
+      if(count<8)return 0
+      return ellipseCirc(maxX-minX,maxZ-minZ)
+    }
+    const circ=(list,key)=>{
+      if(!list.length)return 0
+      const [a,b]=bands[key];const y0=a*height,y1=b*height
+      if(key==='thigh'||key==='calf'){
+        const left=list.filter(p=>p[0]>=0),right=list.filter(p=>p[0]<0)
+        const a1=bandCirc(left,y0,y1),a2=bandCirc(right,y0,y1)
+        if(a1&&a2)return (a1+a2)/2
+        return a1||a2||0
+      }
+      return bandCirc(list,y0,y1)
+    }
+    const wp=bone=>bone?bone.getWorldPosition(new THREE.Vector3()):null
+    const dist=(a,b)=>{const p=wp(a),q=wp(b);return p&&q?p.distanceTo(q):0}
+    let headRestY=height*0.89
+    if(rigRoles.head){
+      _v.setFromMatrixPosition(rigRoles.head.matrixWorld);headRestY=_v.y
+    }
+    baseMeasure={
+      height,
+      headRestY,
+      crownOffset:Math.max(0.05,height-headRestY),
+      chest:circ(torso,'chest')||height*0.52,
+      waist:circ(torso,'waist')||height*0.42,
+      hips:circ(torso,'hips')||height*0.58,
+      thigh:circ(legs,'thigh')||height*0.33,
+      calf:circ(legs,'calf')||height*0.22,
+      shoulders:dist(rigRoles.lUpper,rigRoles.rUpper)*1.25||height*0.21,
+      armLength:dist(rigRoles.lUpper,rigRoles.lForearm)+dist(rigRoles.lForearm,rigRoles.lHand),
+      legLength:dist(rigRoles.lThigh,rigRoles.lShin)+dist(rigRoles.lShin,rigRoles.lFoot),
+      neckLength:dist(rigRoles.neckLower,rigRoles.head),
+    }
+  }
+
+  function bodyMeasurements(){
+    if(!model||!baseMeasure)return []
+    model.updateMatrixWorld(true)
+    const bp=bodyParams(current||{})
+    let height=baseMeasure.height*bp.heightScale
+    if(rigRoles.head){
+      _v.setFromMatrixPosition(rigRoles.head.matrixWorld)
+      height=_v.y+baseMeasure.crownOffset*bp.heightScale*bp.headS
+    }
+    const cm=v=>Math.round(Math.max(0,v)*1000)/10
+    const rows=[
+      {id:'height',label:'Height',value:cm(height),unit:'cm'},
+      {id:'shoulders',label:'Shoulder width',value:cm(baseMeasure.shoulders*bp.sx),unit:'cm'},
+      {id:'chest',label:'Chest',value:cm(baseMeasure.chest*Math.sqrt(Math.max(0.05,bp.sx*bp.sz))*(1+0.06*bp.bustVol)),unit:'cm'},
+      {id:'waist',label:'Waist',value:cm(baseMeasure.waist*Math.sqrt(Math.max(0.05,bp.wx*bp.wz))),unit:'cm'},
+      {id:'hips',label:'Hips',value:cm(baseMeasure.hips*Math.sqrt(Math.max(0.05,bp.hx*bp.hz))),unit:'cm'},
+      {id:'thigh',label:'Thigh',value:cm(baseMeasure.thigh*bp.thighV),unit:'cm'},
+      {id:'calf',label:'Calf',value:cm(baseMeasure.calf*bp.calfV),unit:'cm'},
+      {id:'arm',label:'Arm length',value:cm(baseMeasure.armLength*bp.armS),unit:'cm'},
+      {id:'leg',label:'Leg length',value:cm(baseMeasure.legLength*bp.legS),unit:'cm'},
+      {id:'neck',label:'Neck length',value:cm(baseMeasure.neckLength*bp.neckS),unit:'cm'},
+    ]
+    return rows
+  }
+
+  function faceMeasurements(){
+    if(!model)return []
+    model.updateMatrixWorld(true)
+    const bp=bodyParams(current||{})
+    const wp=bone=>bone?bone.getWorldPosition(new THREE.Vector3()):null
+    const dist=(a,b)=>{const p=wp(a),q=wp(b);return p&&q?p.distanceTo(q)*1000:0}
+    const lEye=eyeRig?.l?.bone,rEye=eyeRig?.r?.bone
+    const midEye=(()=>{
+      const a=wp(lEye),b=wp(rEye)
+      if(!a||!b)return null
+      return a.add(b).multiplyScalar(0.5)
+    })()
+    const chin=wp(faceBones.Chin_0112?.bone)||wp(faceBones.lowerJaw_093?.bone)
+    let eyeToChin=0
+    if(midEye&&chin)eyeToChin=midEye.distanceTo(chin)*1000
+    let height=baseMeasure?baseMeasure.height*bp.heightScale:0
+    if(rigRoles.head&&baseMeasure){
+      _v.setFromMatrixPosition(rigRoles.head.matrixWorld)
+      height=_v.y+baseMeasure.crownOffset*bp.heightScale*bp.headS
+    }
+    const mm=v=>Math.round(Math.max(0,v)*10)/10
+    return [
+      {id:'ipd',label:'Interpupillary',value:mm(dist(lEye,rEye)),unit:'mm'},
+      {id:'browChin',label:'Brow to chin',value:mm(dist(faceBones.CenterBrow_0126?.bone,chin?faceBones.Chin_0112?.bone:null)),unit:'mm'},
+      {id:'eyeChin',label:'Eye line to chin',value:mm(eyeToChin),unit:'mm'},
+      {id:'midface',label:'Midface width',value:mm(dist(faceBones.lCheekUpper_0148?.bone,faceBones.rCheekUpper_0149?.bone)),unit:'mm'},
+      {id:'earSpan',label:'Ear span',value:mm(dist(faceBones.lEar_0167?.bone,faceBones.rEar_0168?.bone)),unit:'mm'},
+      {id:'headHeight',label:'Head height',value:Math.round(Math.max(0,height)*100)/10,unit:'cm'},
+    ]
+  }
+
+  function analyzeContacts(name){
+    if(!mixer)return null
+    const action=actions.get(name)
+    if(!action)return null
+    const clip=action.getClip()
+    const duration=clip.duration||0
+    const savedAction=currentAction,savedClip=currentClip,savedWas=wasPlaying,savedLastSeek=lastSeek
+    const savedTime=action.time,savedPaused=action.paused,savedLoop=action.loop,savedClamp=action.clampWhenFinished,savedScale=action.getEffectiveTimeScale()
+    if(savedAction&&savedAction!==action){try{savedAction.stop()}catch{}}
+    action.reset();action.loop=THREE.LoopRepeat;action.clampWhenFinished=false;action.paused=true;action.setEffectiveTimeScale(1);action.setEffectiveWeight(1);action.play()
+    const steps=Math.max(8,Math.min(48,Math.round(duration*24)||24))
+    let leftContact=0,rightContact=0,minClear=Infinity,maxLowest=0
+    const samples=[]
+    const rest=restFootMinY
+    for(let i=0;i<steps;i++){
+      const t=duration*i/steps
+      action.time=t
+      mixer.update(0)
+      model.updateMatrixWorld(true)
+      const l=rigRoles.lFoot?rigRoles.lFoot.getWorldPosition(new THREE.Vector3()).y:rest
+      const r=rigRoles.rFoot?rigRoles.rFoot.getWorldPosition(new THREE.Vector3()).y:rest
+      const cl=(l-rest)*1000,cr=(r-rest)*1000
+      if(cl<=10)leftContact++
+      if(cr<=10)rightContact++
+      minClear=Math.min(minClear,cl,cr)
+      maxLowest=Math.max(maxLowest,Math.min(cl,cr))
+      samples.push({t:Math.round(t*1000)/1000,left:Math.round(cl*10)/10,right:Math.round(cr*10)/10})
+    }
+    action.stop();action.paused=true;action.time=savedTime;action.loop=savedLoop;action.clampWhenFinished=savedClamp;action.setEffectiveTimeScale(savedScale)
+    currentAction=savedAction;currentClip=savedClip;wasPlaying=savedWas;lastSeek=savedLastSeek
+    if(savedAction){
+      savedAction.reset();savedAction.paused=savedPaused;savedAction.time=savedTime
+      if(savedWas)savedAction.play()
+    }
+    try{mixer.update(0)}catch{}
+    if(current)applyState(current,lastLook)
+    return {
+      clip:name,duration:Math.round(duration*1000)/1000,steps,
+      leftContact:leftContact/steps,rightContact:rightContact/steps,
+      minClearanceMm:Math.round(minClear*10)/10,maxLowestClearanceMm:Math.round(maxLowest*10)/10,
+      samples,
+    }
+  }
+
+  // --- Authored custom clips -------------------------------------------------
+  const CUSTOM_TEMPLATES={
+    wave:{
+      lUpper:p=>[0,0,0.05*Math.sin(2*Math.PI*p)],
+      rUpper:p=>[0,0,-1.15-0.12*Math.sin(2*Math.PI*p*2)],
+      rForearm:p=>[0,0,-0.35*Math.sin(2*Math.PI*p*2)],
+      head:p=>[0,0.08*Math.sin(2*Math.PI*p),0],
+    },
+    nod:{
+      neckLower:p=>[0.16*Math.sin(2*Math.PI*p),0,0],
+      head:p=>[0.20*Math.sin(2*Math.PI*p),0,0],
+    },
+    sway:{
+      spineLower:p=>[0,0,0.13*Math.sin(2*Math.PI*p)],
+      chestUpper:p=>[0,0,-0.11*Math.sin(2*Math.PI*p)],
+      head:p=>[0,0,-0.07*Math.sin(2*Math.PI*p)],
+      hips:p=>[0,0.08*Math.sin(2*Math.PI*p),0],
+    },
+    twist:{
+      hips:p=>[0,0.24*Math.sin(2*Math.PI*p),0],
+      spineLower:p=>[0,-0.13*Math.sin(2*Math.PI*p),0],
+      chestUpper:p=>[0,-0.13*Math.sin(2*Math.PI*p),0],
+      head:p=>[0,0.06*Math.sin(2*Math.PI*p),0],
+    },
+    march:{
+      lThigh:p=>[-0.42*Math.sin(2*Math.PI*p),0,0],
+      rThigh:p=>[0.42*Math.sin(2*Math.PI*p),0,0],
+      lShin:p=>[0.30*Math.max(0,-Math.sin(2*Math.PI*p)),0,0],
+      rShin:p=>[0.30*Math.max(0,Math.sin(2*Math.PI*p)),0,0],
+      lUpper:p=>[0.22*Math.sin(2*Math.PI*p),0,0],
+      rUpper:p=>[-0.22*Math.sin(2*Math.PI*p),0,0],
+    },
+    stretch:{
+      lUpper:p=>[0,0,1.0+0.08*Math.sin(2*Math.PI*p)],
+      rUpper:p=>[0,0,-1.0-0.08*Math.sin(2*Math.PI*p)],
+      lForearm:p=>[0,0,0.15],
+      rForearm:p=>[0,0,-0.15],
+      chestUpper:p=>[-0.08,0,0],
+      head:p=>[-0.10,0,0],
+    },
+    idle:{
+      spineLower:p=>[0.022*Math.sin(2*Math.PI*p),0,0],
+      chestUpper:p=>[0.028*Math.sin(2*Math.PI*p),0,0],
+      head:p=>[-0.016*Math.sin(2*Math.PI*p),0,0],
+      lUpper:p=>[0,0,0.018*Math.sin(2*Math.PI*p)],
+      rUpper:p=>[0,0,-0.018*Math.sin(2*Math.PI*p)],
+    },
+  }
+  function buildCustomClip(item){
+    const template=CUSTOM_TEMPLATES[item.template]
+    if(!template)return null
+    const duration=Math.min(12,Math.max(1,Number(item.duration)||2))
+    const amplitude=Math.min(1,Math.max(0.05,Number(item.amplitude)||0.5))
+    const phases=[0,0.125,0.25,0.375,0.5,0.625,0.75,0.875,1]
+    const times=phases.map(p=>p*duration)
+    const tracks=[]
+    for(const [role,fn] of Object.entries(template)){
+      const bone=rigRoles[role]
+      if(!bone)continue
+      const rest=restByBone.get(bone)
+      if(!rest)continue
+      const values=[]
+      const e=new THREE.Euler(),dq=new THREE.Quaternion()
+      for(const p of phases){
+        const a=fn(p)
+        e.set(a[0]*amplitude,a[1]*amplitude,a[2]*amplitude,'XYZ')
+        dq.setFromEuler(e)
+        const q=rest.quaternion.clone().multiply(dq)
+        values.push(q.x,q.y,q.z,q.w)
+      }
+      tracks.push(new THREE.QuaternionKeyframeTrack(bone.name+'.quaternion',times,values))
+    }
+    if(!tracks.length)return null
+    return new THREE.AnimationClip(item.name,duration,tracks)
+  }
+  function syncCustomClips(g){
+    if(!mixer)return
+    const list=Array.isArray(g?.motion?.customClips)?g.motion.customClips:[]
+    const signature=JSON.stringify(list)
+    if(signature===customClipSignature)return
+    customClipSignature=signature
+    for(const [name,action] of Array.from(actions.entries())){
+      if(!customClipMeta.has(name))continue
+      if(currentAction===action){try{currentAction.stop()}catch{};currentAction=null;currentClip='';lastSeek=-1}
+      try{mixer.uncacheClip(action.getClip())}catch{}
+      actions.delete(name)
+    }
+    customClipMeta.clear()
+    for(const item of list){
+      if(!item||actions.has(item.name))continue
+      const clip=buildCustomClip(item)
+      if(!clip)continue
+      const action=mixer.clipAction(clip)
+      action.loop=THREE.LoopRepeat
+      action.clampWhenFinished=false
+      action.paused=true
+      actions.set(item.name,action)
+      customClipMeta.set(item.name,{name:item.name,loop:item.loop!==false,duration:item.duration,kind:'custom',template:item.template,amplitude:item.amplitude})
+    }
+  }
+
+  async function exportRiggedGlb(){
+    if(!model)throw Error('No Local GLB character is loaded.')
+    const exporter=new GLTFExporter()
+    const clips=Array.from(actions.values()).map(action=>action.getClip())
+    const previousLook=lastLook
+    try{
+      if(lastLook&&lastLook.shade&&lastLook.shade!=='studio')applyViewport({...lastLook,shade:'studio'})
+      return await exporter.parseAsync(model,{binary:true,animations:clips,onlyVisible:false})
+    }finally{
+      if(previousLook)applyViewport(previousLook)
+    }
+  }
+
   function applyGaze(g){
     if(!eyeRig)return
     const gaze=g?.face?.gaze||{}
@@ -256,12 +589,302 @@ export async function createGlbFigure(body){
 
   function finiteOr(value,fallback){const number=Number(value);return Number.isFinite(number)?number:fallback}
 
-  function applyShape(g){
+  function bodyParams(g){
+    const body=g?.body||{}
+    const on=body.apply!==false
+    const blend=on?Math.min(1,Math.max(0,finiteOr(body.blend,1))):0
+    const dial=id=>blend*finiteOr(body.dials?.[id],0)
+    const vol=id=>on?blend*finiteOr(body.volume?.[id],0):0
+    const sculpt=id=>on?blend*finiteOr(body.sculpt?.[id],0):0
+    const heightScale=1+0.07*dial('height')
+    const legS=1+0.14*dial('legs')
+    const armS=1+0.14*dial('arms')
+    const torsoY=1+0.11*dial('torso')
+    const neckS=1+0.14*dial('neck')
+    const headS=1+0.08*dial('headSize')
+    const sx=1+0.14*dial('shoulders')+0.10*dial('chestWidth')+0.06*sculpt('taper')
+    const sz=1+0.14*dial('chestDepth')+0.06*sculpt('taper')
+    const wx=1+0.12*dial('waistWidth')+0.08*sculpt('abdomen')
+    const wz=1+0.12*dial('waistDepth')+0.06*sculpt('abdomen')
+    const hx=1+0.14*dial('hipsWidth')+0.05*vol('glutes')
+    const hz=1+0.12*dial('hipsDepth')+0.22*vol('glutes')
+    const bustVol=vol('bust')
+    const bust=1+0.35*bustVol
+    const thighV=1+0.20*vol('thighs')
+    const calfV=1+0.18*vol('calves')
+    const armV=1+0.14*vol('armVolume')
+    const deltoid=1+0.12*sculpt('deltoid')
+    const armProf=1+0.10*sculpt('armProfile')
+    const foreProf=1+0.10*sculpt('forearmProfile')
+    const hands=1+0.14*sculpt('hands')
+    const shinDef=1+0.10*sculpt('shinDefinition')
+    const ankle=1+0.06*sculpt('ankles')
+    const feetS=1+0.10*sculpt('feet')
+    const posture=sculpt('posture')
+    return {on,blend,dial,vol,sculpt,heightScale,legS,armS,torsoY,neckS,headS,sx,sz,wx,wz,hx,hz,bustVol,bust,thighV,calfV,armV,deltoid,armProf,foreProf,hands,shinDef,ankle,feetS,posture}
+  }
+
+  function applyBody(g){
+    if(!model)return
+    const bp=bodyParams(g)
+    const roles=rigRoles
+    model.scale.copy(restModelScale).multiplyScalar(bp.heightScale)
+    model.position.copy(restModelPos)
+    const bones=[]
+    model.traverse(node=>{if(node.isBone)bones.push(node)})
+    const cum=new Map()
+    for(const bone of bones)cum.set(bone,new THREE.Vector3(1,1,1))
+    const cumOf=node=>{
+      let v=cum.get(node)
+      if(!v){v=new THREE.Vector3(1,1,1);cum.set(node,v)}
+      return v
+    }
+    const addSubtree=(root,vec,stops=[])=>{
+      if(!root)return
+      const stop=new Set((stops||[]).filter(Boolean))
+      const v=new THREE.Vector3(vec[0],vec[1],vec[2])
+      const walk=node=>{
+        if(stop.has(node))return
+        cumOf(node).multiply(v)
+        for(const child of node.children)if(child.isBone)walk(child)
+      }
+      walk(root)
+    }
+    const addOwn=(root,vec)=>{if(root)cumOf(root).multiply(new THREE.Vector3(vec[0],vec[1],vec[2]))}
+    const near=(v,target)=>Math.abs(v-target)>1e-6
+    if(near(bp.legS,1)){
+      addSubtree(roles.lThigh,[1,bp.legS,1],[roles.lFoot])
+      addSubtree(roles.rThigh,[1,bp.legS,1],[roles.rFoot])
+    }
+    if(near(bp.torsoY,1))addSubtree(roles.spineLower,[1,bp.torsoY,1],[roles.neckLower,roles.lUpper,roles.rUpper])
+    if(near(bp.neckS,1))addSubtree(roles.neckLower,[1,bp.neckS,1],[roles.head])
+    if(near(bp.headS,1))addSubtree(roles.head,[bp.headS,bp.headS,bp.headS])
+    if(near(bp.sx,1)||near(bp.sz,1))addSubtree(roles.chestLower,[bp.sx,1,bp.sz],[roles.neckLower,roles.lUpper,roles.rUpper])
+    if(near(bp.wx,1)||near(bp.wz,1))addSubtree(roles.spineLower,[bp.wx,1,bp.wz],[roles.chestLower])
+    if(near(bp.hx,1)||near(bp.hz,1))addSubtree(roles.pelvis,[bp.hx,1,bp.hz],[roles.lThigh,roles.rThigh])
+    if(near(bp.bust,1)){
+      addSubtree(roles.lPect,[bp.bust,bp.bust,bp.bust])
+      addSubtree(roles.rPect,[bp.bust,bp.bust,bp.bust])
+    }
+    if(near(bp.thighV,1)){
+      addSubtree(roles.lThigh,[bp.thighV,1,bp.thighV],[roles.lShin])
+      addSubtree(roles.rThigh,[bp.thighV,1,bp.thighV],[roles.rShin])
+    }
+    if(near(bp.calfV,1)){
+      addSubtree(roles.lShin,[bp.calfV,1,bp.calfV],[roles.lFoot])
+      addSubtree(roles.rShin,[bp.calfV,1,bp.calfV],[roles.rFoot])
+    }
+    if(near(bp.armV,1)){
+      addSubtree(roles.lUpper,[bp.armV,bp.armV,bp.armV],[roles.lHand])
+      addSubtree(roles.rUpper,[bp.armV,bp.armV,bp.armV],[roles.rHand])
+    }
+    if(near(bp.armS,1)){
+      addSubtree(roles.lUpper,[bp.armS,bp.armS,bp.armS],[roles.lHand])
+      addSubtree(roles.rUpper,[bp.armS,bp.armS,bp.armS],[roles.rHand])
+    }
+    if(near(bp.deltoid,1)||near(bp.armProf,1)){
+      const f=bp.deltoid*bp.armProf
+      addOwn(roles.lUpper,[f,f,f]);addOwn(roles.rUpper,[f,f,f])
+    }
+    if(near(bp.foreProf,1)){
+      addOwn(roles.lForearm,[bp.foreProf,bp.foreProf,bp.foreProf])
+      addOwn(roles.rForearm,[bp.foreProf,bp.foreProf,bp.foreProf])
+    }
+    if(near(bp.shinDef,1)){
+      addOwn(roles.lShin,[bp.shinDef,1,bp.shinDef])
+      addOwn(roles.rShin,[bp.shinDef,1,bp.shinDef])
+    }
+    if(near(bp.ankle,1)){
+      addOwn(roles.lFoot,[bp.ankle,bp.ankle,bp.ankle])
+      addOwn(roles.rFoot,[bp.ankle,bp.ankle,bp.ankle])
+    }
+    if(near(bp.feetS,1)){
+      addSubtree(roles.lFoot,[bp.feetS,bp.feetS,bp.feetS])
+      addSubtree(roles.rFoot,[bp.feetS,bp.feetS,bp.feetS])
+    }
+    if(near(bp.hands,1)){
+      addSubtree(roles.lHand,[bp.hands,bp.hands,bp.hands])
+      addSubtree(roles.rHand,[bp.hands,bp.hands,bp.hands])
+    }
     const shape=g?.shape||{}
     const hs=Math.min(1.5,Math.max(0.5,finiteOr(shape.hands,1)))
     const fs=Math.min(1.5,Math.max(0.5,finiteOr(shape.feet,1)))
-    for(const {bone} of handBones)bone.scale.setScalar(hs)
-    for(const {bone} of footBones)bone.scale.setScalar(fs)
+    if(near(hs,1))addSubtree(roles.lHand,[hs,hs,hs])
+    if(near(fs,1))addSubtree(roles.lFoot,[fs,fs,fs])
+    if(near(hs,1)&&!roles.lHand)for(const {bone} of handBones)bone.scale.multiplyScalar(hs)
+    if(near(fs,1)&&!roles.lFoot)for(const {bone} of footBones)bone.scale.multiplyScalar(fs)
+    const one=new THREE.Vector3(1,1,1)
+    for(const bone of bones){
+      const rest=restByBone.get(bone)
+      if(!rest)continue
+      const parentBone=bone.parent&&bone.parent.isBone?bone.parent:null
+      const pc=parentBone?(cum.get(parentBone)||one):one
+      const bc=cum.get(bone)||one
+      bone.scale.set(
+        rest.scale.x*(bc.x/pc.x),
+        rest.scale.y*(bc.y/pc.y),
+        rest.scale.z*(bc.z/pc.z),
+      )
+    }
+    if(Math.abs(bp.posture)>1e-5){
+      const angle=bp.posture*0.09
+      _q.setFromAxisAngle(GAZE_AXIS_X,angle)
+      for(const entry of [rigRoles.spineLower,rigRoles.chestUpper]){
+        if(!entry)continue
+        const rest=restByBone.get(entry)
+        if(!rest)continue
+        _qd.copy(rest.parentRestWorld).invert().multiply(_q).multiply(rest.parentRestWorld)
+        entry.quaternion.premultiply(_qd)
+      }
+    }
+    model.updateMatrixWorld(true)
+    if(footBones.length&&Number.isFinite(restFootMinY)){
+      let minFoot=Infinity
+      for(const {bone} of footBones){
+        _v.setFromMatrixPosition(bone.matrixWorld)
+        if(_v.y<minFoot)minFoot=_v.y
+      }
+      if(Number.isFinite(minFoot)){
+        model.position.y+=restFootMinY*bp.heightScale-minFoot
+        model.updateMatrixWorld(true)
+      }
+    }
+  }
+
+  function faceParams(g){
+    const face=g?.face||{}
+    const on=face.apply!==false
+    const blend=on?Math.min(1,Math.max(0,finiteOr(face.blend,1))):0
+    const shape=id=>blend*finiteOr(face.shape?.[id],0)
+    const sculpt=id=>blend*finiteOr(face.sculpt?.[id],0)
+    const transform=face.transform||{}
+    return {
+      on,blend,shape,sculpt,
+      t:{
+        yaw:finiteOr(transform.yaw,0),pitch:finiteOr(transform.pitch,0),roll:finiteOr(transform.roll,0),
+        shiftX:finiteOr(transform.shiftX,0),shiftY:finiteOr(transform.shiftY,0),
+      },
+    }
+  }
+
+  function computeFaceMorphWeights(g){
+    const extra={}
+    const face=g?.face||{}
+    if(face.apply===false||!hasIdentityMorphs)return extra
+    const blend=Math.min(1,Math.max(0,finiteOr(face.blend,1)))
+    if(blend<=1e-5)return extra
+    for(const [key,terms] of Object.entries(GNM_FACE_SHAPE_COEFF)){
+      const value=blend*finiteOr(face.shape?.[key],0)
+      if(Math.abs(value)<1e-5)continue
+      for(const [name,coef] of terms)extra[name]=(extra[name]||0)+value*coef
+    }
+    return extra
+  }
+
+  function applyFace(g){
+    if(!model)return
+    const fp=faceParams(g)
+    for(const entry of Object.values(faceBones)){
+      entry.bone.quaternion.copy(entry.restLocal)
+      entry.bone.position.copy(entry.restPos)
+      entry.bone.scale.copy(entry.restScale)
+    }
+    const B=name=>faceBones[name]||null
+    const shift=(entry,x,y,z)=>{
+      if(!entry||(!x&&!y&&!z))return
+      _v3.set(x,y,z)
+      _qd.copy(entry.parentRestWorld).invert()
+      _v3.applyQuaternion(_qd)
+      entry.bone.position.add(_v3)
+    }
+    const scale=(entry,x=1,y=1,z=1)=>{
+      if(!entry)return
+      entry.bone.scale.x*=x;entry.bone.scale.y*=y;entry.bone.scale.z*=z
+    }
+    const sh=id=>fp.shape(id)
+    const sc=id=>fp.sculpt(id)
+    if(fp.on&&!hasIdentityMorphs){
+      scale(B('lowerJaw_093'),1+0.24*sh('jawWidth'),1+0.06*sh('jawWidth'),1+0.06*sh('jawWidth'))
+      if(sh('jawForward')){
+        shift(B('lowerJaw_093'),0,0,0.012*sh('jawForward'))
+        shift(B('Chin_0112'),0,0,0.006*sh('jawForward'))
+        shift(B('BelowJaw_0115'),0,0,0.006*sh('jawForward'))
+      }
+      if(sh('chinLength')){
+        shift(B('Chin_0112'),0,-0.018*sh('chinLength'),0.003*sh('chinLength'))
+        shift(B('BelowJaw_0115'),0,-0.008*sh('chinLength'),0)
+      }
+      for(const name of ['lCheekUpper_0148','rCheekUpper_0149']){
+        scale(B(name),1+0.18*sh('faceWidth')+0.15*sh('cheekVolume'),1+0.15*sh('cheekVolume'),1+0.15*sh('cheekVolume'))
+        if(sh('cheekVolume'))shift(B(name),0,0.004*sh('cheekVolume'),0.006*sh('cheekVolume'))
+      }
+      for(const name of ['CenterBrow_0126','lBrowMid_0124','rBrowMid_0120']){
+        if(sh('browLift'))shift(B(name),0,0.014*sh('browLift'),0)
+      }
+      scale(B('Nose_0150'),1+0.22*sh('noseWidth'),1+0.06*sh('noseWidth'),1+0.06*sh('noseWidth'))
+      for(const name of ['LipUpperMiddle_0161','LipLowerMiddle_0107']){
+        scale(B(name),1+0.18*sh('lipFullness'),1+0.18*sh('lipFullness'),1+0.22*sh('lipFullness'))
+        if(sh('lipFullness'))shift(B(name),0,0,0.004*sh('lipFullness'))
+      }
+      for(const name of ['lEyelidUpper_0130','lEyelidUpperInner_0129','lEyelidUpperOuter_0131','rEyelidUpper_0138','rEyelidUpperInner_0137','rEyelidUpperOuter_0139']){
+        if(sh('eyeOpening'))shift(B(name),0,0.010*sh('eyeOpening'),0)
+      }
+    }
+    if(fp.on){
+      const js=sc('jawShift')
+      if(js){
+        shift(B('lowerJaw_093'),0.010*js,0,0)
+        shift(B('Chin_0112'),0.010*js,0,0)
+        shift(B('BelowJaw_0115'),0.006*js,0,0)
+      }
+      const jsc=1+0.10*sc('jawScale')
+      scale(B('lowerJaw_093'),jsc,jsc,jsc)
+      const cl=sc('cheekLift')
+      if(cl){
+        for(const name of ['lCheekUpper_0148','rCheekUpper_0149']){
+          scale(B(name),1+0.06*cl,1+0.06*cl,1+0.06*cl)
+          shift(B(name),0,0.010*cl,0)
+        }
+      }
+      const bt=sc('browTilt')
+      if(bt){
+        shift(B('lBrowOuter_0125'),0,0.012*bt,0)
+        shift(B('rBrowOuter_0122'),0,-0.012*bt,0)
+      }
+      const eo=sc('eyelidOpen')
+      if(eo){
+        for(const name of ['lEyelidUpper_0130','lEyelidUpperInner_0129','lEyelidUpperOuter_0131','rEyelidUpper_0138','rEyelidUpperInner_0137','rEyelidUpperOuter_0139']){
+          shift(B(name),0,0.008*eo,0)
+        }
+      }
+      const lw=sc('lipWidth')
+      if(lw){
+        shift(B('lLipCorner_0104'),0.008*lw,0,0)
+        shift(B('rLipCorner_0110'),-0.008*lw,0,0)
+      }
+      const ears=sh('earScale')+sc('earScale')
+      if(ears){
+        scale(B('lEar_0167'),1+0.15*ears,1+0.15*ears,1+0.15*ears)
+        scale(B('rEar_0168'),1+0.15*ears,1+0.15*ears,1+0.15*ears)
+      }
+    }
+    if(fp.on&&headRig){
+      const t=fp.t
+      if(Math.abs(t.yaw)+Math.abs(t.pitch)+Math.abs(t.roll)>1e-5){
+        _qy.setFromAxisAngle(GAZE_AXIS_Y,t.yaw*Math.PI/180)
+        _qx.setFromAxisAngle(GAZE_AXIS_X,t.pitch*Math.PI/180)
+        _qd.setFromAxisAngle(new THREE.Vector3(0,0,1),t.roll*Math.PI/180)
+        _q.copy(_qy).multiply(_qx).multiply(_qd)
+        _qd.copy(headRig.parentRestWorld).invert().multiply(_q).multiply(headRig.parentRestWorld)
+        headRig.bone.quaternion.premultiply(_qd)
+      }
+      if(t.shiftX||t.shiftY){
+        _v3.set(t.shiftX,t.shiftY,0)
+        _qd.copy(headRig.parentRestWorld).invert()
+        _v3.applyQuaternion(_qd)
+        headRig.bone.position.add(_v3)
+      }
+    }
   }
 
   function applyPose(g){
@@ -370,11 +993,18 @@ export async function createGlbFigure(body){
       const base=material.userData.__glbBaseRoughness??material.roughness??0.8
       material.roughness=Math.max(0.05,Math.min(1,base*(Number(dye.roughness)||1)))
     }
+    const features=g.face?.features||{}
+    const whiten=clamp(features.teethWhiten,0,1)
+    for(const c of teethGrades)c.uniforms.uFeature.value.set(whiten,0,0,0)
+    const lipColor=new THREE.Color(hexCss(features.lipColor||'#b64f5b'))
+    const lipTint=clamp(features.lipTint,0,1)
+    for(const c of lipDyes)c.uniforms.uDye.value.set(lipColor.r,lipColor.g,lipColor.b,lipTint)
     applyViewport(look)
   }
 
   function applyMotion(g){
     if(!mixer)return
+    syncCustomClips(g)
     const motion=g.motion||{}
     const clips=Array.from(actions.keys())
     const explicit=typeof motion.clip==='string'&&actions.has(motion.clip)?motion.clip:''
@@ -396,7 +1026,7 @@ export async function createGlbFigure(body){
       restoreRestBones()
     }
     if(!currentAction){wasPlaying=false;return}
-    const info=record?.clips?.find(item=>item.name===clip)
+    const info=record?.clips?.find(item=>item.name===clip)||customClipMeta.get(clip)
     const duration=currentAction.getClip().duration||0
     const shouldLoop=(info?.loop!==false)&&loopSetting
     const mode=shouldLoop?THREE.LoopRepeat:THREE.LoopOnce
@@ -450,15 +1080,17 @@ export async function createGlbFigure(body){
     if(!model||!g)return
     current=g;lastLook=look
     const morphs=g.morphs||{}
+    const extraMorphs=computeFaceMorphWeights(g)
     model.traverse(node=>{
       if(!node.isMesh||!node.morphTargetDictionary)return
       const dict=node.morphTargetDictionary,influences=node.morphTargetInfluences||[]
-      for(const key of Object.keys(dict))influences[dict[key]]=Number(morphs[key])||0
+      for(const key of Object.keys(dict))influences[dict[key]]=(Number(morphs[key])||0)+(extraMorphs[key]||0)
     })
     applyVisibility(g)
     applyMotion(g)
+    applyBody(g)
     applyGaze(g)
-    applyShape(g)
+    applyFace(g)
     applyPose(g)
     applyDynamics(g)
     applyLook(g,look)
@@ -466,10 +1098,16 @@ export async function createGlbFigure(body){
   }
 
   function captureRestBones(){
-    restBones=[]
+    restBones=[];restByBone=new Map()
+    model.updateMatrixWorld(true)
     model.traverse(node=>{
       if(!node.isBone)return
-      restBones.push({node,position:node.position.clone(),quaternion:node.quaternion.clone(),scale:node.scale.clone()})
+      const entry={
+        node,position:node.position.clone(),quaternion:node.quaternion.clone(),scale:node.scale.clone(),
+        parentRestWorld:node.parent&&node.parent.isBone?node.parent.getWorldQuaternion(new THREE.Quaternion()):new THREE.Quaternion(),
+      }
+      restBones.push(entry)
+      restByBone.set(node,entry)
     })
   }
 
@@ -497,6 +1135,42 @@ export async function createGlbFigure(body){
       if(/^lHand(_|$)/.test(node.name)||/^rHand(_|$)/.test(node.name)||/^[lr]_hand$/.test(node.name))handBones.push({bone:node})
       if(/^lFoot(_|$)/.test(node.name)||/^rFoot(_|$)/.test(node.name)||/^[lr]_foot$/.test(node.name))footBones.push({bone:node})
     })
+    const role=(...names)=>findBone(names.map(n=>new RegExp('^(?:'+n+')$')))
+    rigRoles={
+      head:role('head_091','head'),
+      neckLower:role('neckLower_089','neck1'),
+      neckUpper:role('neckUpper_090','neck2'),
+      spineLower:role('abdomenLower_037','spine1'),
+      spineMid:role('abdomenUpper_038','spine2'),
+      chestLower:role('chestLower_039','spine3'),
+      chestUpper:role('chestUpper_040','spine4'),
+      hipsRoot:role('hip_03','hip'),
+      pelvis:role('pelvis_04','pelvis'),
+      lThigh:role('lThighBend_05','l_thigh'),rThigh:role('rThighBend_021','r_thigh'),
+      lShin:role('lShin_07','l_shin'),rShin:role('rShin_023','r_shin'),
+      lFoot:role('lFoot_08','l_foot'),rFoot:role('rFoot_024','r_foot'),
+      lUpper:role('lShldrBend_042','l_upperarm'),rUpper:role('rShldrBend_067','r_upperarm'),
+      lForearm:role('lForearmBend_044','l_forearm'),rForearm:role('rForearmBend_069','r_forearm'),
+      lHand:role('lHand_046','l_hand'),rHand:role('rHand_071','r_hand'),
+      lCollar:role('lCollar_041','l_shoulder'),rCollar:role('rCollar_066','r_shoulder'),
+      lPect:role('lPectoral_0169','l_pectoral'),rPect:role('rPectoral_0170','r_pectoral'),
+    }
+    const makeRef=bone=>{
+      if(!bone)return null
+      const rest=restByBone.get(bone)
+      return {
+        bone,restLocal:bone.quaternion.clone(),restPos:(rest?.position||bone.position).clone(),
+        restScale:(rest?.scale||bone.scale).clone(),
+        parentRestWorld:rest?.parentRestWorld||new THREE.Quaternion(),
+      }
+    }
+    headRig=makeRef(rigRoles.head)
+    faceBones={}
+    const faceNames=['lowerJaw_093','BelowJaw_0115','Chin_0112','lCheekUpper_0148','rCheekUpper_0149','CenterBrow_0126','lBrowMid_0124','rBrowMid_0120','lBrowOuter_0125','rBrowOuter_0122','Nose_0150','LipUpperMiddle_0161','LipLowerMiddle_0107','lLipCorner_0104','rLipCorner_0110','lEyelidUpper_0130','lEyelidUpperInner_0129','lEyelidUpperOuter_0131','rEyelidUpper_0138','rEyelidUpperInner_0137','rEyelidUpperOuter_0139','lEar_0167','rEar_0168']
+    for(const name of faceNames){
+      const bone=model.getObjectByName(name)
+      if(bone&&bone.isBone)faceBones[name]=makeRef(bone)
+    }
     fingerRig=[];toeRig=[]
     const wp=bone=>bone.getWorldPosition(new THREE.Vector3())
     const fingerSpecs=[
@@ -668,6 +1342,7 @@ export async function createGlbFigure(body){
         if(!materialByName.has(material.name||''))materialByName.set(material.name||'',material)
         configureSkin(material)
         configureEyes(material)
+        configureFeatures(material)
         if(/^Hair/i.test(material.name||'')&&!hairMaterials.includes(material)){
           hairMaterials.push(material)
           if(material.userData.__glbBaseRoughness==null)material.userData.__glbBaseRoughness=Number.isFinite(material.roughness)?material.roughness:1
@@ -703,6 +1378,8 @@ export async function createGlbFigure(body){
     model.updateMatrixWorld(true)
     captureRestBones()
     captureRigRefs()
+    hasIdentityMorphs=morphNames.some(key=>key.startsWith('GNM_Identity_head_'))
+    captureBodyData()
     if(parsed.animations&&parsed.animations.length){
       mixer=new THREE.AnimationMixer(model)
       actions=new Map()
@@ -777,8 +1454,10 @@ export async function createGlbFigure(body){
       for(const c of swayControllers)c.uniforms.uSwayTime.value=swayTime
     }
     if(!advanced&&!dynamics)return false
+    if(!advanced&&dynamics)restoreRestBones()
+    applyBody(current)
     applyGaze(current)
-    applyShape(current)
+    applyFace(current)
     applyPose(current)
     return figure.animating||dynamics
   }

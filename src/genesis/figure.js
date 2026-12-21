@@ -3,6 +3,7 @@
 // hair, authored iris/garment maps and clip mixer, and applies s.genesis.
 import * as THREE from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
+import {GLTFExporter} from 'three/addons/exporters/GLTFExporter.js'
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
 import {createBodyRig} from './bodyrig.js'
 import {createHairStrands,parseHairStrands} from './hair.js'
@@ -34,6 +35,7 @@ export async function createGenesisFigure(body){
   let renderer=null
   let loadToken=0,character=null,cfg=null,model=null,bodyRig=null,rigData=null,meta=null
   let mixer=null,currentAction=null,clipActions=new Map(),clipInfo={},currentClip='Idle'
+  let restRig={rotations:new Map(),parents:new Map()},customClipSignature='',customClipMeta=new Map()
   let loadingChar=null,eyeToken=0,clothToken=0,currentEyeLabel=null,currentEyeTexture=null,currentClothLabel=null,currentClothToken=0
   let current=null,lastLook=null,hairDetail=0
   let counts=null
@@ -52,6 +54,7 @@ export async function createGenesisFigure(body){
     body,group,geometry,get model(){return model},get character(){return character},
     get ready(){return !!model&&!!bodyRig},get counts(){return counts},get cfg(){return cfg},
     get bodyRig(){return bodyRig},get clipInfo(){return clipInfo},get currentClip(){return currentClip},
+    get customClipNames(){return Array.from(customClipMeta.keys())},get customClipInfo(){return Array.from(customClipMeta.values())},
     get eyeLabel(){return currentEyeLabel},get clothingColor(){return currentClothLabel},
     get strandHairMeshes(){return strandHairMeshes},get eyeMaterials(){return eyeMaterials},
     get clothingMeshes(){return clothingMeshes},get accessoryMeshes(){return accessoryMeshes},
@@ -59,6 +62,7 @@ export async function createGenesisFigure(body){
     get actionTime(){return currentAction?currentAction.time:0},
     get mesh(){return bodyMorphMeshes.find(m=>/^Genesis9($|_)/.test(m.name||''))||headMeshes[0]||null},
     get surface(){return null},get studio(){return null},get wardrobe(){return null},
+    exportRiggedGlb,
     attachRenderer(next){renderer=next},
     update,previewSurface(){},updatePolish(look){lastLook=look;applyLook(current,look)},animateEyes(){return false},
     setCharacter,dispose,get jointNames(){return body.jointNames||[]},
@@ -68,6 +72,7 @@ export async function createGenesisFigure(body){
   function resetCharacter(){
     if(mixer){mixer.stopAllAction();if(model)mixer.uncacheRoot(model);mixer=null}
     clipActions=new Map();currentAction=null;currentClip='Idle';clipInfo={}
+    restRig={rotations:new Map(),parents:new Map()};customClipSignature='';customClipMeta=new Map()
     const disposed=new Set(),disposeValue=value=>{
       if(!value)return
       if(Array.isArray(value)){value.forEach(disposeValue);return}
@@ -171,6 +176,13 @@ export async function createGenesisFigure(body){
       }
     })
     group.add(model)
+    model.updateMatrixWorld(true)
+    restRig={rotations:new Map(),parents:new Map()}
+    model.traverse(node=>{
+      if(!node.isBone)return
+      restRig.rotations.set(node.name,node.quaternion.clone())
+      restRig.parents.set(node.name,node.parent?.isBone?node.parent.getWorldQuaternion(new THREE.Quaternion()):new THREE.Quaternion())
+    })
     bodyRig=createBodyRig(model,rig,cfg.label)
     const names=bodyRig.boneNames.slice()
     const index=new Map(names.map((n,i)=>[n,i]))
@@ -509,8 +521,119 @@ export async function createGenesisFigure(body){
     for(const name of ['Shoes','Boots','Stockings'])if(accessoryMeshes[name]?.length)register(name,accessoryMeshes[name])
   }
 
+  const GENESIS_ROLE_BONES={
+    head:'head',neckLower:'neck1',spineLower:'spine1',chestUpper:'spine4',hips:'hip',
+    lUpper:'l_upperarm',rUpper:'r_upperarm',lForearm:'l_forearm',rForearm:'r_forearm',
+    lThigh:'l_thigh',rThigh:'r_thigh',lShin:'l_shin',rShin:'r_shin',
+  }
+  const GENESIS_TEMPLATES={
+    wave:{
+      lUpper:p=>[0,0,0.05*Math.sin(2*Math.PI*p)],
+      rUpper:p=>[0,0,-1.15-0.12*Math.sin(2*Math.PI*p*2)],
+      rForearm:p=>[0,0,-0.35*Math.sin(2*Math.PI*p*2)],
+      head:p=>[0,0.08*Math.sin(2*Math.PI*p),0],
+    },
+    nod:{neckLower:p=>[0.16*Math.sin(2*Math.PI*p),0,0],head:p=>[0.20*Math.sin(2*Math.PI*p),0,0]},
+    sway:{
+      spineLower:p=>[0,0,0.13*Math.sin(2*Math.PI*p)],
+      chestUpper:p=>[0,0,-0.11*Math.sin(2*Math.PI*p)],
+      head:p=>[0,0,-0.07*Math.sin(2*Math.PI*p)],
+      hips:p=>[0,0.08*Math.sin(2*Math.PI*p),0],
+    },
+    twist:{
+      hips:p=>[0,0.24*Math.sin(2*Math.PI*p),0],
+      spineLower:p=>[0,-0.13*Math.sin(2*Math.PI*p),0],
+      chestUpper:p=>[0,-0.13*Math.sin(2*Math.PI*p),0],
+      head:p=>[0,0.06*Math.sin(2*Math.PI*p),0],
+    },
+    march:{
+      lThigh:p=>[-0.42*Math.sin(2*Math.PI*p),0,0],rThigh:p=>[0.42*Math.sin(2*Math.PI*p),0,0],
+      lShin:p=>[0.30*Math.max(0,-Math.sin(2*Math.PI*p)),0,0],rShin:p=>[0.30*Math.max(0,Math.sin(2*Math.PI*p)),0,0],
+      lUpper:p=>[0.22*Math.sin(2*Math.PI*p),0,0],rUpper:p=>[-0.22*Math.sin(2*Math.PI*p),0,0],
+    },
+    stretch:{
+      lUpper:p=>[0,0,1.0+0.08*Math.sin(2*Math.PI*p)],rUpper:p=>[0,0,-1.0-0.08*Math.sin(2*Math.PI*p)],
+      lForearm:p=>[0,0,0.15],rForearm:p=>[0,0,-0.15],
+      chestUpper:p=>[-0.08,0,0],head:p=>[-0.10,0,0],
+    },
+    idle:{
+      spineLower:p=>[0.022*Math.sin(2*Math.PI*p),0,0],chestUpper:p=>[0.028*Math.sin(2*Math.PI*p),0,0],
+      head:p=>[-0.016*Math.sin(2*Math.PI*p),0,0],
+      lUpper:p=>[0,0,0.018*Math.sin(2*Math.PI*p)],rUpper:p=>[0,0,-0.018*Math.sin(2*Math.PI*p)],
+    },
+  }
+  function buildCustomClip(item){
+    const template=GENESIS_TEMPLATES[item.template]
+    if(!template)return null
+    const duration=Math.min(12,Math.max(1,Number(item.duration)||2))
+    const amplitude=Math.min(1,Math.max(0.05,Number(item.amplitude)||0.5))
+    const phases=[0,0.125,0.25,0.375,0.5,0.625,0.75,0.875,1]
+    const times=phases.map(p=>p*duration)
+    const tracks=[]
+    const e=new THREE.Euler(),dq=new THREE.Quaternion(),inv=new THREE.Quaternion()
+    for(const [role,fn] of Object.entries(template)){
+      const boneName=GENESIS_ROLE_BONES[role]
+      const restLocal=restRig.rotations.get(boneName)
+      if(!restLocal)continue
+      const parentRest=restRig.parents.get(boneName)||new THREE.Quaternion()
+      inv.copy(parentRest).invert()
+      const values=[]
+      for(const phase of phases){
+        const a=fn(phase)
+        e.set(a[0]*amplitude,a[1]*amplitude,a[2]*amplitude,'XYZ')
+        dq.setFromEuler(e)
+        const local=inv.clone().multiply(dq).multiply(parentRest).multiply(restLocal)
+        values.push(local.x,local.y,local.z,local.w)
+      }
+      tracks.push(new THREE.QuaternionKeyframeTrack(boneName+'.quaternion',times,values))
+    }
+    if(!tracks.length)return null
+    return new THREE.AnimationClip(item.name,duration,tracks)
+  }
+  function syncCustomClips(g){
+    if(!mixer)return
+    const list=Array.isArray(g?.motion?.customClips)?g.motion.customClips:[]
+    const signature=JSON.stringify(list)
+    if(signature===customClipSignature)return
+    customClipSignature=signature
+    for(const [name,action] of Array.from(clipActions.entries())){
+      if(!customClipMeta.has(name))continue
+      if(currentAction===action){try{currentAction.stop()}catch{};currentAction=null;currentClip='Idle'}
+      try{mixer.uncacheClip(action.getClip())}catch{}
+      clipActions.delete(name);delete clipInfo[name]
+    }
+    customClipMeta.clear()
+    for(const item of list){
+      if(!item||clipActions.has(item.name))continue
+      const clip=buildCustomClip(item)
+      if(!clip)continue
+      const action=mixer.clipAction(clip)
+      action.loop=item.loop!==false?THREE.LoopRepeat:THREE.LoopOnce
+      action.clampWhenFinished=item.loop===false
+      action.paused=true
+      clipActions.set(item.name,action)
+      clipInfo[item.name]={speed:0,kind:'custom',loop:item.loop!==false,inPlace:true,duration:item.duration,template:item.template,amplitude:item.amplitude}
+      customClipMeta.set(item.name,{...clipInfo[item.name],name:item.name})
+    }
+  }
+  async function exportRiggedGlb(){
+    if(!model)throw Error('No Genesis 9 character is loaded.')
+    const exporter=new GLTFExporter()
+    const clips=Array.from(clipActions.values()).map(action=>action.getClip())
+    const hidden=[]
+    for(const mesh of strandHairMeshes){
+      if(mesh.visible){mesh.visible=false;hidden.push(mesh)}
+    }
+    try{
+      return await exporter.parseAsync(model,{binary:true,animations:clips,onlyVisible:false})
+    }finally{
+      for(const mesh of hidden)mesh.visible=true
+    }
+  }
+
   function syncClip(g){
     if(!mixer||!g.motion)return
+    syncCustomClips(g)
     const motion=g.motion
     const name=clipActions.has(motion.clip)?motion.clip:'Idle'
     const action=clipActions.get(name)
@@ -521,7 +644,7 @@ export async function createGenesisFigure(body){
       currentAction=action;currentClip=name
     }
     const info=clipInfo[name]||{}
-    const timeScale=info.kind==='locomotion'?(Number(motion.speed)||1):1
+    const timeScale=(info.kind==='locomotion'||info.kind==='custom')?(Number(motion.speed)||1):1
     action.setEffectiveTimeScale(timeScale)
     if(motion.playing){
       action.paused=false

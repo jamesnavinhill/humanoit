@@ -2,18 +2,26 @@
 // manifest-driven morphs, GNM identity/expression presets, iris/gaze, hair and
 // brows/lashes, hands/feet shape and pose, skin/scene, garments and fabric dye,
 // clip transport, secondary sway and animation library pages.
-import {button,button as btn,colorPicker,div,h,info,section,select,slider,span,titleRow,toggle,pressed,attr} from '../app/ui.js'
+import {button,button as btn,colorPicker,div,h,info,section,select,slider,span,titleRow,toggle,pressed,attr,download} from '../app/ui.js'
 import {glbCharacter} from './library.js'
 import {
   GLB_EXPRESSION_PRESETS,GLB_CLOTHING_PALETTE,GLB_LIGHTS,GLB_SKIN_PRESETS,
+  GLB_BODY_DIALS,GLB_BODY_VOLUME,GLB_BODY_SCULPT,GLB_BODY_PRESETS,
+  GLB_FACE_SHAPE,GLB_FACE_SCULPT,GLB_FACE_TRANSFORM,GLB_FACE_BLEND_PRESETS,
+  GLB_CLIP_TEMPLATES,
 } from './controls.js'
-import {GLB_HAIR_COLORS,GLB_BROW_COLORS,LASH_TINTS} from './state.js'
+import {GLB_HAIR_COLORS,GLB_BROW_COLORS,LASH_TINTS,defaultGlbState} from './state.js'
 
 const chip=(label,active,action,extra='')=>pressed(btn(label,action,'','chip',extra),active)
 const chipRow=(label,buttons)=>attr(div('chip-grid',...buttons),{role:'group','aria-label':label})
 const row=(label,field)=>div('line',span('line-label',label),field)
 const groupBy=(items,key='group')=>{const out={};for(const item of items)(out[item[key]]??=[]).push(item);return out}
 const prettyName=name=>String(name||'').replace(/^Cloth_/,'').replace(/_/g,' ').replace(/\b\w/g,c=>c.toUpperCase())
+const zeroMap=list=>Object.fromEntries(list.map(item=>[item.id,0]))
+const textInput=(value,placeholder,onChange)=>{
+  const el=h('input');el.type='text';el.value=value??'';el.placeholder=placeholder||'';el.setAttribute('aria-label',placeholder||'Text')
+  el.onchange=()=>onChange(el.value);return el
+}
 
 function recordOf(ctx){
   return glbCharacter(ctx.s.glb?.character)||ctx.stage?.figure?.characterInfo||null
@@ -48,6 +56,78 @@ function bodyPanel(ctx){
       else s.glb.morphs[spec.name]=number
     },phase),{places:2}))
   panel.append(section(ctx,'Body',rows,true))
+  return panel
+}
+
+function bodyParamsPanel(ctx){
+  const g=()=>ctx.s.glb
+  const panel=div('param-body')
+  panel.append(div('pad stack',titleRow('Params',button('Reset body',()=>ctx.edit(s=>{s.glb.body=defaultGlbState(s.glb.character).body},'commit',{panel:true}),'RotateCcw','link'))))
+  for(const [group,specs] of Object.entries(groupBy(GLB_BODY_DIALS))){
+    panel.append(section(ctx,group,specs.map(spec=>slider(ctx,{id:'glb-body-'+spec.id,label:spec.label,unit:'',step:spec.step,min:spec.min,max:spec.max},
+      ()=>Number(g().body.dials[spec.id])||0,(value,phase)=>ctx.edit(s=>{s.glb.body.dials[spec.id]=Number(value)||0},phase),{places:2})),true))
+  }
+  for(const [group,specs] of Object.entries(groupBy(GLB_BODY_VOLUME))){
+    panel.append(section(ctx,group,specs.map(spec=>slider(ctx,{id:'glb-body-'+spec.id,label:spec.label,unit:'',step:spec.step,min:spec.min,max:spec.max},
+      ()=>Number(g().body.volume[spec.id])||0,(value,phase)=>ctx.edit(s=>{s.glb.body.volume[spec.id]=Number(value)||0},phase),{places:2})),true))
+  }
+  const morphList=morphSpecs(ctx,'Body')
+  if(morphList.length)panel.append(section(ctx,'Morphs',morphList.map(spec=>slider(ctx,{id:'glb-morph-'+spec.name,label:spec.label||pretty(spec.name),unit:'',step:spec.step,min:spec.min,max:spec.max},
+    ()=>Number(g().morphs[spec.name])||0,(value,phase)=>ctx.edit(s=>{const n=Number(value)||0;if(Math.abs(n)<0.0005)delete s.glb.morphs[spec.name];else s.glb.morphs[spec.name]=n},phase),{places:2})),true))
+  panel.append(div('pad',info('Proportion dials drive the authored skeleton and weights; volume dials shape torso and limbs; every value blends to rest at 0%.')))
+  return panel
+}
+function bodySculptPanel(ctx){
+  const g=()=>ctx.s.glb
+  const panel=div('param-body')
+  panel.append(div('pad stack',titleRow('Sculpt',button('Reset sculpt',()=>ctx.edit(s=>{s.glb.body.sculpt=zeroMap(GLB_BODY_SCULPT);s.glb.body.apply=true},'commit',{panel:true}),'RotateCcw','link'))))
+  panel.append(div('pad',row('Apply Humanoit sculpt',toggle('Apply sculpt',g().body.apply!==false,on=>ctx.edit(s=>{s.glb.body.apply=on},'commit',{panel:true})))))
+  for(const [group,specs] of Object.entries(groupBy(GLB_BODY_SCULPT))){
+    panel.append(section(ctx,group,specs.map(spec=>slider(ctx,{id:'glb-body-sculpt-'+spec.id,label:spec.label,unit:'',step:spec.step,min:spec.min,max:spec.max},
+      ()=>Number(g().body.sculpt[spec.id])||0,(value,phase)=>ctx.edit(s=>{s.glb.body.sculpt[spec.id]=Number(value)||0},phase),{places:2})),group!=='Lower body'))
+  }
+  panel.append(div('pad',info('Regional sculpt offsets apply after the proportion fit and combine with the volume dials.')))
+  return panel
+}
+function bodyBlendPanel(ctx){
+  const g=()=>ctx.s.glb
+  const panel=div('param-body')
+  const reset=s=>{const d=defaultGlbState(s.glb.character).body;s.glb.body=d}
+  panel.append(div('pad stack',titleRow('Blend',button('Reset blend',()=>ctx.edit(reset,'commit',{panel:true}),'RotateCcw','link'))))
+  panel.append(section(ctx,'Blend',[
+    row('Apply body',toggle('Apply body blend',g().body.apply!==false,on=>ctx.edit(s=>{s.glb.body.apply=on},'commit',{panel:true}))),
+    slider(ctx,{id:'glb-body-blend',label:'Blend amount',unit:'x',step:0.01,min:0,max:1},()=>g().body.blend,(value,phase)=>ctx.edit(s=>{s.glb.body.blend=Number(value)||0},phase),{places:2}),
+    info('Blend interpolates every proportion, volume and sculpt dial between the authored body (0%) and the shaped body (100%).'),
+  ],true))
+  const matches=preset=>{
+    const body=g().body
+    const eq=(map,values)=>Object.keys(values).every(k=>Math.abs((Number(map?.[k])||0)-(Number(values[k])||0))<1e-6)&&Object.keys(map||{}).every(k=>k in values||Math.abs(Number(map[k])||0)<1e-6)
+    return eq(body.dials,preset.dials||{})&&eq(body.volume,preset.volume||{})&&eq(body.sculpt,preset.sculpt||{})&&Math.abs(body.blend-1)<1e-6
+  }
+  panel.append(section(ctx,'Body presets',[
+    chipRow('Body presets',Object.entries(GLB_BODY_PRESETS).map(([id,preset])=>chip(preset.label,matches(preset),()=>ctx.edit(s=>{
+      const d=defaultGlbState(s.glb.character).body
+      Object.assign(d.dials,preset.dials||{})
+      Object.assign(d.volume,preset.volume||{})
+      Object.assign(d.sculpt,preset.sculpt||{})
+      d.blend=1;d.apply=true
+      s.glb.body=d
+    },'commit',{panel:true})))),
+  ],true))
+  return panel
+}
+function bodyMeasurePanel(ctx){
+  const panel=div('param-body')
+  const table=div('read-table')
+  const refresh=()=>{
+    const list=ctx.stage?.figure?.bodyMeasurements?.()||[]
+    if(!list.length){table.replaceChildren(info('Body measurements are available when a Local GLB character is loaded.'));return}
+    table.replaceChildren(...list.map(r=>div('read-row',span('metric-name',r.label),span('number',r.value.toFixed(1)+' '+r.unit))))
+  }
+  ctx.watch(refresh)
+  panel.append(div('pad stack',titleRow('Measure')),section(ctx,'Standing measurements',[
+    table,info('Measurements follow the current body dials, blend and limb shape.'),
+  ],true))
   return panel
 }
 
@@ -90,6 +170,147 @@ function identityPanel(ctx){
   const rows=active().map(([name,value])=>chip(pretty(name)+' '+Number(value).toFixed(2),ui.identity===name,()=>{ui.identity=name;ctx.panel(true)}))
   panel.append(section(ctx,'Active identity ('+active().length+')',[
     rows.length?chipRow('Active identity',rows):info('No identity parameters are set.'),
+  ],true))
+  return panel
+}
+
+// --- Face: Shape / Precision / Transform / Sculpt / Blend / Features / Measure
+function faceShapePanel(ctx){
+  const g=()=>ctx.s.glb
+  const isGnm=morphSpecs(ctx,'Identity').length>0
+  const panel=div('param-body')
+  panel.append(div('pad stack',titleRow('Shape',button('Reset shape',()=>ctx.edit(s=>{s.glb.face.shape=zeroMap(GLB_FACE_SHAPE);s.glb.face.apply=true},'commit',{panel:true}),'RotateCcw','link'))))
+  for(const [group,specs] of Object.entries(groupBy(GLB_FACE_SHAPE))){
+    panel.append(section(ctx,group,specs.map(spec=>slider(ctx,{id:'glb-face-shape-'+spec.id,label:spec.label,unit:'',step:spec.step,min:spec.min,max:spec.max},
+      ()=>Number(g().face.shape[spec.id])||0,(value,phase)=>ctx.edit(s=>{s.glb.face.shape[spec.id]=Number(value)||0},phase),{places:2})),true))
+  }
+  panel.append(div('pad',info(isGnm?'Shape dials are resolved into region-matched combinations of the 170 GNM identity head PCs.':'Shape dials drive the facial rig bones on this non-GNM head.')))
+  return panel
+}
+function precisionPanel(ctx){
+  const ui=ctx.glbUi??={}
+  const groups=['Identity','Expression','Tongue'].filter(group=>morphSpecs(ctx,group).length)
+  const panel=div('param-body')
+  panel.append(div('pad stack',titleRow('Precision')))
+  if(!groups.length){panel.append(div('pad',info('This character has no morph parameters to refine.')));return panel}
+  if(!ui.precisionGroup||!groups.includes(ui.precisionGroup))ui.precisionGroup=groups[0]
+  const specs=morphSpecs(ctx,ui.precisionGroup)
+  const names=specs.map(item=>item.name)
+  const key='precisionName_'+ui.precisionGroup
+  if(!ui[key]||!names.includes(ui[key]))ui[key]=names[0]
+  const current=specs.find(item=>item.name===ui[key])||specs[0]
+  const g=()=>ctx.s.glb
+  const read=()=>Number(g().morphs[current.name])||0
+  const write=(value,phase)=>ctx.edit(s=>{
+    if(Math.abs(value)<1e-6)delete s.glb.morphs[current.name];else s.glb.morphs[current.name]=value
+  },phase)
+  panel.append(section(ctx,'Parameter',[
+    select('Precision group',groups.map(group=>[group,group]),ui.precisionGroup,value=>{ui.precisionGroup=value;ctx.panel(true)},'fill'),
+    select('Precision parameter',specs.map(spec=>[spec.name,pretty(spec.name,spec.label)]),current.name,value=>{ui[key]=value;ctx.panel(true)},'fill'),
+    slider(ctx,{id:'glb-precision',label:pretty(current.name,current.label),unit:'',step:0.01,min:current.min,max:current.max},read,write,{places:3}),
+  ],true))
+  let pair=null
+  if(current.name.endsWith('_l'))pair=current.name.slice(0,-2)+'_r'
+  else if(current.name.endsWith('_r'))pair=current.name.slice(0,-2)+'_l'
+  const tools=[button('Zero parameter',()=>ctx.edit(s=>{delete s.glb.morphs[current.name]},'commit',{panel:true}),'RotateCcw','secondary fill')]
+  if(pair&&names.includes(pair))tools.push(button('Match opposite side',()=>ctx.edit(s=>{
+    const value=Number(s.glb.morphs[current.name])||0
+    if(Math.abs(value)<1e-6)delete s.glb.morphs[pair];else s.glb.morphs[pair]=value
+  },'commit',{panel:true}),'ArrowRightLeft','secondary fill'))
+  panel.append(section(ctx,'Refine',[
+    ...tools,
+    info(pair&&names.includes(pair)?'Fine 0.01 steps; the opposite side parameter is '+pretty(pair)+'.':'Fine 0.01 numeric steps with direct entry.'),
+  ],true))
+  const active=Object.entries(g().morphs).filter(([name,value])=>specs.some(spec=>spec.name===name)&&Math.abs(value)>1e-6)
+  panel.append(section(ctx,'Active ('+active.length+')',[active.length?div('hint',active.map(([name,value])=>pretty(name)+' '+Number(value).toFixed(3)).join(', ')):info('No parameters are set in this group.')],true))
+  return panel
+}
+function transformPanel(ctx){
+  const g=()=>ctx.s.glb
+  const panel=div('param-body')
+  const reset=s=>{s.glb.face.transform=zeroMap(GLB_FACE_TRANSFORM)}
+  panel.append(div('pad stack',titleRow('Transform',button('Reset transform',()=>ctx.edit(reset,'commit',{panel:true}),'RotateCcw','link'))))
+  const presets={Front:{yaw:0,pitch:0,roll:0},'Turn left':{yaw:35},'Turn right':{yaw:-35},Tilt:{roll:15},Nod:{pitch:15},'Look up':{pitch:-15}}
+  panel.append(section(ctx,'Head pose',[
+    chipRow('Pose presets',Object.entries(presets).map(([label,value])=>chip(label,false,()=>ctx.edit(s=>{
+      s.glb.face.transform={...zeroMap(GLB_FACE_TRANSFORM),shiftX:s.glb.face.transform.shiftX,shiftY:s.glb.face.transform.shiftY,...value}
+    },'commit',{panel:true})))),
+    ...GLB_FACE_TRANSFORM.map(spec=>slider(ctx,{id:'glb-face-transform-'+spec.id,label:spec.label,unit:spec.unit,step:spec.step,min:spec.min,max:spec.max},
+      ()=>Number(g().face.transform[spec.id])||0,(value,phase)=>ctx.edit(s=>{s.glb.face.transform[spec.id]=Number(value)||0},phase),{places:spec.unit==='m'?3:0})),
+  ],true))
+  return panel
+}
+function faceSculptPanel(ctx){
+  const g=()=>ctx.s.glb
+  const panel=div('param-body')
+  panel.append(div('pad stack',titleRow('Sculpt',button('Reset sculpt',()=>ctx.edit(s=>{s.glb.face.sculpt=zeroMap(GLB_FACE_SCULPT);s.glb.face.apply=true},'commit',{panel:true}),'RotateCcw','link'))))
+  panel.append(div('pad',row('Apply sculpt',toggle('Apply face sculpt',g().face.apply!==false,on=>ctx.edit(s=>{s.glb.face.apply=on},'commit',{panel:true})))))
+  for(const [group,specs] of Object.entries(groupBy(GLB_FACE_SCULPT))){
+    panel.append(section(ctx,group,specs.map(spec=>slider(ctx,{id:'glb-face-sculpt-'+spec.id,label:spec.label,unit:'',step:spec.step,min:spec.min,max:spec.max},
+      ()=>Number(g().face.sculpt[spec.id])||0,(value,phase)=>ctx.edit(s=>{s.glb.face.sculpt[spec.id]=Number(value)||0},phase),{places:2})),true))
+  }
+  panel.append(div('pad',info('Regional facial sculpting moves and scales the authored face rig bones.')))
+  return panel
+}
+function faceBlendPanel(ctx){
+  const g=()=>ctx.s.glb
+  const panel=div('param-body')
+  panel.append(div('pad stack',titleRow('Blend',button('Reset blend',()=>ctx.edit(s=>{s.glb.face.shape=zeroMap(GLB_FACE_SHAPE);s.glb.face.blend=1;s.glb.face.apply=true},'commit',{panel:true}),'RotateCcw','link'))))
+  panel.append(section(ctx,'Blend',[
+    row('Apply face',toggle('Apply face blend',g().face.apply!==false,on=>ctx.edit(s=>{s.glb.face.apply=on},'commit',{panel:true}))),
+    slider(ctx,{id:'glb-face-blend',label:'Blend amount',unit:'x',step:0.01,min:0,max:1},()=>g().face.blend,(value,phase)=>ctx.edit(s=>{s.glb.face.blend=Number(value)||0},phase),{places:2}),
+    info('Blend fades the shape and sculpt shaping between the authored face (0%) and the full shape (100%).'),
+  ],true))
+  panel.append(section(ctx,'Shape presets',[
+    chipRow('Shape presets',Object.entries(GLB_FACE_BLEND_PRESETS).map(([label,preset])=>chip(label,false,()=>ctx.edit(s=>{
+      const shape=zeroMap(GLB_FACE_SHAPE);Object.assign(shape,preset);s.glb.face.shape=shape;s.glb.face.blend=1;s.glb.face.apply=true
+    },'commit',{panel:true})))),
+  ],true))
+  return panel
+}
+function featuresPanel(ctx){
+  const g=()=>ctx.s.glb
+  const panel=div('param-body')
+  const tongueList=morphSpecs(ctx,'Tongue')
+  panel.append(div('pad stack',titleRow('Features',button('Reset features',()=>ctx.edit(s=>{
+    const d=defaultGlbState(s.glb.character)
+    s.glb.face.features=d.face.features
+    s.glb.hair.brows=true;s.glb.hair.lashes=true;s.glb.hair.browColor='#000000'
+    s.glb.look.eye.lash='Black';s.glb.look.eye.wetness=0.5
+  },'commit',{panel:true}),'RotateCcw','link'))))
+  panel.append(section(ctx,'Brows & lashes',[
+    row('Brows',toggle('Show brows',g().hair.brows!==false,on=>ctx.edit(s=>{s.glb.hair.brows=on},'commit',{panel:true}))),
+    row('Lashes',toggle('Show lashes',g().hair.lashes!==false,on=>ctx.edit(s=>{s.glb.hair.lashes=on},'commit',{panel:true}))),
+    colorPicker(ctx,'Brow colour',GLB_BROW_COLORS.map(item=>item.hex),()=>g().hair.browColor,(hex,phase)=>ctx.edit(s=>{s.glb.hair.browColor=String(hex).toLowerCase()},phase)),
+    chipRow('Lash tint',LASH_TINTS.map(name=>chip(name,g().look.eye.lash===name,()=>ctx.edit(s=>{s.glb.look.eye.lash=name},'commit',{panel:true})))),
+  ],true))
+  panel.append(section(ctx,'Eyes',[
+    slider(ctx,{id:'glb-feature-iris-hue',label:'Iris hue',unit:'deg',step:5,min:-180,max:180},()=>g().look.eye.hue,(value,phase)=>ctx.edit(s=>{s.glb.look.eye.hue=Number(value)||0},phase),{places:0}),
+    slider(ctx,{id:'glb-feature-pupil',label:'Pupil',unit:'x',step:0.05,min:1,max:2},()=>g().look.eye.pupil,(value,phase)=>ctx.edit(s=>{s.glb.look.eye.pupil=Number(value)||1},phase),{places:2}),
+    slider(ctx,{id:'glb-feature-wetness',label:'Wetness',unit:'',step:0.05,min:0,max:1},()=>g().look.eye.wetness,(value,phase)=>ctx.edit(s=>{s.glb.look.eye.wetness=Number(value)||0},phase),{places:2}),
+  ],true))
+  const LIP_PALETTE=['#b64f5b','#8e3c47','#d17a85','#c96f7f','#7a3b46','#e0a0a8']
+  panel.append(section(ctx,'Teeth & lips',[
+    slider(ctx,{id:'glb-teeth-whiten',label:'Teeth whiten',unit:'',step:0.05,min:0,max:1},()=>g().face.features.teethWhiten,(value,phase)=>ctx.edit(s=>{s.glb.face.features.teethWhiten=Number(value)||0},phase),{places:2}),
+    slider(ctx,{id:'glb-lip-tint',label:'Lip tint',unit:'',step:0.05,min:0,max:1},()=>g().face.features.lipTint,(value,phase)=>ctx.edit(s=>{s.glb.face.features.lipTint=Number(value)||0},phase),{places:2}),
+    colorPicker(ctx,'Lip colour',LIP_PALETTE,()=>g().face.features.lipColor,(hex,phase)=>ctx.edit(s=>{s.glb.face.features.lipColor=String(hex).toLowerCase()},phase)),
+    info('Teeth whitening grades the authored teeth maps; lip tint grades the authored Lips material on the source head.'),
+  ],true))
+  if(tongueList.length)panel.append(section(ctx,'Tongue',tongueList.map(spec=>slider(ctx,{id:'glb-feature-'+spec.name,label:pretty(spec.name,spec.label),unit:'',step:spec.step,min:spec.min,max:spec.max},
+    ()=>Number(g().morphs[spec.name])||0,(value,phase)=>ctx.edit(s=>{const map=s.glb.morphs;if(value<1e-6)delete map[spec.name];else map[spec.name]=value},phase),{places:2})),true))
+  return panel
+}
+function faceMeasurePanel(ctx){
+  const panel=div('param-body')
+  const table=div('read-table')
+  const refresh=()=>{
+    const list=ctx.stage?.figure?.faceMeasurements?.()||[]
+    if(!list.length){table.replaceChildren(info('Face measurements are available when a Local GLB character is loaded.'));return}
+    table.replaceChildren(...list.map(r=>div('read-row',span('metric-name',r.label),span('number',r.value.toFixed(1)+' '+r.unit))))
+  }
+  ctx.watch(refresh)
+  panel.append(div('pad stack',titleRow('Measure')),section(ctx,'Face measurements',[
+    table,info('Facial landmarks follow the current identity, shape, sculpt and head pose.'),
   ],true))
   return panel
 }
@@ -349,10 +570,19 @@ function clothingPanel(ctx){
 // --- Pose / motion ---------------------------------------------------------
 function clipInfos(ctx){
   const record=recordOf(ctx)
-  const list=Array.isArray(record?.clips)&&record.clips.length?record.clips:[]
-  if(list.length)return list
+  const base=Array.isArray(record?.clips)&&record.clips.length?record.clips.slice():[]
+  const custom=Array.isArray(ctx.s.glb?.motion?.customClips)?ctx.s.glb.motion.customClips:[]
+  for(const item of custom){
+    if(base.some(row=>row.name===item.name))continue
+    base.push({name:item.name,loop:item.loop!==false,duration:item.duration,kind:'custom',template:item.template,amplitude:item.amplitude})
+  }
+  if(base.length)return base
   const live=ctx.stage?.figure?.clips||[]
   return live.map(name=>({name,loop:true,duration:ctx.stage?.figure?.currentClip===name?ctx.stage?.figure?.clipDuration:0}))
+}
+function resetMotionState(s){
+  const d=defaultGlbState(s.glb.character).motion
+  s.glb.motion={...d,customClips:structuredClone(s.glb.motion.customClips||[]),clip:'',playing:false,speed:1,loop:true,time:0}
 }
 function clipDuration(ctx,clip){
   const info=clipInfos(ctx).find(item=>item.name===clip)
@@ -374,7 +604,7 @@ function posePreviewPanel(ctx){
   const clips=clipInfos(ctx)
   const panel=div('param-body')
   panel.append(div('pad stack',titleRow('Pose',button('Reset pose',()=>ctx.edit(s=>{
-    s.glb.motion={clip:'',playing:false,speed:1,loop:true,time:0}
+    resetMotionState(s)
   },'commit',{panel:true}),'RotateCcw','link'))))
   if(!clips.length){
     panel.append(div('pad',info('This character carries no embedded animation clips.')))
@@ -404,7 +634,7 @@ function motionPanel(ctx){
   const playing=!!g().motion.playing
   const duration=clipDuration(ctx,active)
   panel.append(div('pad stack',titleRow('Motion',button('Reset motion',()=>ctx.edit(s=>{
-    s.glb.motion={clip:'',playing:false,speed:1,loop:true,time:0}
+    resetMotionState(s)
   },'commit',{panel:true}),'RotateCcw','link'))))
   panel.append(section(ctx,'Clip',[
     select('Animation clip',clips.map(item=>[item.name,item.name]),active,value=>ctx.edit(s=>{s.glb.motion.clip=value;s.glb.motion.time=0},'commit',{panel:true}),'fill'),
@@ -449,24 +679,156 @@ function dynamicsPanel(ctx){
 }
 
 // --- Animation -------------------------------------------------------------
-function animationPanel(ctx,sub){
+function clipNameTaken(ctx,name){
+  return clipInfos(ctx).some(item=>item.name.toLowerCase()===String(name||'').toLowerCase())
+}
+function nextClipName(ctx){
+  for(let i=1;i<9;i++){const name='Custom '+i;if(!clipNameTaken(ctx,name))return name}
+  return 'Custom clip'
+}
+function authorSection(ctx){
+  const ui=ctx.glbUi??={}
+  const draft=ui.clipDraft??={template:'wave',name:'',duration:2,amplitude:0.6,loop:true}
+  if(!draft.name||clipNameTaken(ctx,draft.name))draft.name=nextClipName(ctx)
+  ui.clipDraft=draft
+  return section(ctx,'Author clip',[
+    select('Clip template',GLB_CLIP_TEMPLATES.map(item=>[item.id,item.label]),draft.template,value=>{draft.template=value;ctx.panel(true)},'fill'),
+    row('Clip name',textInput(draft.name,'Clip name',value=>{draft.name=String(value||'').trim().slice(0,60)||nextClipName(ctx)})),
+    slider(ctx,{id:'glb-clip-duration',label:'Duration',unit:'s',step:0.1,min:1,max:12},()=>draft.duration,(value)=>draft.duration=Number(value)||2,{places:1}),
+    slider(ctx,{id:'glb-clip-amplitude',label:'Amplitude',unit:'',step:0.05,min:0.05,max:1},()=>draft.amplitude,(value)=>draft.amplitude=Number(value)||0.5,{places:2}),
+    row('Loop clip',toggle('Loop authored clip',draft.loop!==false,on=>{draft.loop=on})),
+    button('Add authored clip',()=>{
+      const name=String(draft.name||'').trim()
+      if(!/^[A-Za-z0-9 ._-]{1,60}$/.test(name)){ctx.notify?.('Choose a clip name with letters, numbers, spaces or ._-');return}
+      if(clipNameTaken(ctx,name)){ctx.notify?.('That clip name is already in the library.');return}
+      const item={name,template:draft.template,duration:Number(draft.duration)||2,amplitude:Number(draft.amplitude)||0.5,loop:draft.loop!==false}
+      const next=draft.template
+      ui.clipDraft={template:next,name:'',duration:item.duration,amplitude:item.amplitude,loop:item.loop}
+      ctx.edit(s=>{s.glb.motion.customClips.push(item);s.glb.motion.clip=name;s.glb.motion.time=0;s.glb.motion.playing=false},'commit',{panel:true})
+    },'Plus','secondary fill'),
+    info('Authored clips are generated on the character rig from the selected template, duration and amplitude, and are saved with the project.'),
+  ],true)
+}
+function customClipRows(ctx){
+  const list=Array.isArray(ctx.s.glb?.motion?.customClips)?ctx.s.glb.motion.customClips:[]
+  if(!list.length)return info('No authored clips yet. Add one above to extend the clip library.')
+  return list.map(item=>row(item.name,
+    div('line-actions',
+      chip('Select',ctx.s.glb.motion.clip===item.name,()=>ctx.edit(s=>{s.glb.motion.clip=item.name;s.glb.motion.time=0;s.glb.motion.playing=true},'commit',{panel:true})),
+      span('hint',item.template+' - '+Number(item.duration).toFixed(1)+' s - '+Number(item.amplitude).toFixed(2)),
+      button('Remove',()=>ctx.edit(s=>{
+        s.glb.motion.customClips=s.glb.motion.customClips.filter(c=>c.name!==item.name)
+        if(s.glb.motion.clip===item.name){s.glb.motion.clip='';s.glb.motion.playing=false;s.glb.motion.time=0}
+      },'commit',{panel:true}),'Trash2','link'))))
+}
+function speakPreview(ctx,draft){
+  try{
+    if(typeof window==='undefined'||!window.speechSynthesis){ctx.notify?.('Speech synthesis is unavailable in this browser.');return}
+    window.speechSynthesis.cancel()
+    const text=String(draft.text||'').trim()||'Hello, welcome to Humanoit.'
+    const u=new SpeechSynthesisUtterance(text)
+    u.rate=Math.min(2,Math.max(0.5,Number(draft.rate)||1))
+    u.pitch=Math.min(2,Math.max(0,Number(draft.pitch)||1))
+    window.speechSynthesis.speak(u)
+  }catch(error){ctx.notify?.(error.message||'Voice preview failed',true)}
+}
+function voicePanel(ctx){
+  const ui=ctx.glbUi??={}
+  const draft=ui.voice??={text:'Hello, welcome to Humanoit.',rate:1,pitch:1}
+  ui.voice=draft
+  const area=h('textarea','voice-line')
+  area.rows=3;area.value=draft.text;area.setAttribute('aria-label','Voice line')
+  area.oninput=()=>{draft.text=area.value}
+  return div('param-body',
+    div('pad stack',titleRow('Voice')),
+    section(ctx,'Voice preview',[
+      row('Line',area),
+      slider(ctx,{id:'glb-voice-rate',label:'Rate',unit:'x',step:0.05,min:0.5,max:2},()=>draft.rate,(value)=>draft.rate=Number(value)||1,{places:2}),
+      slider(ctx,{id:'glb-voice-pitch',label:'Pitch',unit:'x',step:0.05,min:0,max:2},()=>draft.pitch,(value)=>draft.pitch=Number(value)||1,{places:2}),
+      div('line-actions',
+        button('Speak with clip',()=>{
+          ctx.edit(s=>{const g=s.glb;if(!g.motion.clip)g.motion.clip=currentClip(ctx);g.motion.playing=true},'commit',{panel:true})
+          speakPreview(ctx,draft)
+        },'Play','secondary fill'),
+        button('Stop voice',()=>{
+          try{window.speechSynthesis?.cancel()}catch{}
+          ctx.edit(s=>{s.glb.motion.playing=false},'commit',{panel:true})
+        },'Square','secondary fill')),
+      info('Uses the browser speech synthesizer alongside the selected skeletal clip. Local GLB files carry skeletal clips rather than recorded audio.'),
+    ],true))
+}
+function contactsPanel(ctx){
+  const ui=ctx.glbUi??={}
+  const clips=clipInfos(ctx)
+  const names=clips.map(item=>item.name)
+  const active=currentClip(ctx)
+  if(!ui.contactClip||!names.includes(ui.contactClip))ui.contactClip=active
+  const reports=ui.contacts??={}
+  ui.contacts=reports
+  const selected=ui.contactClip
+  const report=reports[selected]
   const panel=div('param-body')
-  if(sub==='Voice')return div('param-body',div('pad stack',titleRow('Voice')),div('pad',info('Voice performance audio is not embedded in Local GLB characters. Embedded skeletal clips are available in the Library page.')))
-  if(sub==='Contacts')return div('param-body',div('pad stack',titleRow('Contacts')),div('pad',info('Embedded Local GLB clips are authored in place with their own foot timing; no external contact solver is required.')))
-  if(sub==='Bake')return div('param-body',div('pad stack',titleRow('Bake & export')),section(ctx,'Export',[
+  panel.append(div('pad stack',titleRow('Contacts')))
+  panel.append(section(ctx,'Foot contact check',[
+    select('Contact clip',names.map(name=>[name,name]),selected,value=>{ui.contactClip=value;ctx.panel(true)},'fill'),
+    button('Analyze clip contacts',()=>{
+      const result=ctx.stage?.figure?.analyzeContacts?.(selected)
+      if(!result){ctx.notify?.('Select an animated clip first.');return}
+      reports[result.clip]=result
+      ctx.panel(true)
+    },'Activity','secondary fill'),
+    report?div('read-table',
+      div('read-row',span('metric-name','Left foot contact'),span('number',Math.round(report.leftContact*100)+'%')),
+      div('read-row',span('metric-name','Right foot contact'),span('number',Math.round(report.rightContact*100)+'%')),
+      div('read-row',span('metric-name','Lowest foot clearance'),span('number',report.minClearanceMm.toFixed(1)+' mm')),
+      div('read-row',span('metric-name','Lowest double-foot clearance'),span('number',report.maxLowestClearanceMm.toFixed(1)+' mm')),
+      div('read-row',span('metric-name','Samples'),span('number',report.steps+' at '+report.duration.toFixed(2)+' s')),
+    ):info('Choose a clip and run the contact check to sample its foot timing.'),
+  ],true))
+  const meta=clips.find(item=>item.name===selected)
+  if(meta)panel.append(section(ctx,'Clip metadata',[
+    row('Kind',span('hint',meta.kind||'embedded')),
+    row('Loop',span('hint',meta.loop===false?'one shot':'loop')),
+    row('In place',span('hint',meta.in_place===false?'travel':'in place')),
+  ],true))
+  return panel
+}
+async function exportRigged(ctx){
+  const figure=ctx.stage?.figure
+  if(!figure?.exportRiggedGlb){ctx.notify?.('No Local GLB character is loaded.');return}
+  const run=async()=>{
+    const bytes=await figure.exportRiggedGlb()
+    const filename=String(ctx.s.name||'character').replace(/[^A-Za-z0-9._-]+/g,'-')+'.glb'
+    await download(bytes,filename,'model/gltf-binary')
+  }
+  if(ctx.task)return ctx.task('Exporting rigged GLB.',run)
+  return run()
+}
+function bakePanel(ctx){
+  const clips=clipInfos(ctx)
+  const panel=div('param-body')
+  panel.append(div('pad stack',titleRow('Bake & export')))
+  panel.append(section(ctx,'Export',[
+    button('Download rigged GLB',()=>exportRigged(ctx),'PersonStanding','secondary fill'),
     button('Download project (.zip)',()=>ctx.downloadProject?.(),'Download','secondary fill'),
     button('Capture PNG',()=>ctx.capture?.(),'Camera','secondary fill'),
-    info('Project archives keep the Local GLB engine state including morphs, hair, garments, colors and clip transport.'),
+    info('The rigged GLB embeds the authored meshes, skeleton, materials, morph targets and '+clips.length+' clip'+(clips.length===1?'':'s')+' (including authored clips). Project archives keep the full Local GLB editor state.'),
   ],true))
-  // Library
+  return panel
+}
+function animationPanel(ctx,sub){
+  if(sub==='Voice')return voicePanel(ctx)
+  if(sub==='Contacts')return contactsPanel(ctx)
+  if(sub==='Bake')return bakePanel(ctx)
+  const panel=div('param-body')
   const g=()=>ctx.s.glb
   const clips=clipInfos(ctx)
   const active=currentClip(ctx)
   const playing=!!g().motion.playing
-  panel.append(div('pad stack',titleRow('Animation',span('hint',clips.length+' embedded clip'+(clips.length===1?'':'s')))))
-  if(!clips.length){panel.append(div('pad',info('This character carries no embedded animation clips.')));return panel}
+  panel.append(div('pad stack',titleRow('Animation',span('hint',clips.length+' clip'+(clips.length===1?'':'s')))))
+  if(!clips.length){panel.append(div('pad',info('This character carries no animation clips.')));return panel}
   panel.append(section(ctx,'Library',[
-    chipRow('Embedded clips',clips.map(item=>chip(item.name,active===item.name,()=>ctx.edit(s=>{s.glb.motion.clip=item.name;s.glb.motion.time=0;s.glb.motion.playing=true},'commit',{panel:true})))),
+    chipRow('Clip library',clips.map(item=>chip(item.name,active===item.name,()=>ctx.edit(s=>{s.glb.motion.clip=item.name;s.glb.motion.time=0;s.glb.motion.playing=true},'commit',{panel:true})))),
     chipRow('Playback',[
       chip('Play',playing,()=>ctx.edit(s=>{if(!s.glb.motion.clip)s.glb.motion.clip=active;s.glb.motion.playing=true},'commit',{panel:true})),
       chip('Pause',!playing,()=>ctx.edit(s=>{if(!s.glb.motion.clip)s.glb.motion.clip=active;s.glb.motion.playing=false},'commit',{panel:true})),
@@ -475,15 +837,27 @@ function animationPanel(ctx,sub){
   ],true))
   panel.append(section(ctx,'Clips',clips.map(item=>{
     const duration=Number.isFinite(item.duration)&&item.duration>0?item.duration:clipDuration(ctx,item.name)
-    return row(item.name,span('hint',(duration>0?duration.toFixed(2)+' s':'embedded')+(item.loop===false?' - one shot':' - loop')))
+    return row(item.name,span('hint',(duration>0?duration.toFixed(2)+' s':'embedded')+(item.loop===false?' - one shot':' - loop')+(item.kind?' - '+item.kind:'')))
   }),true))
+  panel.append(authorSection(ctx))
+  panel.append(section(ctx,'Authored clips ('+((g().motion.customClips||[]).length)+')',[customClipRows(ctx)],true))
   return panel
 }
 
 export function glbPanel(ctx){
   const tab=ctx.tab,sub=ctx.sub
-  if(tab==='Body')return bodyPanel(ctx)
-  if(tab==='Face')return sub==='Expression'?expressionPanel(ctx):identityPanel(ctx)
+  if(tab==='Body')return sub==='Sculpt'?bodySculptPanel(ctx):sub==='Blend'?bodyBlendPanel(ctx):sub==='Measure'?bodyMeasurePanel(ctx):bodyParamsPanel(ctx)
+  if(tab==='Face'){
+    if(sub==='Expression')return expressionPanel(ctx)
+    if(sub==='Shape')return faceShapePanel(ctx)
+    if(sub==='Precision')return precisionPanel(ctx)
+    if(sub==='Transform')return transformPanel(ctx)
+    if(sub==='Sculpt')return faceSculptPanel(ctx)
+    if(sub==='Blend')return faceBlendPanel(ctx)
+    if(sub==='Features')return featuresPanel(ctx)
+    if(sub==='Measure')return faceMeasurePanel(ctx)
+    return identityPanel(ctx)
+  }
   if(tab==='Eyes')return sub==='Gaze'?gazePanel(ctx):eyesPanel(ctx)
   if(tab==='Hair')return sub==='Brows & lashes'?browsLashesPanel(ctx):hairPanel(ctx)
   if(tab==='Hands')return sub==='Pose'?limbPosePanel(ctx,'hands'):limbShapePanel(ctx,'hands')

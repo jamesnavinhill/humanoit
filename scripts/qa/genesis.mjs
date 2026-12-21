@@ -2,7 +2,7 @@
 // (`npm run dev:backend` with the character package mounted) after importing a
 // pack: `node scripts/packages.mjs import-genesis ../body-lab/out/genesis_pack`.
 // Pass HUMANOIT_URL to target another origin.
-import {mkdir,stat,readFile} from 'node:fs/promises'
+import {mkdir,stat,readFile,rm} from 'node:fs/promises'
 import {chromium} from 'playwright-core'
 import {unzipSync} from 'fflate'
 
@@ -234,10 +234,36 @@ try{
   await wait(()=>window.humanoit.stage?.figure?.character==='river'&&window.humanoit.stage.figure.ready&&!window.humanoit.loading)
   await page.waitForTimeout(300)
 
+  // ---- Custom clip authoring on the G9 skeleton ----------------------------
+  await click('.library-rail [data-id=Pose]');await page.waitForTimeout(300)
+  const g9ClipCount=await page.evaluate(()=>Object.keys(window.humanoit.stage.figure.clipInfo).length)
+  await page.locator('.tool-panel').getByRole('button',{name:'Add authored clip',exact:true}).click();await page.waitForTimeout(350)
+  const g9Authored=await state()
+  const g9ClipInfo=await page.evaluate(()=>({clips:Object.keys(window.humanoit.stage.figure.clipInfo),names:window.humanoit.stage.figure.customClipNames}))
+  ok(g9Authored.genesis.motion.customClips.length===1&&g9Authored.genesis.motion.customClips[0].name==='Custom 1'&&g9ClipInfo.clips.includes('Custom 1')&&g9ClipInfo.clips.length===g9ClipCount+1,'Genesis Pose authors a custom clip on the G9 skeleton',JSON.stringify(g9ClipInfo))
+  const g9Before=await canvas()
+  await page.locator('.tool-panel .line').filter({has:page.locator('.line-actions')}).filter({hasText:'Custom 1'}).locator('.chip').first().click();await page.waitForTimeout(650)
+  const g9Play=await state()
+  ok(g9Play.animating===true&&g9Authored.genesis.motion.clip==='Custom 1'&&(await canvas())!==g9Before,'authored G9 clip plays on the character rig',JSON.stringify({clip:g9Authored.genesis.motion.clip,time:g9Play.actionTime}))
+  await page.locator('.tool-panel').getByRole('button',{name:'Remove',exact:true}).first().click();await page.waitForTimeout(250)
+  ok((await state()).genesis.motion.customClips.length===0,'authored G9 clip can be removed')
+
   // ---- Export menu, engine dialog, PNG capture, project ZIP ---------------
   await page.evaluate(()=>window.humanoit.exportMenu());await page.waitForTimeout(200)
   const exportItems=await page.evaluate(()=>[...document.querySelectorAll('dialog[open] .action-row')].map(b=>b.querySelector('strong,b,h3,span')?.textContent?.trim()||b.textContent.trim()))
-  ok(exportItems.length===2&&exportItems.every(text=>/^(Editable project|Viewport image)/.test(text)),'genesis Export menu lists project and PNG only',JSON.stringify(exportItems))
+  ok(exportItems.length===3&&exportItems.some(text=>/^Rigged model/.test(text))&&exportItems.some(text=>/^Editable project/.test(text))&&exportItems.some(text=>/^Viewport image/.test(text)),'Genesis Export menu lists rigged model, editable project and viewport image',JSON.stringify(exportItems))
+  const g9Download=page.waitForEvent('download',{timeout:180000})
+  await page.locator('dialog[open] .action-row').filter({hasText:/^Rigged model/}).first().click()
+  await page.locator('dialog.license-dialog button[value=agree]').click()
+  const g9File=await g9Download
+  const g9Path=out+'river-rigged.glb'
+  await g9File.saveAs(g9Path)
+  const g9Bytes=await readFile(g9Path)
+  const g9JsonLen=g9Bytes.readUInt32LE(12)
+  const g9Doc=JSON.parse(g9Bytes.subarray(20,20+g9JsonLen).toString('utf8'))
+  const g9AnimNames=(g9Doc.animations||[]).map(a=>a.name)
+  ok(g9Bytes.readUInt32LE(0)===0x46546c67&&g9Doc.skins?.length>=10&&g9Doc.meshes?.length>=10&&['Idle','Walk','Jog','Run'].every(name=>g9AnimNames.includes(name)),'G9 rigged GLB export is valid and embeds its clips',JSON.stringify({bytes:g9Bytes.length,meshes:g9Doc.meshes?.length,skins:g9Doc.skins?.length,anims:g9AnimNames}))
+  await rm(g9Path,{force:true})
   await page.keyboard.press('Escape');await page.waitForTimeout(200)
   await page.evaluate(()=>window.humanoit.changeEngine());await page.waitForTimeout(250)
   const engines=await page.evaluate(()=>[...document.querySelectorAll('dialog[open] .action-row')].map(b=>b.textContent))

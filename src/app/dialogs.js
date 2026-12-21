@@ -191,6 +191,13 @@ export function bindDialogs(ctx){
     const save=(name,description,ico,fn)=>main.append(action(name,description,ico,()=>{close();fn()}))
     if(ctx.s.engine==='genesis'||ctx.s.engine==='daz'||ctx.s.engine==='glb'){
       save('Editable project',ctx.s.engine==='genesis'?'Humanoit file with local Genesis 9 character state':ctx.s.engine==='daz'?'Humanoit file with local DAZ bridge character state':'Humanoit file with local GLB character state','FileBox',()=>ctx.downloadProject())
+      if(ctx.s.engine==='glb'||ctx.s.engine==='genesis'){
+        main.append(titleRow('Model'))
+        save('Rigged model',ctx.s.engine==='genesis'?'Animated GLB with the G9 meshes, skeleton, materials, morph targets and clips':'Animated GLB with the authored meshes, skeleton, materials, morph targets and all clips','PersonStanding',()=>ctx.task('Exporting rigged GLB.',async()=>{
+          const bytes=await ctx.stage.figure.exportRiggedGlb()
+          await download(bytes,slug(ctx.s.name)+'.glb','model/gltf-binary')
+        }))
+      }
       main.append(titleRow('Reference'))
       save('Viewport image','PNG of the current camera view','Camera',()=>ctx.capture())
       return

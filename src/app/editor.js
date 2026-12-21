@@ -724,6 +724,7 @@ const ctx={
     ctx.repaint()
   },
   markerList(){
+    if(!ctx.body?.head)return []
     return ctx.sub==='Sculpt'?ctx.body.head.markers(ctx.s.head):ctx.body.head.gizmos
   },
   markerLimits(mark,field,i,sculpt=ctx.sub==='Sculpt'){

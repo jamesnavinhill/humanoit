@@ -3,7 +3,7 @@
 // storage.normalizeProject and the engine runtime.
 import {
   GENESIS_ORDER, GENESIS_CLIPS, GAZE_LIMITS, G9_EXPRESSIONS, HAIR_STYLES,
-  CLOTHING_COLORS, BODY_MORPHS, BODY_KEYS, characterConfig,
+  CLOTHING_COLORS, BODY_MORPHS, BODY_KEYS, GENESIS_CLIP_TEMPLATES, characterConfig,
 } from './controls.js'
 
 const finite=(value,fallback=0)=>Number.isFinite(Number(value))?Number(value):fallback
@@ -31,7 +31,7 @@ export function defaultGenesisState(character='river'){
       on:true,color:'White',
       accessories:Object.fromEntries(['Necklace','Earrings',...cfg.clothingExtras].map(name=>[name,true])),
     },
-    motion:{clip:'Idle',speed:1,playing:false},
+    motion:{clip:'Idle',speed:1,playing:false,customClips:[]},
     look:{
       skin:{tone:0,warmth:0,saturation:1,gloss:1},
       eye:{hue:0,pupil:1,wetness:0.5,lash:'Black'},
@@ -86,7 +86,23 @@ export function normalizeGenesisState(input,forcedCharacter){
     if(typeof clothing.accessories[name]==='boolean')s.clothing.accessories[name]=clothing.accessories[name]
   }
   const motion=plain(input.motion)?input.motion:{}
-  if(GENESIS_CLIPS.includes(motion.clip))s.motion.clip=motion.clip
+  if(Array.isArray(motion.customClips)){
+    const seen=new Set(),templates=new Set(GENESIS_CLIP_TEMPLATES.map(item=>item.id))
+    for(const item of motion.customClips){
+      if(s.motion.customClips.length>=8||!plain(item))break
+      const name=typeof item.name==='string'?item.name.trim().slice(0,60):''
+      if(!name||!/^[A-Za-z0-9 ._-]{1,80}$/.test(name)||seen.has(name.toLowerCase())||!templates.has(item.template))continue
+      seen.add(name.toLowerCase())
+      s.motion.customClips.push({
+        name,template:item.template,
+        duration:Math.round(clamp(finite(item.duration,2),1,12)*10)/10,
+        amplitude:Math.round(clamp(finite(item.amplitude,0.5),0.05,1)*100)/100,
+        loop:item.loop!==false,
+      })
+    }
+  }
+  const named=GENESIS_CLIPS.includes(motion.clip)||s.motion.customClips.some(item=>item.name===motion.clip)
+  if(named)s.motion.clip=motion.clip
   s.motion.speed=Math.round(clamp(finite(motion.speed,1),0.5,1.5)*100)/100
   if(typeof motion.playing==='boolean')s.motion.playing=motion.playing
   const look=plain(input.look)?input.look:{}
@@ -136,6 +152,6 @@ export function resetGenesisPart(current,base,tab){
   }else if(tab==='Hair'){s.genesis.hair=b.genesis.hair;s.genesis.look.hair=b.genesis.look.hair}
   else if(tab==='Clothing'){s.genesis.clothing=b.genesis.clothing;s.genesis.look.dye=b.genesis.look.dye}
   else if(tab==='Style')s.genesis.look.skin=b.genesis.look.skin
-  else if(tab==='Pose')s.genesis.motion={...b.genesis.motion,playing:false}
+  else if(tab==='Pose')s.genesis.motion={...structuredClone(b.genesis.motion),customClips:structuredClone(s.genesis.motion.customClips||[]),playing:false}
   return s
 }

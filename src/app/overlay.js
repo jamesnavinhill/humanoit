@@ -187,7 +187,7 @@ export function overlay(ctx,root){
     return out+focus
   }
   function head(){
-    if(ctx.tab!=='Face')return ''
+    if(ctx.tab!=='Face'||!ctx.body?.head)return ''
     const m=ctx.model,b=ctx.body
     if((ctx.sub==='Shape'||ctx.sub==='Precision')&&!ctx.comparing){
       const project=id=>point(m.positions,id)
