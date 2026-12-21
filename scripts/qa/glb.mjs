@@ -76,10 +76,12 @@ try{
   const rec=id=>manifest.characters.find(item=>item.id===id)
   ok(status.available===4&&allIds.every(id=>status.characters.some(item=>item.id===id)),'Local GLB library lists all four Liminara characters',JSON.stringify(status.characters.map(item=>item.id)))
   ok(rec('base_female_1k').morphs.length===0&&rec('base_female_1k_gnm').morphs.length===321&&rec('base_female_2k').morphs.length===0&&rec('base_female_2k_gnm').morphs.length===321,'manifest carries morph metadata for both 1k and 2k GNM variants')
-  const clipNames=['Idle','Jog','Run','Sexy Poses','Walk']
-  ok(allIds.every(id=>{const clips=rec(id).clips||[];return clips.length===5&&clipNames.every(name=>clips.some(c=>c.name===name&&c.loop===true&&c.duration>0))&&rec(id).thumb}),'all four records carry the five embedded clips and thumbnail',JSON.stringify(rec('base_female_1k').clips))
+  const loopClipNames=['Idle','Jog','Run','Sexy Poses','Walk']
+  const extraClipNames=['Idle Breathing','Reach Pick','Turn Place','Wave']
+  const clipNames=[...loopClipNames,...extraClipNames]
+  ok(allIds.every(id=>{const clips=rec(id).clips||[];return clips.length===9&&loopClipNames.every(name=>clips.some(c=>c.name===name&&c.loop===true&&c.duration>0))&&extraClipNames.every(name=>clips.some(c=>c.name===name&&c.loop===false&&c.duration>0))&&rec(id).thumb}),'all four records carry the looped clips and generated catalog clips plus thumbnail',JSON.stringify(rec('base_female_1k').clips.map(c=>[c.name,c.loop])))
   const clipDurations=Object.fromEntries(rec('base_female_1k').clips.map(c=>[c.name,c.duration]))
-  ok(clipDurations.Idle===5.75&&clipDurations.Walk===0.958&&clipDurations.Jog===0.833&&clipDurations.Run===0.708&&clipDurations['Sexy Poses']===8,'the retargeted Idle, Walk, Jog and Run clips keep their authored durations',JSON.stringify(clipDurations))
+  ok(clipDurations.Idle===5.75&&clipDurations.Walk===0.958&&clipDurations.Jog===0.833&&clipDurations.Run===0.708&&clipDurations['Sexy Poses']===8&&clipDurations.Wave===2.958&&clipDurations['Idle Breathing']===2.958&&clipDurations['Reach Pick']===3.292&&clipDurations['Turn Place']===3.875,'the retargeted embedded clips keep their authored durations',JSON.stringify(clipDurations))
   ok(rec('base_female_1k').stats?.triangles===236091&&rec('base_female_1k_gnm').stats?.triangles===270729&&rec('base_female_2k').stats?.meshes===29&&rec('base_female_2k_gnm').stats?.materials===27,'manifest stats distinguish clothed base and GNM variants at 1k and 2k')
   const thumbRes=await fetch(base+'api/humanoit/glb/file/base_female_1k_gnm/thumb.png')
   ok(thumbRes.ok&&(await thumbRes.arrayBuffer()).byteLength>2000,'thumbnails are served from the local library')
@@ -103,7 +105,7 @@ try{
   ok(s0.engine==='glb'&&s0.preset==='base_female_1k'&&s0.character==='base_female_1k'&&s0.name==='Base Female 1k 01','?engine=glb&preset=base_female_1k opens the 1k character',JSON.stringify({engine:s0.engine,preset:s0.preset,name:s0.name}))
   ok(info.counts.meshes===30&&info.counts.bones===188&&info.joints===188&&info.joints===info.parents&&info.counts.triangles===236091,'Base Female 1k loads its clothed 188-bone scene',JSON.stringify(info.counts))
   ok(info.counts.materials===29&&info.counts.textures===76&&info.morphs.length===0,'Base Female 1k carries its authored materials, maps and no morphs',JSON.stringify({materials:info.counts.materials,textures:info.counts.textures}))
-  ok(clipNames.every(name=>s0.clips.includes(name))&&s0.clips.length===5,'embedded Idle, Walk, Jog, Run and Sexy Poses clips are present',JSON.stringify(s0.clips))
+  ok(clipNames.every(name=>s0.clips.includes(name))&&s0.clips.length===9,'embedded looped and generated catalog clips are present',JSON.stringify(s0.clips))
   ok(s0.hairParts.length===5&&s0.garments.length===4,'hair parts and four garments are detected',JSON.stringify({hair:s0.hairParts,garments:s0.garments.map(g=>g.id)}))
   ok(info.background.includes('radial-gradient'),'studio backdrop applied')
   ok(info.hairHidden===false&&info.hairChecked===true&&info.clothDisabled===false&&info.clothChecked===true,'top-bar hair and clothing toggles are live for Local GLB',JSON.stringify(info))
@@ -123,10 +125,10 @@ try{
 
   // ---- Pose: embedded clip playback, transport, skeleton -------------------
   await tab('Pose')
-  ok((await state()).sub==='Preview'&&(await page.locator('.tool-panel .chip-grid[aria-label="Quick clips"] .chip').count())===5,'Pose Preview exposes all five quick clip chips')
+  ok((await state()).sub==='Preview'&&(await page.locator('.tool-panel .chip-grid[aria-label="Quick clips"] .chip').count())===9,'Pose Preview exposes all nine quick clip chips')
   await sub('Motion')
   const clipOptions=await page.locator('.tool-panel select[aria-label="Animation clip"] option').evaluateAll(list=>list.map(o=>o.value))
-  ok(clipOptions.length===5&&clipNames.every(name=>clipOptions.includes(name)),'Pose Motion lists all embedded clips',JSON.stringify(clipOptions))
+  ok(clipOptions.length===9&&clipNames.every(name=>clipOptions.includes(name)),'Pose Motion lists all embedded clips',JSON.stringify(clipOptions))
   await page.locator('.tool-panel select[aria-label="Animation clip"]').selectOption('Sexy Poses');await page.waitForTimeout(250)
   const clipBefore=await canvas()
   await chipExact('Play').click();await page.waitForTimeout(900)
@@ -154,6 +156,13 @@ try{
   ok(walkPlay.glb.motion.clip==='Walk'&&walkPlay.animating===true&&(await canvas())!==walkBefore,'Walk clip plays on the character rig')
   await chipExact('Pause').click();await page.waitForTimeout(200)
   await chipExact('Rest').click();await page.waitForTimeout(200)
+  await page.locator('.tool-panel select[aria-label="Animation clip"]').selectOption('Wave');await page.waitForTimeout(250)
+  const waveBefore=await canvas()
+  await chipExact('Play').click();await page.waitForTimeout(500)
+  const wavePlay=await state()
+  ok(wavePlay.glb.motion.clip==='Wave'&&wavePlay.animating===true&&(await canvas())!==waveBefore,'generated Wave clip plays one shot on the character rig')
+  await chipExact('Pause').click();await page.waitForTimeout(180)
+  await chipExact('Rest').click();await page.waitForTimeout(180)
   await sub('Skeleton')
   const skeleton=await page.locator('.tool-panel .fields').innerText()
   ok(/188 joints/.test(skeleton)&&/Root/.test(skeleton),'Pose Skeleton reports the authored rig joints')

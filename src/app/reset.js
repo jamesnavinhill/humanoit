@@ -51,7 +51,7 @@ const sizes={Hands:['hands'],Feet:['length','feet','instep','ankles']}
 // Work on a fresh snapshot. Neither the saved project nor another tab's
 // attachments should change when resetting an inspector.
 export function restoreTab(s,base,tab,sub,head){
-  if(s.engine==='genesis')return resetGenesisPart(s,base,tab)
+  if(s.engine==='genesis')return resetGenesisPart(s,base,tab,sub)
   if(s.engine==='daz')return resetDazPart(s,base,tab)
   if(s.engine==='glb')return resetGlbPart(s,base,tab,sub)
   if(tab==='Body'){

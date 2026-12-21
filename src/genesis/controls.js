@@ -1,6 +1,20 @@
 // Genesis 9 engine metadata: characters, official body morphs, GNM face
 // controls, hair/eye/clothing choices and motion clips.
 export const GENESIS_ENGINE='genesis'
+export const GENESIS_TABS=['Body','Face','Eyes','Hair','Hands','Feet','Style','Clothing','Pose','Dynamics','Animation']
+export const GENESIS_PANEL_PAGES={
+  Body:['Params','Sculpt','Blend','Measure'],
+  Face:['Identity','Shape','Precision','Transform','Sculpt','Blend','Features','Expression','Measure'],
+  Eyes:['Iris','Gaze'],
+  Hair:['Hairstyle','Brows & lashes'],
+  Hands:['Shape','Pose','Measure'],
+  Feet:['Shape','Pose','Measure'],
+  Style:['Skin','Scene'],
+  Clothing:['Outfit'],
+  Pose:['Preview','Motion','Skeleton'],
+  Dynamics:['Secondary'],
+  Animation:['Library','Voice','Contacts','Bake'],
+}
 export const GENESIS_ORDER=['river','soline','dylan']
 export const GENESIS_NAMES={river:'River',soline:'Soline',dylan:'Dylan'}
 
@@ -42,7 +56,25 @@ export const HAIR_COLORS=[
 export const CLOTHING_COLORS=['Black','White','Gray','Pink','Red','Green','Turquoise','Blue','Dark Purple','Brown','Yellow']
 export const ACCESSORY_NAMES=['Necklace','Earrings','Stockings','Shoes','Boots']
 export const GENESIS_CLIPS=['Idle','Walk','Jog','Run']
-export {GLB_CLIP_TEMPLATES as GENESIS_CLIP_TEMPLATES} from '../glb/controls.js'
+export {GLB_CLIP_TEMPLATES as GENESIS_CLIP_TEMPLATES,GLB_FACE_SHAPE as GENESIS_FACE_SHAPE,GLB_FACE_SCULPT as GENESIS_FACE_SCULPT,GLB_FACE_TRANSFORM as GENESIS_FACE_TRANSFORM,GLB_FACE_BLEND_PRESETS as GENESIS_FACE_BLEND_PRESETS} from '../glb/controls.js'
+export const GENESIS_BODY_SCULPT=[
+  {id:'shoulders',label:'Shoulders',group:'Upper body',min:-1,max:1,step:0.01},
+  {id:'chest',label:'Chest volume',group:'Upper body',min:-1,max:1,step:0.01},
+  {id:'volume',label:'Overall volume',group:'Torso',min:-1,max:1,step:0.01},
+  {id:'waist',label:'Waist taper',group:'Torso',min:-1,max:1,step:0.01},
+  {id:'hips',label:'Hip curve',group:'Lower body',min:-1,max:1,step:0.01},
+  {id:'height',label:'Height sculpt',group:'Proportions',min:-1,max:1,step:0.01},
+  {id:'limbs',label:'Limb length',group:'Proportions',min:-1,max:1,step:0.01},
+  {id:'neck',label:'Neck length',group:'Proportions',min:-1,max:1,step:0.01},
+]
+export const GENESIS_BODY_PRESETS={
+  Neutral:{},
+  Athletic:{Body_ShoulderWidth:0.6,Body_ChestWidth:0.4,Body_Larger:0.15,Body_ArmsLength:0.1,Body_Feminine:0.3},
+  Slim:{Body_Larger:-0.4,Body_Smaller:0.35,Body_ChestWidth:-0.25,Body_ShoulderWidth:-0.2,Body_LegsLength:0.2},
+  Curvy:{Body_Feminine:0.8,Body_Larger:0.35,Body_SmallerBO:0.25,Body_TorsoLength:-0.1,Body_ChestDepth:0.25},
+  Tall:{Body_Height:0.7,Body_LegsLength:0.5,Body_TorsoLength:0.2,Body_ArmsLength:0.25},
+  Petite:{Body_Height:-0.6,Body_LegsLength:-0.35,Body_ArmsLength:-0.15,Body_TorsoLength:-0.15,Body_NeckLength:-0.1},
+}
 export const CLIP_FALLBACK_SPEEDS={Idle:0,Walk:1.488,Jog:2.295,Run:3.345}
 
 export const GENESIS_CHARACTERS={

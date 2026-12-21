@@ -3,12 +3,19 @@
 // storage.normalizeProject and the engine runtime.
 import {
   GENESIS_ORDER, GENESIS_CLIPS, GAZE_LIMITS, G9_EXPRESSIONS, HAIR_STYLES,
-  CLOTHING_COLORS, BODY_MORPHS, BODY_KEYS, GENESIS_CLIP_TEMPLATES, characterConfig,
+  CLOTHING_COLORS, BODY_MORPHS, BODY_KEYS, GENESIS_CLIP_TEMPLATES,
+  GENESIS_BODY_SCULPT, GENESIS_FACE_SHAPE, GENESIS_FACE_SCULPT, GENESIS_FACE_TRANSFORM, characterConfig,
 } from './controls.js'
 
 const finite=(value,fallback=0)=>Number.isFinite(Number(value))?Number(value):fallback
 const clamp=(value,min,max)=>Math.min(max,Math.max(min,finite(value)))
 const plain=value=>value!=null&&typeof value==='object'&&!Array.isArray(value)
+const zeroMap=list=>Object.fromEntries(list.map(item=>[item.id,0]))
+const cleanSpecMap=(input,specs,places=2)=>{
+  const out={},source=plain(input)?input:{}
+  for(const spec of specs)out[spec.id]=Math.round(clamp(source[spec.id],spec.min,spec.max)*10**places)/10**places
+  return out
+}
 const hexColor=(value,fallback)=>{
   const text=typeof value==='string'?value.trim().toLowerCase():''
   const match=text.match(/^(?:#|0x)([0-9a-f]{6})$/)
@@ -24,9 +31,17 @@ export function defaultGenesisState(character='river'){
     version:1,
     character:cfg.key,
     body:Object.fromEntries(BODY_MORPHS.map(item=>[item.key,0])),
-    face:{identity:{},expression:{},tongue:{},expressionChip:'Neutral',gaze:{yaw:0,pitch:0}},
+    bodyFit:{blend:1,apply:true,sculpt:zeroMap(GENESIS_BODY_SCULPT)},
+    face:{
+      identity:{},expression:{},tongue:{},expressionChip:'Neutral',gaze:{yaw:0,pitch:0},
+      shape:zeroMap(GENESIS_FACE_SHAPE),sculpt:zeroMap(GENESIS_FACE_SCULPT),
+      transform:zeroMap(GENESIS_FACE_TRANSFORM),features:{teethWhiten:0},blend:1,apply:true,
+    },
     eyes:cfg.defaultEye,
-    hair:{style:cfg.defaultHair,on:true,color:'#2a160c'},
+    hair:{style:cfg.defaultHair,on:true,color:'#2a160c',lashes:true},
+    hands:{scale:1,pose:0},
+    feet:{scale:1,pose:0},
+    dynamics:{clothSway:0},
     clothing:{
       on:true,color:'White',
       accessories:Object.fromEntries(['Necklace','Earrings',...cfg.clothingExtras].map(name=>[name,true])),
@@ -62,6 +77,12 @@ export function normalizeGenesisState(input,forcedCharacter){
     const value=Number(input.body[key])
     if(Number.isFinite(value)&&Math.abs(value)>1e-6)s.body[key]=Number((Math.round(clamp(value,spec.min,spec.max)/spec.step)*spec.step).toFixed(4))
   }
+  const bodyFit=plain(input.bodyFit)?input.bodyFit:{}
+  s.bodyFit={
+    blend:Math.round(clamp(finite(bodyFit.blend,1),0,1)*100)/100,
+    apply:bodyFit.apply!==false,
+    sculpt:cleanSpecMap(bodyFit.sculpt,GENESIS_BODY_SCULPT),
+  }
   const face=plain(input.face)?input.face:{}
   s.face.identity=cleanMorphMap(face.identity,'GNM_Identity_',[-3,3])
   s.face.expression=cleanMorphMap(face.expression,'GNM_',[-3,3])
@@ -74,11 +95,27 @@ export function normalizeGenesisState(input,forcedCharacter){
   }
   s.face.expressionChip=G9_EXPRESSIONS.includes(face.expressionChip)?face.expressionChip:'Neutral'
   if(plain(face.gaze))s.face.gaze={yaw:clamp(face.gaze.yaw,-GAZE_LIMITS.yaw,GAZE_LIMITS.yaw),pitch:clamp(face.gaze.pitch,-GAZE_LIMITS.pitch,GAZE_LIMITS.pitch)}
+  s.face.shape=cleanSpecMap(face.shape,GENESIS_FACE_SHAPE)
+  s.face.sculpt=cleanSpecMap(face.sculpt,GENESIS_FACE_SCULPT)
+  s.face.transform={
+    yaw:Math.round(clamp(face.transform?.yaw,-60,60)),pitch:Math.round(clamp(face.transform?.pitch,-35,35)),roll:Math.round(clamp(face.transform?.roll,-35,35)),
+    shiftX:Math.round(clamp(face.transform?.shiftX,-0.08,0.08)*1000)/1000,shiftY:Math.round(clamp(face.transform?.shiftY,-0.08,0.08)*1000)/1000,
+  }
+  s.face.features={teethWhiten:Math.round(clamp(face.features?.teethWhiten,0,1)*100)/100}
+  s.face.blend=Math.round(clamp(finite(face.blend,1),0,1)*100)/100
+  s.face.apply=face.apply!==false
   if(cfg.eyes.some(item=>item.label===input.eyes))s.eyes=input.eyes
   const hair=plain(input.hair)?input.hair:{}
   if(HAIR_STYLES.includes(hair.style))s.hair.style=hair.style
   if(typeof hair.on==='boolean')s.hair.on=hair.on
+  if(typeof hair.lashes==='boolean')s.hair.lashes=hair.lashes
   s.hair.color=hexColor(hair.color,s.hair.color)
+  const hands=plain(input.hands)?input.hands:{}
+  s.hands={scale:Math.round(clamp(finite(hands.scale,1),0.5,1.5)*100)/100,pose:Math.round(clamp(finite(hands.pose,0),0,1)*100)/100}
+  const feet=plain(input.feet)?input.feet:{}
+  s.feet={scale:Math.round(clamp(finite(feet.scale,1),0.5,1.5)*100)/100,pose:Math.round(clamp(finite(feet.pose,0),0,1)*100)/100}
+  const dynamics=plain(input.dynamics)?input.dynamics:{}
+  s.dynamics={clothSway:Math.round(clamp(finite(dynamics.clothSway,0),0,1)*100)/100}
   const clothing=plain(input.clothing)?input.clothing:{}
   if(typeof clothing.on==='boolean')s.clothing.on=clothing.on
   if(CLOTHING_COLORS.includes(clothing.color))s.clothing.color=clothing.color
@@ -136,22 +173,24 @@ export function normalizeGenesisState(input,forcedCharacter){
   return s
 }
 
-export function resetGenesisPart(current,base,tab){
+export function resetGenesisPart(current,base,tab,sub){
   const s=structuredClone(current),b=structuredClone(base)
   if(!s.genesis||!b.genesis)return s
-  if(tab==='Body')s.genesis.body=b.genesis.body
-  else if(tab==='Face'){
-    s.genesis.face.identity=b.genesis.face.identity
-    s.genesis.face.expression=b.genesis.face.expression
-    s.genesis.face.tongue=b.genesis.face.tongue
-    s.genesis.face.expressionChip=b.genesis.face.expressionChip
-  }else if(tab==='Eyes'){
+  if(tab==='Body'){s.genesis.body=structuredClone(b.genesis.body);s.genesis.bodyFit=structuredClone(b.genesis.bodyFit)}
+  else if(tab==='Face')s.genesis.face=structuredClone(b.genesis.face)
+  else if(tab==='Hands')s.genesis.hands=structuredClone(b.genesis.hands)
+  else if(tab==='Feet')s.genesis.feet=structuredClone(b.genesis.feet)
+  else if(tab==='Dynamics')s.genesis.dynamics=structuredClone(b.genesis.dynamics)
+  else if(tab==='Eyes'){
     s.genesis.eyes=b.genesis.eyes
     s.genesis.face.gaze=b.genesis.face.gaze
     s.genesis.look.eye=b.genesis.look.eye
-  }else if(tab==='Hair'){s.genesis.hair=b.genesis.hair;s.genesis.look.hair=b.genesis.look.hair}
-  else if(tab==='Clothing'){s.genesis.clothing=b.genesis.clothing;s.genesis.look.dye=b.genesis.look.dye}
-  else if(tab==='Style')s.genesis.look.skin=b.genesis.look.skin
-  else if(tab==='Pose')s.genesis.motion={...structuredClone(b.genesis.motion),customClips:structuredClone(s.genesis.motion.customClips||[]),playing:false}
+  }else if(tab==='Hair'){s.genesis.hair=structuredClone(b.genesis.hair);s.genesis.look.hair=structuredClone(b.genesis.look.hair)}
+  else if(tab==='Clothing'){s.genesis.clothing=structuredClone(b.genesis.clothing);s.genesis.look.dye=structuredClone(b.genesis.look.dye)}
+  else if(tab==='Style'){
+    if(sub==='Scene'){for(const key of ['light','shade','floor'])if(key in b.look)s.look[key]=b.look[key]}
+    else s.genesis.look.skin=structuredClone(b.genesis.look.skin)
+  }
+  else if(tab==='Pose'||tab==='Animation')s.genesis.motion={...structuredClone(b.genesis.motion),customClips:structuredClone(s.genesis.motion.customClips||[]),playing:false}
   return s
 }

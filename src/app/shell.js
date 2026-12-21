@@ -26,12 +26,10 @@ import {dazPanel} from '../daz/panels.js'
 import {DAZ_PANEL_PAGES} from '../daz/controls.js'
 import {glbPanel} from '../glb/panels.js'
 import {GLB_PANEL_PAGES} from '../glb/controls.js'
+import {GENESIS_PANEL_PAGES} from '../genesis/controls.js'
 export function pages(ctx){
   const epic=ctx.s.engine==='epic'
-  if(ctx.s.engine==='genesis')return {
-    Body:['Params'],Face:['Identity','Expression'],Eyes:['Iris','Gaze'],Hair:['Hairstyle'],
-    Style:['Skin','Scene'],Clothing:['Outfit'],Pose:['Motion']
-  }
+  if(ctx.s.engine==='genesis')return GENESIS_PANEL_PAGES
   if(ctx.s.engine==='daz')return DAZ_PANEL_PAGES
   if(ctx.s.engine==='glb')return GLB_PANEL_PAGES
   return {
@@ -103,6 +101,7 @@ export function shell(ctx){
   clothBox.setAttribute('aria-label','Show clothing')
   const hair=toggle('Show hair',false,on=>{
     if(ctx.s.engine==='glb')ctx.edit(s=>{s.glb.hair.on=on},'commit',{panel:ctx.tab==='Hair'})
+    else if(ctx.s.engine==='genesis')ctx.edit(s=>{s.genesis.hair.on=on},'commit',{panel:ctx.tab==='Hair'})
     else ctx.edit(s=>{s.look.showHair=on})
   },'show-hair')
   const hairBox=$('input',hair)
@@ -288,7 +287,7 @@ export function shell(ctx){
     redo.disabled=!ctx.redo.length
     ctx.eyes.quick.hidden=ctx.s.engine!=='epic'
     const {look}=ctx.s
-    hair.hidden=(ctx.s.engine!=='epic'&&ctx.s.engine!=='glb')||!!ctx.hairPreview
+    hair.hidden=(ctx.s.engine!=='epic'&&ctx.s.engine!=='glb'&&ctx.s.engine!=='genesis')||!!ctx.hairPreview
     const covered=look.clothing!==false&&look.head&&look.head!=='none'
     if(ctx.s.engine==='glb'){
       const fig=ctx.stage?.figure
@@ -304,7 +303,8 @@ export function shell(ctx){
       hairBox.disabled=true;hairBox.checked=false
       clothBox.disabled=true;clothBox.checked=false
     }else if(ctx.s.engine==='genesis'){
-      hairBox.disabled=true;hairBox.checked=false
+      hairBox.disabled=false;hairBox.checked=ctx.s.genesis?.hair?.on!==false
+      hair.title='Show or hide the G9 hair'
       clothBox.disabled=!hasClothing(ctx.s)
       clothBox.checked=!clothBox.disabled&&ctx.s.genesis?.clothing?.on!==false
       cloth.title=clothBox.disabled?'Add or show a garment in Clothing first':'Show or hide the current outfit'

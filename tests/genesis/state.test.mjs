@@ -29,10 +29,13 @@ test('genesis state normalization clamps and sanitizes',()=>{
   const s=normalizeGenesisState({
     version:9,character:'Dylan',
     body:{Body_Height:99,Body_Larger:-5,Body_Feminine:0.5,bogus:1},
-    face:{identity:{'GNM_Identity_head_000':9,'bad':1},expression:{'GNM_smile':0.5,'GNM_Identity_x':1},tongue:{GNM_tongue_out:5},expressionChip:'Smile',gaze:{yaw:99,pitch:-99}},
-    eyes:'Blue',hair:{style:'Pixie',on:false,color:'0x4a2110'},
+    face:{identity:{'GNM_Identity_head_000':9,'bad':1},expression:{'GNM_smile':0.5,'GNM_Identity_x':1},tongue:{GNM_tongue_out:5},expressionChip:'Smile',gaze:{yaw:99,pitch:-99},
+      shape:{jawWidth:9,cheekVolume:-0.444},sculpt:{jawScale:9,cheekLift:0.2},transform:{yaw:99,pitch:-99,roll:0.4,shiftX:9,shiftY:-9},features:{teethWhiten:9},blend:-1,apply:false},
+    eyes:'Blue',hair:{style:'Pixie',on:false,lashes:false,color:'0x4a2110'},
     clothing:{on:false,color:'Red',accessories:{Necklace:false,Boots:false,Hat:false}},
     motion:{clip:'Run',speed:9,playing:true},
+    bodyFit:{blend:9,apply:false,sculpt:{shoulders:9,waist:-0.334}},
+    hands:{scale:9,pose:-4},feet:{scale:0.1,pose:9},dynamics:{clothSway:9},
     look:{skin:{tone:9,warmth:-9,saturation:9,gloss:0},eye:{hue:999,pupil:9,wetness:-2,lash:'Blonde'},dye:{color:'nope',strength:9,target:'bad target!',roughness:9},hair:{sway:9,length:9,thickness:9}},
   })
   assert.equal(s.character,'dylan')
@@ -46,7 +49,7 @@ test('genesis state normalization clamps and sanitizes',()=>{
   assert.equal(s.face.expressionChip,'Smile')
   assert.deepEqual(s.face.gaze,{yaw:35,pitch:-30})
   assert.equal(s.eyes,'Blue')
-  assert.deepEqual(s.hair,{style:'Pixie',on:false,color:'#4a2110'})
+  assert.deepEqual(s.hair,{style:'Pixie',on:false,color:'#4a2110',lashes:false})
   assert.equal(s.clothing.on,false)
   assert.equal(s.clothing.color,'Red')
   assert.deepEqual(s.clothing.accessories,{Necklace:false,Earrings:true,Boots:false})
@@ -71,6 +74,22 @@ test('genesis state normalization clamps and sanitizes',()=>{
   assert.equal(s.look.dye.target,'all')
   assert.equal(s.look.dye.roughness,1.4)
   assert.deepEqual(s.look.hair,{sway:0.08,length:1,thickness:1.6})
+  assert.equal(s.bodyFit.blend,1)
+  assert.equal(s.bodyFit.apply,false)
+  assert.equal(s.bodyFit.sculpt.shoulders,1)
+  assert.equal(s.bodyFit.sculpt.waist,-0.33)
+  assert.equal(s.face.shape.jawWidth,1)
+  assert.equal(s.face.shape.cheekVolume,-0.44)
+  assert.equal(s.face.sculpt.jawScale,1)
+  assert.equal(s.face.transform.yaw,60)
+  assert.equal(s.face.transform.pitch,-35)
+  assert.equal(s.face.transform.shiftX,0.08)
+  assert.equal(s.face.features.teethWhiten,1)
+  assert.equal(s.face.blend,0)
+  assert.equal(s.face.apply,false)
+  assert.deepEqual(s.hands,{scale:1.5,pose:0})
+  assert.deepEqual(s.feet,{scale:0.5,pose:1})
+  assert.deepEqual(s.dynamics,{clothSway:1})
 })
 
 test('genesis state accepts the plan schema and forces the project preset character',()=>{

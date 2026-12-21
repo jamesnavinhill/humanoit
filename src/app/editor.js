@@ -1,5 +1,6 @@
 import {addGarmentPreset} from '../clothing/atelier.js'
 import {GLB_TABS} from '../glb/controls.js'
+import {GENESIS_TABS} from '../genesis/controls.js'
 import {starter} from '../content/starter.js'
 import {hasClothing} from '../clothing/visibility.js'
 import {skinLibrary} from '../skin/parameters.js'
@@ -49,7 +50,7 @@ const requestedFile=query.get('project')
 const params=requestedFile?new URLSearchParams([...query].filter(([key])=>['tab','tool','motion','precision'].includes(key))):query
 // Reload linked presets in this tab until Save or Open.
 const preview=!requestedFile&&history.state?.presetPreview
-const genesisTabs=['Body','Face','Eyes','Hair','Style','Clothing','Pose']
+const genesisTabs=GENESIS_TABS
 const dazTabs=['Body','Face','Style']
 const glbTabs=GLB_TABS
 const validTab=(tab,s)=>s.engine==='glb'?glbTabs.includes(tab):s.engine==='daz'?dazTabs.includes(tab):s.engine==='genesis'?genesisTabs.includes(tab):['Body','Style','Clothing','Pose'].includes(tab)||s.engine==='epic'&&['Face','Eyes','Hair','Hands','Feet','Dynamics','Animation'].includes(tab)

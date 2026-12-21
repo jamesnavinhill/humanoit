@@ -3,10 +3,11 @@ import {propertyInspector} from './inspector.js'
 import {handle} from './nixie/panels.js'
 import {pref} from './preferences.js'
 import {GLB_TABS} from '../glb/controls.js'
+import {GENESIS_TABS} from '../genesis/controls.js'
 
 export const tabs=[['Body','UserRound'],['Face','ScanFace'],['Eyes','Eye'],['Hair','Scissors'],['Hands','Hand'],['Feet','Footprints'],['Style','Palette'],['Clothing','Shirt'],['Pose','PersonStanding'],['Dynamics','Activity'],['Animation','Play']]
 
-const genesisTabs=['Presets','Body','Face','Eyes','Hair','Style','Clothing','Pose']
+const genesisTabs=['Presets',...GENESIS_TABS]
 const dazTabs=['Presets','Body','Face','Style']
 const glbTabs=['Presets',...GLB_TABS]
 export function sections(nav,engine,select){
