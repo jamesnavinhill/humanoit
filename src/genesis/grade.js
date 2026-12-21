@@ -28,6 +28,12 @@ const DYE_GLSL = `
   }
 `;
 
+const TINT_GLSL = `
+  {
+    diffuseColor.rgb = uTint.rgb;
+  }
+`;
+
 const EYE_COMMON = `
   uniform vec4 uEye;
   uniform vec4 uEyeMap;
@@ -75,12 +81,14 @@ export function installGrade(material, kind) {
     uEye: { value: new THREE.Vector4(0, 1, 0, 0) },       // hue turns, amount, spare
     uEyeMap: { value: new THREE.Vector4(0.249, 0.252, 0.748, 0.250) },
     uEyePupil: { value: new THREE.Vector2(0.046, 1) },    // base radius, dilation
+    uTint: { value: new THREE.Vector3(1, 1, 1) },         // flat albedo tint (lashes)
   };
   let common = '';
   let body = '';
   if (kind === 'skin') { common = 'uniform vec4 uGrade;'; body = SKIN_GLSL; }
   else if (kind === 'dye') { common = 'uniform vec4 uDye;'; body = DYE_GLSL; }
   else if (kind === 'eye') { common = EYE_COMMON; body = EYE_GLSL; }
+  else if (kind === 'tint') { common = 'uniform vec3 uTint;'; body = TINT_GLSL; }
   else return null;
   const previousCompile = material.onBeforeCompile;
   material.onBeforeCompile = (shader, renderer) => {

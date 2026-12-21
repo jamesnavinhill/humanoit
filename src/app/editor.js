@@ -1,4 +1,5 @@
 import {addGarmentPreset} from '../clothing/atelier.js'
+import {GLB_TABS} from '../glb/controls.js'
 import {starter} from '../content/starter.js'
 import {hasClothing} from '../clothing/visibility.js'
 import {skinLibrary} from '../skin/parameters.js'
@@ -50,7 +51,7 @@ const params=requestedFile?new URLSearchParams([...query].filter(([key])=>['tab'
 const preview=!requestedFile&&history.state?.presetPreview
 const genesisTabs=['Body','Face','Eyes','Hair','Style','Clothing','Pose']
 const dazTabs=['Body','Face','Style']
-const glbTabs=['Body','Face','Style','Pose']
+const glbTabs=GLB_TABS
 const validTab=(tab,s)=>s.engine==='glb'?glbTabs.includes(tab):s.engine==='daz'?dazTabs.includes(tab):s.engine==='genesis'?genesisTabs.includes(tab):['Body','Style','Clothing','Pose'].includes(tab)||s.engine==='epic'&&['Face','Eyes','Hair','Hands','Feet','Dynamics','Animation'].includes(tab)
 const cropFor=tab=>({Face:'head',Eyes:'eyes',Hair:'head',Hands:'hands',Feet:'feet'})[tab]||'full'
 const ctx={
@@ -185,7 +186,7 @@ const ctx={
       // Pose gestures move the fitted skeleton. Keep the identity cache
       // intact and carry clothing with the skin until the final contact fit.
       const pose=posing(ctx)||(ctx.tab==='Hands'||ctx.tab==='Feet')&&ctx.sub==='Pose'
-      const bodyEditing=scene&&!end&&(pose||ctx.s.engine==='epic'&&modeling)&&!ctx.motion.active&&!ctx.motion.dynamic
+      const bodyEditing=scene&&!end&&ctx.s.engine==='epic'&&(pose||modeling)&&!ctx.motion.active&&!ctx.motion.dynamic
       if(!bodyEditing){ctx.bodyPreview=null;ctx.measurements.cancel()}
       else{
         if(!ctx.bodyPreview||first){

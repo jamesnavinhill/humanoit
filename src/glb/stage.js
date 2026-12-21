@@ -224,14 +224,15 @@ export async function createGlbStage(host,body,{panOnDrag=false}={}){
   }
   orbit.addEventListener('change',requestOrbit)
 
+  const live=()=>!!(figure.animating||figure.dynamicsActive)
   function syncLoop(){
-    const active=ready&&figure.animating
+    const active=ready&&live()
     if(active&&!loopFrame){lastTick=0;loopFrame=requestAnimationFrame(tick)}
     else if(!active&&loopFrame){cancelAnimationFrame(loopFrame);loopFrame=0}
   }
   function tick(now){
     loopFrame=0
-    if(!figure.animating)return
+    if(!live())return
     const dt=lastTick?Math.min(.1,(now-lastTick)/1000):0
     lastTick=now
     if(figure.step(dt)){

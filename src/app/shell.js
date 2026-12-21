@@ -96,11 +96,15 @@ export function shell(ctx){
   const rack=div('stage-left floating',drawer)
   const cloth=toggle('Show clothing',false,on=>{
     if(ctx.s.engine==='genesis')ctx.edit(s=>{s.genesis.clothing.on=on},'commit',{panel:ctx.tab==='Clothing'})
+    else if(ctx.s.engine==='glb')ctx.edit(s=>{s.glb.clothing.on=on},'commit',{panel:ctx.tab==='Clothing'})
     else ctx.edit(s=>{s.look.clothing=on},'commit',{panel:ctx.tab==='Clothing'})
   },'show-clothes')
   const clothBox=$('input',cloth)
   clothBox.setAttribute('aria-label','Show clothing')
-  const hair=toggle('Show hair',false,on=>ctx.edit(s=>{s.look.showHair=on}),'show-hair')
+  const hair=toggle('Show hair',false,on=>{
+    if(ctx.s.engine==='glb')ctx.edit(s=>{s.glb.hair.on=on},'commit',{panel:ctx.tab==='Hair'})
+    else ctx.edit(s=>{s.look.showHair=on})
+  },'show-hair')
   const hairBox=$('input',hair)
   hairBox.setAttribute('aria-label','Show hair')
   const fullscreen=tool('Maximize','Maximize viewport (Tab)',()=>ctx.maximize(),'puck')
@@ -284,11 +288,18 @@ export function shell(ctx){
     redo.disabled=!ctx.redo.length
     ctx.eyes.quick.hidden=ctx.s.engine!=='epic'
     const {look}=ctx.s
-    hair.hidden=ctx.s.engine!=='epic'||!!ctx.hairPreview
+    hair.hidden=(ctx.s.engine!=='epic'&&ctx.s.engine!=='glb')||!!ctx.hairPreview
     const covered=look.clothing!==false&&look.head&&look.head!=='none'
     if(ctx.s.engine==='glb'){
-      hairBox.disabled=true;hairBox.checked=false
-      clothBox.disabled=true;clothBox.checked=false
+      const fig=ctx.stage?.figure
+      const hasHair=fig?.ready?fig.hasHair:true
+      const hasCloth=fig?.ready?fig.hasClothing:true
+      hairBox.disabled=!hasHair
+      hairBox.checked=!hairBox.disabled&&ctx.s.glb?.hair?.on!==false
+      hair.title=hairBox.disabled?'No hair meshes on this character':'Show or hide the character hair'
+      clothBox.disabled=!hasCloth
+      clothBox.checked=!clothBox.disabled&&ctx.s.glb?.clothing?.on!==false
+      cloth.title=clothBox.disabled?'No garments on this character':'Show or hide the current outfit'
     }else if(ctx.s.engine==='daz'){
       hairBox.disabled=true;hairBox.checked=false
       clothBox.disabled=true;clothBox.checked=false
