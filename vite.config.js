@@ -25,9 +25,27 @@ const cacheKey=/^\d{1,5}$/.test(port)?port:String(devPort)
 function coffeeServer(server){
   server.middlewares.use(coffeeRoutes())
 }
+// A browser that opened a static web build on this origin keeps its pack
+// service worker, which answers the dev backend's package routes with 403.
+// The dev backend has no worker, so serve a self-retiring one in its place.
+const retireWorkerSource=`self.addEventListener('install',()=>self.skipWaiting())
+self.addEventListener('activate',event=>event.waitUntil((async()=>{
+  await self.registration.unregister()
+  for(const client of await self.clients.matchAll({type:'window'}))client.navigate(client.url)
+})()))`
+function retireWebWorker(){
+  const serve=(req,res,next)=>{
+    if((req.url||'').split('?')[0]!=='/pack-worker.js')return next()
+    res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-store','Service-Worker-Allowed':'/'})
+    res.end(retireWorkerSource)
+  }
+  return {name:'humanoit-retire-web-worker',
+    configureServer(server){server.middlewares.use(serve)},
+    configurePreviewServer(server){server.middlewares.use(serve)}}
+}
 export default defineConfig(({mode,command})=>{
   const web=mode==='web'
-  const plugins=web?[webAssets()]:[epicLocal,packageService,genesisService,dazService,glbService,apiKeys,wizardService,projects,localMotion,hairService,clothService,lipService,voiceService]
+  const plugins=web?[webAssets()]:[retireWebWorker(),epicLocal,packageService,genesisService,dazService,glbService,apiKeys,wizardService,projects,localMotion,hairService,clothService,lipService,voiceService]
   return {
     // A local assistant must use the bridge belonging to this dev checkout.
     // Never emit workstation paths in distributions.
