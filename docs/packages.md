@@ -56,6 +56,7 @@ The [publisher manifest](../services/character-pins.json) identifies 23 inputs f
 | Legacy Momentum | [Meta MHR v1.2.2](../public/body/NOTICE.txt). Prepared rig, ambient occlusion and skin maps. `scripts/body/pack.py` repacks the rig from local licensed inputs. It does not create both studio maps. |
 | Stocking detail | Sakura Rabbit’s Stocking Tears project. Weave, folds, tear masks and contact data are local only. Rights review pending. No automatic download. Basic tears work without this package. |
 | [Genesis 9 characters](#genesis-9-characters) | Optional DAZ Genesis 9 bodies (River, Soline, Dylan), GNM face, strand hair, outfits and motion for the Genesis 9 engine. Local import only. |
+| [Local GLB characters](glb-library.md) | Standalone rigged GLB characters with their own skeletons, materials, morph targets and clips, installed into the private Local GLB character library. Local install only. |
 | [Footsie 2](#footsie-2) | Optional private standing study, fitted identity and surface detail. Local import only. |
 | [After Hours textile detail v1](#after-hours-textile-detail) | Optional local maps for clothing, hats, belts and footwear. The included garment recipes work independently. |
 | Photo to 3D hair | [SAFE-Hair setup](companion.md#optional-models-and-solvers) verifies publisher files and builds its own local reference template. **Internal noncommercial research only** with the current inputs. Read the [model and dataset terms](../public/licenses/SAFE-Hair.txt). Do not distribute the USC data or derived template. |

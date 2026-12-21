@@ -8,6 +8,8 @@ import {defaultGenesisState} from '../genesis/state.js'
 import {GENESIS_POSE_CONTROLS} from '../genesis/controls.js'
 import {defaultDazState} from '../daz/state.js'
 import {dazName} from '../daz/library.js'
+import {defaultGlbState} from '../glb/state.js'
+import {glbName} from '../glb/library.js'
 
 import {bodyPreset,names,presetsFor,defaultPresetFor} from './studio-presets.js'
 export {names,order,presetsFor,defaultPresetFor,engines} from './studio-presets.js'
@@ -33,6 +35,10 @@ export function project(key,engine='epic'){
     state.daz=defaultDazState(key==='neutral'?null:key)
     if(key!=='neutral'&&dazName(key))state.name=dazName(key)+' 01'
   }
+  if(engine==='glb'){
+    state.glb=defaultGlbState(key==='neutral'?null:key)
+    if(key!=='neutral'&&glbName(key))state.name=glbName(key)+' 01'
+  }
   return state
 }
 
@@ -46,6 +52,10 @@ export function getEngine(key,onProgress){
     if(key==='daz'){
       const {loadDaz}=await import('../daz/index.js')
       return loadDaz({onProgress})
+    }
+    if(key==='glb'){
+      const {loadGlb}=await import('../glb/index.js')
+      return loadGlb({onProgress})
     }
     if(key==='epic'){
       const b=await loadEpic({native:false,onProgress:f=>onProgress?.(f*.59)})
@@ -69,7 +79,7 @@ export function getEngine(key,onProgress){
 // allow the floor to push up, and preserve explicit root translations.
 export function calculate(body,s,extra={}) {
   const m=evaluate(body,s,extra)
-  if(s.engine!=='genesis'&&s.engine!=='daz'&&s.poseGround!=null&&!s.keepRootHeight&&Object.keys(s.angles).length){
+  if(s.engine!=='genesis'&&s.engine!=='daz'&&s.engine!=='glb'&&s.poseGround!=null&&!s.keepRootHeight&&Object.keys(s.angles).length){
     const offset=s.poseGround+(s.translations[s.engine==='epic'?'root':'body_world']?.[1]??0)
     const lift=m.restJoints[1]+offset-m.joints[1]
     if(lift>1e-7){
@@ -81,7 +91,7 @@ export function calculate(body,s,extra={}) {
 }
 
 function evaluate(body,s,extra) {
-  if(s.engine==='genesis'||s.engine==='daz')return body.evaluate(s,extra)
+  if(s.engine==='genesis'||s.engine==='daz'||s.engine==='glb')return body.evaluate(s,extra)
   // Only the survey's Studio pose was calibrated with the optional
   // contact relaxation. The rest pose, the A-pose and the other poses retain
   // their original skeleton-reproducible surfaces.
@@ -112,6 +122,6 @@ export const epicPoseControls=[
 export const momentumPoseControls=[[7,'Spine twist'],[9,'Spine lean'],[11,'Spine bend'],[34,'Right shoulder'],[35,'Right upper arm'],[36,'Right elbow'],[44,'Left shoulder'],[45,'Left upper arm'],[46,'Left elbow'],[51,'Right thigh'],[52,'Right hip'],[53,'Right knee'],[55,'Right ankle'],[58,'Right toe'],[60,'Left thigh'],[61,'Left hip'],[62,'Left knee'],[64,'Left ankle'],[67,'Left toe']]
 export function poseLabels(engine){
   if(engine==='genesis')return GENESIS_POSE_CONTROLS
-  if(engine==='daz')return []
+  if(engine==='daz'||engine==='glb')return []
   return engine==='epic'?epicPoseControls:momentumPoseControls
 }

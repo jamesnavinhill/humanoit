@@ -1,6 +1,7 @@
 import {packageService} from './services/package-service.mjs'
 import {genesisService} from './services/genesis-service.mjs'
 import {dazService} from './services/daz-service.mjs'
+import {glbService} from './services/glb-service.mjs'
 import {epicLocal} from './services/epic-local.mjs'
 import {localMotion} from './services/motion-local.mjs'
 import {projects} from './services/projects.mjs'
@@ -26,7 +27,7 @@ function coffeeServer(server){
 }
 export default defineConfig(({mode,command})=>{
   const web=mode==='web'
-  const plugins=web?[webAssets()]:[epicLocal,packageService,genesisService,dazService,apiKeys,wizardService,projects,localMotion,hairService,clothService,lipService,voiceService]
+  const plugins=web?[webAssets()]:[epicLocal,packageService,genesisService,dazService,glbService,apiKeys,wizardService,projects,localMotion,hairService,clothService,lipService,voiceService]
   return {
     // A local assistant must use the bridge belonging to this dev checkout.
     // Never emit workstation paths in distributions.

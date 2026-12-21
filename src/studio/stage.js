@@ -72,6 +72,7 @@ export function syncComparisonPipeline(reference,appearance,pipeline){
 export async function createStage(host,body,{panOnDrag=false}={}){
   if(body.engine==='genesis')return (await import('../genesis/stage.js')).createGenesisStage(host,body,{panOnDrag})
   if(body.engine==='daz')return (await import('../daz/stage.js')).createDazStage(host,body,{panOnDrag})
+  if(body.engine==='glb')return (await import('../glb/stage.js')).createGlbStage(host,body,{panOnDrag})
   const scene=new T.Scene()
   let camera=new T.PerspectiveCamera(20,1,.012,80)
   const renderer=new T.WebGLRenderer({antialias:true,alpha:true,powerPreference:'high-performance',preserveDrawingBuffer:true})

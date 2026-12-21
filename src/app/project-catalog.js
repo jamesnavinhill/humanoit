@@ -78,10 +78,13 @@ export function recordVisit(origin){
 import {genesisFileUrl} from '../genesis/assets.js'
 import {dazFileUrl} from '../daz/assets.js'
 import {dazCharacter} from '../daz/library.js'
+import {glbFileUrl} from '../glb/assets.js'
+import {glbCharacter} from '../glb/library.js'
 export const presetThumbnail=(id,engine)=>engine==='epic'?
   bodyPreset(id)?.thumb??presetPreview('epic-'+id):engine==='genesis'?
     genesisFileUrl('thumbs/'+id+'.png'):engine==='daz'?
-    (dazCharacter(id)?.thumb?dazFileUrl(id,'thumb.png'):null):'./thumbs/'+engine+'-'+id+'.jpg'
+    (dazCharacter(id)?.thumb?dazFileUrl(id,'thumb.png'):null):engine==='glb'?
+    (glbCharacter(id)?.thumb?glbFileUrl(id,'thumb.png'):null):'./thumbs/'+engine+'-'+id+'.jpg'
 const templates=()=>Object.keys(engines).flatMap(engine=>presetsFor(engine).map(preset=>({
   engine,preset,name:presetLabel(preset),thumb:presetThumbnail(preset,engine),
   path:engines[engine]+(engine==='epic'?' · Full character':' · Body and pose')

@@ -3,6 +3,7 @@
 export function hasClothing({engine,genesis,daz,wardrobe,attachments,look}){
   if(engine==='genesis')return !!genesis&&genesis.clothing?.on!==false
   if(engine==='daz')return false
+  if(engine==='glb')return false
   if(look.stockings>0)return true
   if(engine==='momentum')return false
   if(wardrobe?.items.some(item=>item.visible!==false))return true

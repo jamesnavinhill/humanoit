@@ -159,7 +159,7 @@ try{
   await page.keyboard.press('Escape');await page.waitForTimeout(200)
   await page.evaluate(()=>window.humanoit.changeEngine());await page.waitForTimeout(250)
   const engines=await page.evaluate(()=>[...document.querySelectorAll('dialog[open] .action-row')].map(b=>b.textContent))
-  ok(engines.length===4&&engines.some(text=>text.startsWith('DAZ Studio'))&&engines.some(text=>text.startsWith('Genesis 9'))&&engines.some(text=>text.startsWith('MetaHuman'))&&engines.some(text=>text.startsWith('Momentum')),'Choose a body engine lists DAZ Studio as a fourth engine',JSON.stringify(engines))
+  ok(engines.length===5&&engines.some(text=>text.startsWith('DAZ Studio'))&&engines.some(text=>text.startsWith('Genesis 9'))&&engines.some(text=>text.startsWith('MetaHuman'))&&engines.some(text=>text.startsWith('Momentum'))&&engines.some(text=>text.startsWith('Local GLB')),'Choose a body engine lists DAZ Studio beside Genesis 9, MetaHuman, Momentum and Local GLB',JSON.stringify(engines))
   await page.keyboard.press('Escape');await page.waitForTimeout(200)
   const pngDownload=page.waitForEvent('download',{timeout:30000})
   await page.evaluate(()=>window.humanoit.capture())

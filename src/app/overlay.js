@@ -120,8 +120,8 @@ export function overlay(ctx,root){
     }
     const settings=!edit&&ctx.stage.pipeline?.look.rigOverlay
     const names=b.jointNames,chosen=ctx.joint,end=edit&&ctx.boneEnd,all=ctx.allBones
-    const momentum=b.engine==='momentum',genesis=b.engine==='genesis'||b.engine==='daz'
-    const genesisMain=/^(spine\d|neck\d|head|hip|pelvis|eye)$|^[lr]_(eye|shoulder|upperarm|forearm|hand|thigh|shin|foot|toes|bigtoe\d?)$/
+    const momentum=b.engine==='momentum',genesis=b.engine==='genesis'||b.engine==='daz'||b.engine==='glb'
+    const genesisMain=b.engine==='glb'?/^(hip|pelvis|abdomen|chest|neck|head|lEye|rEye|lShldr|rShldr|lForearm|rForearm|lHand|rHand|lThigh|rThigh|lShin|rShin|lFoot|rFoot)/:/^(spine\d|neck\d|head|hip|pelvis|eye)$|^[lr]_(eye|shoulder|upperarm|forearm|hand|thigh|shin|foot|toes|bigtoe\d?)$/
     const main=k=>genesis?genesisMain.test(k):momentum?!/(_proc|_null|_twist|_teeth|_tongue\d|_talocrural|_subtalar|_transversetarsal)$/.test(k):mainRig.has(k)||fingerPattern.test(k)
     const isDigit=k=>fingerPattern.test(k)||momentum&&/(pinky|thumb|ring|index|middle)/.test(k)
     const enabled=k=>(settings?.fingers!==false||!isDigit(k))&&(all||main(k)||k===chosen)

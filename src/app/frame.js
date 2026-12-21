@@ -7,10 +7,11 @@ export const tabs=[['Body','UserRound'],['Face','ScanFace'],['Eyes','Eye'],['Hai
 
 const genesisTabs=['Presets','Body','Face','Eyes','Hair','Style','Clothing','Pose']
 const dazTabs=['Presets','Body','Face','Style']
+const glbTabs=['Presets','Body','Face','Style','Pose']
 export function sections(nav,engine,select){
   nav.replaceChildren()
   for(const [tab,ico] of [['Presets','Library'],...tabs]){
-    if(engine==='daz'?!dazTabs.includes(tab):engine==='genesis'?!genesisTabs.includes(tab):engine!=='epic'&&!['Presets','Body','Style','Clothing','Pose'].includes(tab))continue
+    if(engine==='glb'?!glbTabs.includes(tab):engine==='daz'?!dazTabs.includes(tab):engine==='genesis'?!genesisTabs.includes(tab):engine!=='epic'&&!['Presets','Body','Style','Clothing','Pose'].includes(tab))continue
     const btn=button(tab,select?()=>select(tab):null,ico,'library-entry mode',tab)
     btn.dataset.id=tab
     btn.setAttribute('aria-label',tab)
