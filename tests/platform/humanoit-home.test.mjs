@@ -128,6 +128,15 @@ test('setup and install entry points stop on a relative HUMANOIT_HOME before wri
   }
 })
 
+test('the dev server uses packages Companion installed by default',async t=>{
+  const dir=await home(t),root=join(dir,'Humanoit'),installed=join(root,'PrivateAssets/Companion/Packages')
+  mkdirSync(installed,{recursive:true})
+  assert.equal(humanoitPaths({home:dir,env:{}}).models,installed)
+  assert.equal(humanoitPaths({home:dir,env:{HUMANOIT_PACKAGES_ROOT:'/packs'}}).models,'/packs')
+  const legacy=join(root,'PrivateAssets/Packages')
+  mkdirSync(legacy,{recursive:true})
+  assert.equal(humanoitPaths({home:dir,env:{}}).models,legacy)
+})
 test('explicit overrides keep their meaning',async t=>{
   const dir=await home(t),env={HUMANOIT_PACKAGES_ROOT:'/packs',HUMANOIT_EPIC_ROOT:'/epic',FORMA_NEDO_HOME:'/nedo'}
   const p=mac(dir,env)

@@ -80,7 +80,7 @@ node scripts/packages.mjs import-genesis ../body-lab/out/genesis_pack
 
 The pack is licensed DAZ Genesis 9 content under the DAZ EULA. Use it only locally with assets you are authorized to use; do not publish, redistribute or commit the pack folder, its manifest or derivative previews. The local-use notice travels with the pack (`NOTICE.txt`). The import verifies every file's size and SHA-256 against the pack manifest and refuses to replace an existing installation. **Settings → Integrations → Packages** shows the Genesis 9 status.
 
-In development, start the Vite backend with the character package mounted (`HUMANOIT_PACKAGES_ROOT=~/Humanoit/PrivateAssets/Companion/Packages npm run dev:backend`) and run `npm run test:genesis`. `HUMANOIT_GENESIS_ROOT` can point the local route at a pack folder directly for testing. Restart the dev server after importing a pack.
+In development, start the Vite backend with `npm run dev:backend` and run `npm run test:genesis`. Without `HUMANOIT_PACKAGES_ROOT` it reads the packages Companion installed in `~/Humanoit/PrivateAssets/Companion/Packages` (or a legacy `PrivateAssets/Packages` mount when one exists); set `HUMANOIT_PACKAGES_ROOT` to mount a different pack. `HUMANOIT_GENESIS_ROOT` can point the local route at a pack folder directly for testing. Restart the dev server after importing a pack.
 
 ### Footsie 2
 
