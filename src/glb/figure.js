@@ -744,7 +744,7 @@ export async function createGlbFigure(body){
         rest.scale.z*(bc.z/pc.z),
       )
     }
-    if(!hasBodyMorphs&&Math.abs(bp.posture)>1e-5){
+    if(Math.abs(bp.posture)>1e-5){
       const angle=bp.posture*0.09
       _q.setFromAxisAngle(GAZE_AXIS_X,angle)
       for(const entry of [rigRoles.spineLower,rigRoles.chestUpper]){
@@ -819,6 +819,7 @@ export async function createGlbFigure(body){
     const a=raw.arms||0
     const av=raw.armVolume||0
     for(const id of Object.keys(raw)){
+      if(id==='posture')continue // applied as exact spine/chest bone rotation so it composes with every morph via skinning
       let v=raw[id]
       if(id==='height'){if(Math.abs(v)>1e-5)extra['Body_'+id]=v;continue}
       if(id==='arms')v+=0.14*a*av
