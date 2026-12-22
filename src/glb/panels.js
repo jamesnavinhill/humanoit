@@ -13,6 +13,7 @@ import {
   GLB_CLIP_TEMPLATES,
 } from './controls.js'
 import {GLB_HAIR_COLORS,GLB_BROW_COLORS,LASH_TINTS,defaultGlbState} from './state.js'
+import {GNM_BODY_EXPRESSION_PRESETS} from './expression-presets-body.js'
 
 const chip=(label,active,action,extra='')=>pressed(btn(label,action,'','chip',extra),active)
 const chipRow=(label,buttons)=>attr(div('chip-grid',...buttons),{role:'group','aria-label':label})
@@ -34,7 +35,7 @@ function morphSpecs(ctx,group){
   return list.filter(item=>item.group===group)
 }
 function identityGroup(name){
-  const match=name.match(/^GNM_Identity_(head|teeth|eyes)_/)
+  const match=name.match(/^GNM_Identity_(skel|body|face|hand|head|teeth|eyes)_/)
   return match?match[1][0].toUpperCase()+match[1].slice(1):'Other'
 }
 const pretty=(name,label)=>label||name.replace(/^GNM_Identity_/,'').replace(/^GNM_tongue_/,'').replace(/^GNM_/,'').replaceAll('_',' ')
@@ -184,7 +185,8 @@ function faceShapePanel(ctx){
     panel.append(section(ctx,group,specs.map(spec=>slider(ctx,{id:'glb-face-shape-'+spec.id,label:spec.label,unit:'',step:spec.step,min:spec.min,max:spec.max},
       ()=>Number(g().face.shape[spec.id])||0,(value,phase)=>ctx.edit(s=>{s.glb.face.shape[spec.id]=Number(value)||0},phase),{places:2})),true))
   }
-  panel.append(div('pad',info(isGnm?'Shape dials are resolved into region-matched combinations of the 170 GNM identity head PCs.':'Shape dials drive the facial rig bones on this non-GNM head.')))
+  const isBodyGnm=morphSpecs(ctx,'Identity').some(spec=>spec.name.startsWith('GNM_Identity_face_'))
+  panel.append(div('pad',info(isGnm?'Shape dials are resolved into region-matched combinations of the '+(isBodyGnm?'100 GNM Body face identity PCs.':'170 GNM identity head PCs.'):'Shape dials drive the facial rig bones on this non-GNM head.')))
   return panel
 }
 function precisionPanel(ctx){
@@ -322,7 +324,10 @@ function expressionPanel(ctx){
   const ui=ctx.glbUi??={}
   const names=exprList.map(item=>item.name)
   if(!ui.expression||!names.includes(ui.expression))ui.expression=names[0]||''
-  const available=new Set(names)
+  const isBodyGnm=exprList.some(spec=>spec.name.startsWith('GNM_left_eye_region_')||spec.name.startsWith('GNM_lower_face_region_'))
+  const presetTable=isBodyGnm?GNM_BODY_EXPRESSION_PRESETS:GLB_EXPRESSION_PRESETS
+  const presetKeys=[...names,...tongueList.map(item=>item.name)]
+  const available=new Set(presetKeys)
   const panel=div('param-body')
   const g=()=>ctx.s.glb
   const resetExpression=()=>ctx.edit(s=>{
@@ -336,9 +341,9 @@ function expressionPanel(ctx){
   }
   if(exprList.length){
     panel.append(section(ctx,'Expression presets',[
-      chipRow('Expression presets',Object.keys(GLB_EXPRESSION_PRESETS).map(name=>chip(name,g().face.expressionChip===name,()=>ctx.edit(s=>{
-        for(const key of names)delete s.glb.morphs[key]
-        const preset=GLB_EXPRESSION_PRESETS[name]||{}
+      chipRow('Expression presets',Object.keys(presetTable).map(name=>chip(name,g().face.expressionChip===name,()=>ctx.edit(s=>{
+        for(const key of presetKeys)delete s.glb.morphs[key]
+        const preset=presetTable[name]||{}
         for(const [key,value] of Object.entries(preset))if(available.has(key))s.glb.morphs[key]=value
         s.glb.face.expressionChip=name
       },'commit',{panel:true})))),

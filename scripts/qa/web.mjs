@@ -325,13 +325,13 @@ try{
   const presetDeadline=Date.now()+60000
   let presetsReady=false
   while(Date.now()<presetDeadline){
-    presetsReady=await page.evaluate(()=>document.querySelectorAll('.preset').length===4&&[...document.querySelectorAll('.preset-picture img')].length===4&&[...document.querySelectorAll('.preset-picture img')].every(img=>img.naturalWidth>0)).catch(()=>false)
+    presetsReady=await page.evaluate(()=>document.querySelectorAll('.preset').length===6&&[...document.querySelectorAll('.preset-picture img')].length===6&&[...document.querySelectorAll('.preset-picture img')].every(img=>img.naturalWidth>0)).catch(()=>false)
     if(presetsReady)break
     await new Promise(resolve=>setTimeout(resolve,250))
   }
   assert(presetsReady,'Local GLB preset cards and Companion-backed thumbnails did not load')
   const glbInfo=await page.evaluate(()=>({cards:[...document.querySelectorAll('.preset')].map(b=>b.dataset.key),thumbs:[...document.querySelectorAll('.preset-picture img')].map(i=>i.naturalWidth),canvas:!!document.querySelector('.canvas-host canvas')}))
-  assert.deepEqual(glbInfo.cards,['base_female_1k','base_female_1k_gnm','base_female_2k','base_female_2k_gnm'])
+  assert.deepEqual(glbInfo.cards,['base_female_1k','base_female_1k_gnm','base_female_1k_gnmbody','base_female_2k','base_female_2k_gnm','base_female_2k_gnmbody'])
   assert(glbInfo.canvas&&glbInfo.thumbs.every(width=>width>0),'Local GLB canvas and Companion-backed thumbnails rendered')
   const glbUsed=companionRequests.slice(glbStart)
   for(const path of ['/api/humanoit/glb/status','/api/humanoit/glb/manifest','/api/humanoit/glb/file/base_female_1k/character.glb','/api/humanoit/glb/file/base_female_1k/thumb.png'])

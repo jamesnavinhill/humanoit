@@ -1,10 +1,12 @@
 // Local GLB character engine browser QA. Run against the local dev backend
 // (`npm run dev:backend` with the local character package mounted) after
-// installing all four Liminara characters:
+// installing all six Liminara characters:
 //   node scripts/glb-library.mjs install ../body-lab/out/liminara/pack/base_female_1k --replace
 //   node scripts/glb-library.mjs install ../body-lab/out/liminara/pack/base_female_1k_gnm --replace
+//   node scripts/glb-library.mjs install ../body-lab/out/liminara/pack/base_female_1k_gnmbody --replace
 //   node scripts/glb-library.mjs install ../body-lab/out/liminara/pack/base_female_2k --replace
 //   node scripts/glb-library.mjs install ../body-lab/out/liminara/pack/base_female_2k_gnm --replace
+//   node scripts/glb-library.mjs install ../body-lab/out/liminara/pack/base_female_2k_gnmbody --replace
 // Pass HUMANOIT_URL to target another origin.
 import {mkdir,stat,readFile,rm,writeFile} from 'node:fs/promises'
 import {chromium} from 'playwright-core'
@@ -28,10 +30,10 @@ function ok(condition,label,detail=''){
   failed++;results.push({ok:false,label,detail})
   throw Error(label+(detail?' : '+detail:''))
 }
-const allIds=['base_female_1k','base_female_1k_gnm','base_female_2k','base_female_2k_gnm']
+const allIds=['base_female_1k','base_female_1k_gnm','base_female_1k_gnmbody','base_female_2k','base_female_2k_gnm','base_female_2k_gnmbody']
 const status=await fetch(base+'api/humanoit/glb/status',{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null)
 if(!status||!allIds.every(id=>status.characters?.some(item=>item.id===id))){
-  console.error('Local GLB library is missing Liminara characters. Install all four packs first.')
+  console.error('Local GLB library is missing Liminara characters. Install all six packs first.')
   process.exit(1)
 }
 
@@ -81,15 +83,16 @@ const reloadCharacter=async(id)=>{await tab('Presets');await wait(wanted=>!!docu
 try{
   const manifest=await fetch(base+'api/humanoit/glb/manifest',{cache:'no-store'}).then(r=>r.json())
   const rec=id=>manifest.characters.find(item=>item.id===id)
-  ok(status.available===4&&allIds.every(id=>status.characters.some(item=>item.id===id)),'Local GLB library lists all four Liminara characters',JSON.stringify(status.characters.map(item=>item.id)))
-  ok(rec('base_female_1k').morphs.length===48&&rec('base_female_1k_gnm').morphs.length===369&&rec('base_female_2k').morphs.length===48&&rec('base_female_2k_gnm').morphs.length===369&&allIds.every(id=>rec(id).morphs.filter(m=>m.group==='Body').length===48&&rec(id).morphs.filter(m=>m.group==='Body'&&/^BodyX_/.test(m.name)).length===14&&rec(id).morphs.filter(m=>m.group==='Body'&&/^BodyH_/.test(m.name)).length===6),'manifest carries 28 authored Body morphs + 14 pair + 6 higher-order corrections plus 321 GNM morphs for both 1k and 2k variants')
+  ok(status.available===6&&allIds.every(id=>status.characters.some(item=>item.id===id)),'Local GLB library lists all six Liminara characters',JSON.stringify(status.characters.map(item=>item.id)))
+  ok(rec('base_female_1k').morphs.length===48&&rec('base_female_1k_gnm').morphs.length===369&&rec('base_female_2k').morphs.length===48&&rec('base_female_2k_gnm').morphs.length===369&&rec('base_female_1k_gnmbody').morphs.length===783&&rec('base_female_2k_gnmbody').morphs.length===783&&allIds.every(id=>rec(id).morphs.filter(m=>m.group==='Body').length===48&&rec(id).morphs.filter(m=>m.group==='Body'&&/^BodyX_/.test(m.name)).length===14&&rec(id).morphs.filter(m=>m.group==='Body'&&/^BodyH_/.test(m.name)).length===6),'manifest carries 28 authored Body morphs + 14 pair + 6 higher-order corrections for every variant plus 369 GNM Head morphs and 783 GNM Body morphs')
+  ok(['base_female_1k_gnmbody','base_female_2k_gnmbody'].every(id=>rec(id).morphs.filter(m=>m.group==='Identity').length===352&&rec(id).morphs.filter(m=>m.group==='Expression').length===351&&rec(id).morphs.filter(m=>m.group==='Tongue').length===32),'GNM Body records carry all 352 identity, 351 expression and 32 tongue morphs')
   const loopClipNames=['Idle','Jog','Run','Sexy Poses','Walk']
   const extraClipNames=['Wave','Idle Breathing','Reach Pick','Turn Place','Jump Avoid','Stand Crouch','Stand Sit','Walk Turn Stop','Walk Crouch','Kimodo Crouch','Kimodo Sit To Stand','Kimodo Stand To Sit','Kimodo Stop','Kimodo Turn Walk','Kimodo Walk Forward','Kimodo Walk Look','Crouch Reach','Idle Gesture','Long Walk Stop','Ardy Sit To Stand','Strafe Turn','Walk Circle']
   const clipNames=[...loopClipNames,...extraClipNames]
-  ok(allIds.every(id=>{const clips=rec(id).clips||[];return clips.length===27&&loopClipNames.every(name=>clips.some(c=>c.name===name&&c.loop===true&&c.duration>0))&&extraClipNames.every(name=>clips.some(c=>c.name===name&&c.loop===false&&c.duration>0))&&rec(id).thumb}),'all four records carry the looped clips and every generated catalog clip plus thumbnail',JSON.stringify(rec('base_female_1k').clips.map(c=>[c.name,c.loop])))
+  ok(allIds.every(id=>{const clips=rec(id).clips||[];return clips.length===27&&loopClipNames.every(name=>clips.some(c=>c.name===name&&c.loop===true&&c.duration>0))&&extraClipNames.every(name=>clips.some(c=>c.name===name&&c.loop===false&&c.duration>0))&&rec(id).thumb}),'all six records carry the looped clips and every generated catalog clip plus thumbnail',JSON.stringify(rec('base_female_1k').clips.map(c=>[c.name,c.loop])))
   const clipDurations=Object.fromEntries(rec('base_female_1k').clips.map(c=>[c.name,c.duration]))
   ok(clipDurations.Idle===5.75&&clipDurations.Walk===0.958&&clipDurations.Jog===0.833&&clipDurations.Run===0.708&&clipDurations['Sexy Poses']===8&&clipDurations.Wave===2.958&&clipDurations['Idle Breathing']===2.958&&clipDurations['Reach Pick']===3.292&&clipDurations['Turn Place']===3.875&&clipDurations['Walk Circle']===3.958&&clipDurations['Long Walk Stop']===5.958,'the retargeted embedded and catalog clips keep their authored durations',JSON.stringify(clipDurations))
-  ok(rec('base_female_1k').stats?.triangles===236091&&rec('base_female_1k_gnm').stats?.triangles===270729&&rec('base_female_2k').stats?.meshes===29&&rec('base_female_2k_gnm').stats?.materials===27,'manifest stats distinguish clothed base and GNM variants at 1k and 2k')
+  ok(rec('base_female_1k').stats?.triangles===236091&&rec('base_female_1k_gnm').stats?.triangles===270729&&rec('base_female_2k').stats?.meshes===29&&rec('base_female_2k_gnm').stats?.materials===27&&rec('base_female_1k_gnmbody').stats?.triangles===278471&&rec('base_female_1k_gnmbody').stats?.meshes===16&&rec('base_female_1k_gnmbody').stats?.materials===23&&rec('base_female_1k_gnmbody').stats?.textures===61&&rec('base_female_2k_gnmbody').stats?.triangles===278471&&rec('base_female_2k_gnmbody').stats?.meshes===16&&rec('base_female_2k_gnmbody').stats?.materials===23&&rec('base_female_2k_gnmbody').stats?.textures===61,'manifest stats distinguish clothed base, GNM Head and GNM Body variants at 1k and 2k')
   const thumbRes=await fetch(base+'api/humanoit/glb/file/base_female_1k_gnm/thumb.png')
   ok(thumbRes.ok&&(await thumbRes.arrayBuffer()).byteLength>2000,'thumbnails are served from the local library')
 
@@ -404,7 +407,7 @@ try{
   // ---- Presets: switch to 1k GNM variant ----------------------------------
   await tab('Presets');await page.waitForTimeout(400)
   const cards=await page.evaluate(()=>[...document.querySelectorAll('.preset')].map(b=>({key:b.dataset.key,label:b.querySelector('.preset-name')?.textContent,thumb:!!b.querySelector('img')})))
-  ok(JSON.stringify(cards.map(c=>c.key))===JSON.stringify(allIds)&&cards.every(c=>c.thumb),'Presets pane lists all four Liminara characters with thumbnails',JSON.stringify(cards))
+  ok(JSON.stringify(cards.map(c=>c.key))===JSON.stringify(allIds)&&cards.every(c=>c.thumb),'Presets pane lists all six Liminara characters with thumbnails',JSON.stringify(cards))
   ok(await page.getByRole('button',{name:'Refresh library',exact:true}).count()===1,'Presets footer offers Refresh library')
   await reloadCharacter('base_female_1k_gnm')
   const gnm=await state()
@@ -542,11 +545,76 @@ try{
   await chipExact('Pause').click();await page.waitForTimeout(200)
   ok((await state()).animating===false,'GNM variant pauses the embedded clip')
 
+  // ---- GNM Body variant: full GNM Body v4 head+body -----------------------
+  await reloadCharacter('base_female_1k_gnmbody')
+  const gnmBody=await state()
+  ok(gnmBody.character==='base_female_1k_gnmbody'&&gnmBody.preset==='base_female_1k_gnmbody'&&gnmBody.engine==='glb','Base Female 1k GNM Body opens from the preset card',JSON.stringify({preset:gnmBody.preset,character:gnmBody.character}))
+  ok(gnmBody.counts.meshes===24&&gnmBody.counts.bones===188&&gnmBody.counts.materials===23&&gnmBody.counts.textures===54&&gnmBody.counts.triangles===278471&&gnmBody.morphCount===783,'GNM Body variant loads its 24-part 23-material scene with 783 morph targets',JSON.stringify({counts:gnmBody.counts,morphs:gnmBody.morphCount}))
+  ok(gnmBody.garments.length===4&&gnmBody.hairParts.length===5,'GNM Body variant keeps clothing and hair metadata')
+  await shot('base-1k-gnmbody')
+  await tab('Face')
+  const bodyFace=await page.evaluate(()=>({sub:document.querySelector('.tool-panel .subtabs [aria-pressed=true]')?.textContent,chips:[...document.querySelectorAll('.tool-panel .chip-grid[aria-label="Identity group"] .chip')].map(c=>c.textContent.trim())}))
+  ok(bodyFace.sub==='Identity'&&JSON.stringify(bodyFace.chips)===JSON.stringify(['Skel','Body','Face','Teeth','Hand','Eyes']),'GNM Body Face Identity exposes Skel/Body/Face/Teeth/Hand/Eyes groups',JSON.stringify(bodyFace))
+  const groupCounts={}
+  for(const group of ['Skel','Body','Face','Teeth','Hand','Eyes']){await page.locator('.tool-panel .chip-grid[aria-label="Identity group"] .chip').filter({hasText:new RegExp('^'+group+'$')}).click();await page.waitForTimeout(150);groupCounts[group]=await page.locator('.tool-panel select[aria-label="Identity parameter"] option').count()}
+  ok(JSON.stringify(groupCounts)===JSON.stringify({Skel:61,Body:100,Face:100,Teeth:80,Hand:8,Eyes:3}),'GNM Body identity groups cover all 352 official identity PCs',JSON.stringify(groupCounts))
+  await page.locator('.tool-panel .chip-grid[aria-label="Identity group"] .chip').filter({hasText:/^Face$/}).click();await page.waitForTimeout(150)
+  await page.locator('.tool-panel select[aria-label="Identity parameter"]').selectOption('GNM_Identity_face_003');await page.waitForTimeout(200)
+  const bodyIdBefore=await canvas()
+  await setParam('Face 003',1.5)
+  ok(Math.abs(((await state()).glb.morphs.GNM_Identity_face_003||0)-1.5)<1e-6&&(await canvas())!==bodyIdBefore,'GNM Body identity slider writes s.glb.morphs and changes the frame')
+  await page.locator('.tool-panel').getByRole('button',{name:'Reset identity',exact:true}).click();await page.waitForTimeout(200)
+  ok(!('GNM_Identity_face_003' in (await state()).glb.morphs),'GNM Body Reset identity clears identity morphs')
+  await sub('Expression')
+  const bodyExpr=await page.evaluate(()=>({opts:document.querySelectorAll('.tool-panel select[aria-label="Expression parameter"] option').length,presets:[...document.querySelectorAll('.tool-panel .chip-grid[aria-label="Expression presets"] .chip')].map(c=>c.textContent.trim())}))
+  ok(bodyExpr.opts===351&&bodyExpr.presets.length===11&&bodyExpr.presets.includes('Smile')&&bodyExpr.presets.includes('EyeBlinkL'),'GNM Body Expression exposes 351 expression PCs and 11 presets',JSON.stringify({opts:bodyExpr.opts,presets:bodyExpr.presets}))
+  const bodyExprBefore=await canvas()
+  await page.locator('.tool-panel .chip-grid[aria-label="Expression presets"] .chip').filter({hasText:/^Smile$/}).first().click();await page.waitForTimeout(350)
+  const bodySmile=await state()
+  const smileMorphs=Object.keys(bodySmile.glb.morphs)
+  ok(bodySmile.glb.face.expressionChip==='Smile'&&smileMorphs.filter(k=>k.startsWith('GNM_left_eye_region_')||k.startsWith('GNM_lower_face_region_')).length>50&&smileMorphs.some(k=>k.startsWith('GNM_tongue_'))&&(await canvas())!==bodyExprBefore,'GNM Body expression preset writes GNM Body expression/tongue PCs and changes the frame',JSON.stringify({chip:bodySmile.glb.face.expressionChip,morphs:smileMorphs.length}))
+  await shot('base-1k-gnmbody-expression-smile')
+  await page.locator('.tool-panel').getByRole('button',{name:'Reset expression',exact:true}).click();await page.waitForTimeout(200)
+  ok(Object.keys((await state()).glb.morphs).length===0&&(await state()).glb.face.expressionChip==='Neutral','GNM Body Reset expression clears morphs and returns to Neutral')
+  await sub('Shape');await page.waitForTimeout(250)
+  const bodyShapeBefore=await canvas()
+  await setParam('Jaw width',0.8);await setParam('Nose width',0.7);await page.waitForTimeout(250)
+  const bodyShape=await page.evaluate(()=>{let active=0;window.humanoit.stage.figure.model.traverse(n=>{if(n.isMesh&&n.morphTargetDictionary&&n.morphTargetInfluences){for(const key of Object.keys(n.morphTargetDictionary))if(key.startsWith('GNM_Identity_face_')&&Math.abs(n.morphTargetInfluences[n.morphTargetDictionary[key]])>1e-4)active++;}});return active})
+  ok((await state()).glb.face.shape.jawWidth===0.8&&bodyShape>0&&(await canvas())!==bodyShapeBefore,'GNM Body Face Shape resolves semantic dials into GNM Body face PCs',JSON.stringify({active:bodyShape}))
+  await page.locator('.tool-panel').getByRole('button',{name:'Reset shape',exact:true}).click();await page.waitForTimeout(180)
+  await tab('Body');await sub('Params');await page.waitForTimeout(250)
+  const bodyDialBefore=await canvas()
+  await setParam('Height',0.5);await setParam('Bust volume',0.6);await page.waitForTimeout(250)
+  const bodyDialMorphs=await page.evaluate(()=>{const f=window.humanoit.stage.figure;let meshes=0,height=0;f.model.traverse(n=>{if(!n.isMesh||!n.morphTargetDictionary||!n.morphTargetInfluences)return;if('Body_height' in n.morphTargetDictionary){meshes++;if(Math.abs(n.morphTargetInfluences[n.morphTargetDictionary.Body_height]-0.5)<1e-4)height++}});return {meshes,height}})
+  ok(bodyDialMorphs.meshes===24&&bodyDialMorphs.height===24&&(await canvas())!==bodyDialBefore,'GNM Body Body Params dials drive authored Body morphs on all 24 rendered meshes',JSON.stringify(bodyDialMorphs))
+  await tab('Pose');await sub('Motion');await chipExact('Play').click();await page.waitForTimeout(800)
+  const bodyPlaying=await state()
+  ok(bodyPlaying.animating===true&&bodyPlaying.headY>1.2&&bodyPlaying.headY<2.1,'GNM Body variant plays its embedded clip at human height',JSON.stringify({animating:bodyPlaying.animating,headY:bodyPlaying.headY}))
+  await chipExact('Pause').click();await page.waitForTimeout(200)
+  ok((await state()).animating===false,'GNM Body variant pauses the embedded clip')
+
+  await tab('Eyes');await sub('Iris');await page.waitForTimeout(200)
+  const readGnmEyes=()=>page.evaluate(()=>{const out={};window.humanoit.stage.figure.model.traverse(o=>{if(!o.isMesh)return;for(const m of [o.material].flat()){if(!m||!/^GNM (Left|Right) (Eye|Cornea)$/.test(m.name||''))continue;const g=m.userData.__riverGrade;out[m.name]={rough:m.roughness,env:m.envMapIntensity,eyeMap:g?Array.from(g.uniforms.uEyeMap.value):null,pupil:g?Array.from(g.uniforms.uEyePupil.value):null,eye:g?Array.from(g.uniforms.uEye.value):null}}});return out})
+  const gnmEyeBefore=await readGnmEyes()
+  const gnmEyeOk=gnmEyeBefore['GNM Left Eye']&&gnmEyeBefore['GNM Right Eye']&&gnmEyeBefore['GNM Left Cornea']&&gnmEyeBefore['GNM Right Cornea']&&gnmEyeBefore['GNM Left Eye'].eyeMap&&gnmEyeBefore['GNM Left Eye'].eyeMap[0]>0.5&&gnmEyeBefore['GNM Right Eye'].eyeMap[0]<0.5&&Math.abs(gnmEyeBefore['GNM Left Eye'].pupil[0]-0.055)<1e-6
+  ok(gnmEyeOk,'GNM Body installs single-eye iris grades on both GNM eye materials',JSON.stringify(gnmEyeBefore))
+  await setParam('Iris hue',120);await setParam('Pupil',1.8);await setParam('Wetness',0.9);await page.waitForTimeout(250)
+  const gnmEyeAfter=await readGnmEyes()
+  const gnmEyeDriven=Math.abs(gnmEyeAfter['GNM Left Eye'].eye[0]-120/360)<1e-6&&Math.abs(gnmEyeAfter['GNM Right Eye'].eye[0]-120/360)<1e-6&&Math.abs(gnmEyeAfter['GNM Left Eye'].pupil[1]-1.8)<1e-6&&Math.abs(gnmEyeAfter['GNM Right Eye'].pupil[1]-1.8)<1e-6&&Math.abs(gnmEyeAfter['GNM Left Cornea'].env-1.4)<1e-3&&Math.abs(gnmEyeAfter['GNM Right Cornea'].env-1.4)<1e-3&&gnmEyeAfter['GNM Left Eye'].rough<gnmEyeBefore['GNM Left Eye'].rough-0.05
+  ok(gnmEyeDriven,'GNM Body iris hue, pupil and wetness drive GNM eye grades and corneas',JSON.stringify(gnmEyeAfter))
+  await page.locator('.tool-panel').getByRole('button',{name:'Reset eyes',exact:true}).click();await page.waitForTimeout(220)
+  const gnmEyeReset=await readGnmEyes()
+  ok(Math.abs(gnmEyeReset['GNM Left Eye'].eye[0])<1e-6&&Math.abs(gnmEyeReset['GNM Right Eye'].pupil[1]-1)<1e-6&&Math.abs(gnmEyeReset['GNM Left Cornea'].env-1)<1e-3&&Math.abs(gnmEyeReset['GNM Left Eye'].rough-gnmEyeBefore['GNM Left Eye'].rough)<1e-4,'GNM Body Reset eyes restores neutral eye grades and corneas',JSON.stringify(gnmEyeReset))
+
   // ---- 2k variant loads ---------------------------------------------------
   await reloadCharacter('base_female_2k_gnm')
   const gnm2k=await state()
   ok(gnm2k.character==='base_female_2k_gnm'&&gnm2k.preset==='base_female_2k_gnm'&&gnm2k.counts.triangles===270729&&gnm2k.counts.materials===27&&gnm2k.morphCount===369,'Base Female 2k GNM opens with its 369 morphs and GNM materials',JSON.stringify({character:gnm2k.character,counts:gnm2k.counts,morphs:gnm2k.morphCount}))
   await shot('base-2k-gnm')
+  await reloadCharacter('base_female_2k_gnmbody')
+  const gnmBody2k=await state()
+  ok(gnmBody2k.character==='base_female_2k_gnmbody'&&gnmBody2k.preset==='base_female_2k_gnmbody'&&gnmBody2k.counts.meshes===24&&gnmBody2k.counts.materials===23&&gnmBody2k.counts.textures===54&&gnmBody2k.counts.triangles===278471&&gnmBody2k.morphCount===783,'Base Female 2k GNM Body opens with its 783 morphs and GNM Body materials',JSON.stringify({character:gnmBody2k.character,counts:gnmBody2k.counts,morphs:gnmBody2k.morphCount}))
+  await shot('base-2k-gnmbody')
   await reloadCharacter('base_female_2k')
   const base2k=await state()
   ok(base2k.character==='base_female_2k'&&base2k.counts.triangles===236091&&base2k.counts.materials===29&&base2k.garments.length===4,'Base Female 2k opens with its clothed authored materials',JSON.stringify({character:base2k.character,counts:base2k.counts}))

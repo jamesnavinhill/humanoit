@@ -128,6 +128,33 @@ export function resetGradeMaterials() {
 
 // Estimate the two pupil centres and pupil radius (UV space, image top-left
 // origin matching GLTFLoader's flipY=false UVs) from an iris map image.
+
+// Estimate the iris/pupil centre of a single-eye map (GNM eye tiles hold one
+// eye each, so the two-halves heuristic in measureEyeMap does not apply).
+export function measureSingleEyeMap(image) {
+  try {
+    const size = 256;
+    const canvas = document.createElement('canvas');
+    canvas.width = size; canvas.height = size;
+    const ctx = canvas.getContext('2d', {willReadFrequently:true});
+    ctx.drawImage(image, 0, 0, size, size);
+    const data = ctx.getImageData(0, 0, size, size).data;
+    let sx = 0, sy = 0, n = 0;
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const i = (y * size + x) * 4;
+        const r = data[i], g2 = data[i + 1], b = data[i + 2];
+        const mx = Math.max(r, g2, b), mn = Math.min(r, g2, b);
+        const sat = (mx - mn) / Math.max(mx, 1);
+        const lum = (r + g2 + b) / 3;
+        if (sat > 0.28 && b > r && lum < 175) { sx += x; sy += y; n++; }
+      }
+    }
+    if (n < 60) return null;
+    return {center: [(sx / n + 0.5) / size, (sy / n + 0.5) / size], radius: 0.055};
+  } catch { return null; }
+}
+
 export function measureEyeMap(image) {
   try {
     const size = 256;

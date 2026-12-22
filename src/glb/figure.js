@@ -6,15 +6,16 @@ import * as THREE from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {GLTFExporter} from 'three/addons/exporters/GLTFExporter.js'
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
-import {installGrade,measureEyeMap} from '../genesis/grade.js'
+import {installGrade,measureEyeMap,measureSingleEyeMap} from '../genesis/grade.js'
 import {glbCharacterBytes} from './assets.js'
 import {glbCharacter} from './library.js'
 import {defaultGlbState} from './state.js'
 import {GNM_FACE_SHAPE_COEFF} from './face-sculpt.js'
+import {GNM_BODY_FACE_SHAPE_COEFF} from './face-sculpt-body.js'
 import {GLB_BODY_DIALS,GLB_BODY_VOLUME,GLB_BODY_SCULPT,GLB_BODY_CROSS_PAIRS,GLB_BODY_HIGHER_GROUPS} from './controls.js'
 import {createFreehandSculpt} from '../sculpt/freehand.js'
 
-const SKIN_MATERIAL=/^(Head|Body|Arms|Legs|Fingernails|Toenails|Mouth Cavity|Mouth|Torso|Face|Ears|Lips|Genitalia|EyeSocket|GNM Head)(-|$)/
+const SKIN_MATERIAL=/^(Head|Body|Arms|Legs|Fingernails|Toenails|Mouth Cavity|Mouth|Torso|Face|Ears|Lips|Genitalia|EyeSocket|GNM Head|GNM Body)(-|$)/
 const LASH_HEX={Black:'#000000',Brown:'#3a2214',Blonde:'#8a6a3a',Auburn:'#6b1f1f'}
 const GAZE_AXIS_Y=new THREE.Vector3(0,1,0),GAZE_AXIS_X=new THREE.Vector3(1,0,0)
 const DOWN_AXIS=new THREE.Vector3(0,-1,0)
@@ -65,7 +66,7 @@ export async function createGlbFigure(body){
   let mixer=null,actions=new Map(),currentAction=null,currentClip='',wasPlaying=false,finished=false,lastSeek=-1
   let restBones=[],restByBone=new Map(),eyeRig=null,fingerRig=[],toeRig=[],handBones=[],footBones=[],swayTime=0
   let rigRoles={},faceBones={},headRig=null
-  let restModelPos=new THREE.Vector3(),restModelScale=new THREE.Vector3(1,1,1),restFootMinY=0,baseMeasure=null,hasIdentityMorphs=false,hasBodyMorphs=false
+  let restModelPos=new THREE.Vector3(),restModelScale=new THREE.Vector3(1,1,1),restFootMinY=0,baseMeasure=null,hasIdentityMorphs=false,hasFaceIdentityMorphs=false,hasBodyMorphs=false
   let customClipSignature='',customClipMeta=new Map()
   let voice={audio:null,meta:null,wasPlaying:false,lastOffset:0}
   let sculptTool=null,sculptSignature=''
@@ -137,7 +138,7 @@ export async function createGlbFigure(body){
     mixer=null;actions=new Map();currentAction=null;currentClip='';wasPlaying=false;finished=false;lastSeek=-1
     restBones=[];restByBone=new Map();eyeRig=null;fingerRig=[];toeRig=[];handBones=[];footBones=[];swayTime=0
     rigRoles={};faceBones={};headRig=null
-    restModelPos=new THREE.Vector3();restModelScale=new THREE.Vector3(1,1,1);restFootMinY=0;baseMeasure=null;hasIdentityMorphs=false;hasBodyMorphs=false
+    restModelPos=new THREE.Vector3();restModelScale=new THREE.Vector3(1,1,1);restFootMinY=0;baseMeasure=null;hasIdentityMorphs=false;hasFaceIdentityMorphs=false;hasBodyMorphs=false
     customClipSignature='';customClipMeta=new Map()
     if(voice.audio){try{voice.audio.pause();voice.audio.src=''}catch{}}
     voice={audio:null,meta:null,wasPlaying:false,lastOffset:0}
@@ -202,7 +203,8 @@ export async function createGlbFigure(body){
   function configureEyes(material){
     if(!material)return
     const name=material.name||''
-    if(name==='Irises'&&!eyeGrades.some(c=>c.material===material)){
+    const singleEye=name==='GNM Left Eye'||name==='GNM Right Eye'
+    if((name==='Irises'||singleEye)&&!eyeGrades.some(c=>c.material===material)){
       if(material.userData.__glbBaseRoughness==null)material.userData.__glbBaseRoughness=Number.isFinite(material.roughness)?material.roughness:0.5
       const c=installGrade(material,'eye')
       if(c){
@@ -211,17 +213,25 @@ export async function createGlbFigure(body){
         try{
           const image=material.map?.image
           if(image&&image.width&&image.height){
-            const measured=measureEyeMap(image)
-            if(measured?.found>=2){
-              c.uniforms.uEyeMap.value.set(...measured.centers)
-              c.uniforms.uEyePupil.value.set(measured.radius,1)
+            if(singleEye){
+              const measured=measureSingleEyeMap(image)
+              if(measured){
+                c.uniforms.uEyeMap.value.set(measured.center[0],measured.center[1],measured.center[0],measured.center[1])
+                c.uniforms.uEyePupil.value.set(measured.radius,1)
+              }
+            }else{
+              const measured=measureEyeMap(image)
+              if(measured?.found>=2){
+                c.uniforms.uEyeMap.value.set(...measured.centers)
+                c.uniforms.uEyePupil.value.set(measured.radius,1)
+              }
             }
           }
         }catch{}
         eyeGrades.push(c)
       }
     }
-    if(/^(Cornea|EyeMoisture|EyeMoisture_Lash)$/.test(name)&&!wetMaterials.includes(material)){
+    if((singleEye||/^(Cornea|GNM Left Cornea|GNM Right Cornea|EyeMoisture|EyeMoisture_Lash)$/.test(name))&&!wetMaterials.includes(material)){
       if(material.userData.__glbBaseRoughness==null)material.userData.__glbBaseRoughness=Number.isFinite(material.roughness)?material.roughness:0.4
       wetMaterials.push(material)
     }
@@ -791,7 +801,7 @@ export async function createGlbFigure(body){
     if(face.apply===false||!hasIdentityMorphs)return extra
     const blend=Math.min(1,Math.max(0,finiteOr(face.blend,1)))
     if(blend<=1e-5)return extra
-    for(const [key,terms] of Object.entries(GNM_FACE_SHAPE_COEFF)){
+    for(const [key,terms] of Object.entries(hasFaceIdentityMorphs?GNM_BODY_FACE_SHAPE_COEFF:GNM_FACE_SHAPE_COEFF)){
       const value=blend*finiteOr(face.shape?.[key],0)
       if(Math.abs(value)<1e-5)continue
       for(const [name,coef] of terms)extra[name]=(extra[name]||0)+value*coef
@@ -1483,7 +1493,8 @@ export async function createGlbFigure(body){
     model.updateMatrixWorld(true)
     captureRestBones()
     captureRigRefs()
-    hasIdentityMorphs=morphNames.some(key=>key.startsWith('GNM_Identity_head_'))
+    hasIdentityMorphs=morphNames.some(key=>key.startsWith('GNM_Identity_'))
+    hasFaceIdentityMorphs=morphNames.some(key=>key.startsWith('GNM_Identity_face_'))
     hasBodyMorphs=morphNames.some(key=>key.startsWith('Body_'))
     captureBodyData()
     sculptTool=createFreehandSculpt(model);sculptSignature='[]'
