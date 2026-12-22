@@ -11,6 +11,7 @@ import {glbCharacterBytes} from './assets.js'
 import {glbCharacter} from './library.js'
 import {defaultGlbState} from './state.js'
 import {GNM_FACE_SHAPE_COEFF} from './face-sculpt.js'
+import {GLB_BODY_DIALS,GLB_BODY_VOLUME,GLB_BODY_SCULPT} from './controls.js'
 import {createFreehandSculpt} from '../sculpt/freehand.js'
 
 const SKIN_MATERIAL=/^(Head|Body|Arms|Legs|Fingernails|Toenails|Mouth Cavity|Mouth|Torso|Face|Ears|Lips|Genitalia|EyeSocket|GNM Head)(-|$)/
@@ -64,7 +65,7 @@ export async function createGlbFigure(body){
   let mixer=null,actions=new Map(),currentAction=null,currentClip='',wasPlaying=false,finished=false,lastSeek=-1
   let restBones=[],restByBone=new Map(),eyeRig=null,fingerRig=[],toeRig=[],handBones=[],footBones=[],swayTime=0
   let rigRoles={},faceBones={},headRig=null
-  let restModelPos=new THREE.Vector3(),restModelScale=new THREE.Vector3(1,1,1),restFootMinY=0,baseMeasure=null,hasIdentityMorphs=false
+  let restModelPos=new THREE.Vector3(),restModelScale=new THREE.Vector3(1,1,1),restFootMinY=0,baseMeasure=null,hasIdentityMorphs=false,hasBodyMorphs=false
   let customClipSignature='',customClipMeta=new Map()
   let voice={audio:null,meta:null,wasPlaying:false,lastOffset:0}
   let sculptTool=null,sculptSignature=''
@@ -136,7 +137,7 @@ export async function createGlbFigure(body){
     mixer=null;actions=new Map();currentAction=null;currentClip='';wasPlaying=false;finished=false;lastSeek=-1
     restBones=[];restByBone=new Map();eyeRig=null;fingerRig=[];toeRig=[];handBones=[];footBones=[];swayTime=0
     rigRoles={};faceBones={};headRig=null
-    restModelPos=new THREE.Vector3();restModelScale=new THREE.Vector3(1,1,1);restFootMinY=0;baseMeasure=null;hasIdentityMorphs=false
+    restModelPos=new THREE.Vector3();restModelScale=new THREE.Vector3(1,1,1);restFootMinY=0;baseMeasure=null;hasIdentityMorphs=false;hasBodyMorphs=false
     customClipSignature='';customClipMeta=new Map()
     if(voice.audio){try{voice.audio.pause();voice.audio.src=''}catch{}}
     voice={audio:null,meta:null,wasPlaying:false,lastOffset:0}
@@ -366,15 +367,25 @@ export async function createGlbFigure(body){
     }
   }
 
+  function measuredHeight(bp){
+    if(!baseMeasure)return 0
+    if(hasBodyMorphs)return baseMeasure.height*bp.heightScale
+      +(bp.legS-1)*baseMeasure.legLength
+      +(bp.torsoY-1)*baseMeasure.height*0.28
+      +(bp.neckS-1)*baseMeasure.neckLength
+      +(bp.headS-1)*baseMeasure.crownOffset
+    if(rigRoles.head){
+      _v.setFromMatrixPosition(rigRoles.head.matrixWorld)
+      return _v.y+baseMeasure.crownOffset*bp.heightScale*bp.headS
+    }
+    return baseMeasure.height*bp.heightScale
+  }
+
   function bodyMeasurements(){
     if(!model||!baseMeasure)return []
     model.updateMatrixWorld(true)
     const bp=bodyParams(current||{})
-    let height=baseMeasure.height*bp.heightScale
-    if(rigRoles.head){
-      _v.setFromMatrixPosition(rigRoles.head.matrixWorld)
-      height=_v.y+baseMeasure.crownOffset*bp.heightScale*bp.headS
-    }
+    const height=measuredHeight(bp)
     const cm=v=>Math.round(Math.max(0,v)*1000)/10
     const rows=[
       {id:'height',label:'Height',value:cm(height),unit:'cm'},
@@ -406,11 +417,7 @@ export async function createGlbFigure(body){
     const chin=wp(faceBones.Chin_0112?.bone)||wp(faceBones.lowerJaw_093?.bone)
     let eyeToChin=0
     if(midEye&&chin)eyeToChin=midEye.distanceTo(chin)*1000
-    let height=baseMeasure?baseMeasure.height*bp.heightScale:0
-    if(rigRoles.head&&baseMeasure){
-      _v.setFromMatrixPosition(rigRoles.head.matrixWorld)
-      height=_v.y+baseMeasure.crownOffset*bp.heightScale*bp.headS
-    }
+    const height=measuredHeight(bp)
     const mm=v=>Math.round(Math.max(0,v)*10)/10
     return [
       {id:'ipd',label:'Interpupillary',value:mm(dist(lEye,rEye)),unit:'mm'},
@@ -637,7 +644,7 @@ export async function createGlbFigure(body){
     if(!model)return
     const bp=bodyParams(g)
     const roles=rigRoles
-    model.scale.copy(restModelScale).multiplyScalar(bp.heightScale)
+    model.scale.copy(restModelScale).multiplyScalar(hasBodyMorphs?1:bp.heightScale)
     model.position.copy(restModelPos)
     const bones=[]
     model.traverse(node=>{if(node.isBone)bones.push(node)})
@@ -661,6 +668,7 @@ export async function createGlbFigure(body){
     }
     const addOwn=(root,vec)=>{if(root)cumOf(root).multiply(new THREE.Vector3(vec[0],vec[1],vec[2]))}
     const near=(v,target)=>Math.abs(v-target)>1e-6
+    if(!hasBodyMorphs){
     if(near(bp.legS,1)){
       addSubtree(roles.lThigh,[1,bp.legS,1],[roles.lFoot])
       addSubtree(roles.rThigh,[1,bp.legS,1],[roles.rFoot])
@@ -715,6 +723,7 @@ export async function createGlbFigure(body){
       addSubtree(roles.lHand,[bp.hands,bp.hands,bp.hands])
       addSubtree(roles.rHand,[bp.hands,bp.hands,bp.hands])
     }
+    }
     const shape=g?.shape||{}
     const hs=Math.min(1.5,Math.max(0.5,finiteOr(shape.hands,1)))
     const fs=Math.min(1.5,Math.max(0.5,finiteOr(shape.feet,1)))
@@ -735,7 +744,7 @@ export async function createGlbFigure(body){
         rest.scale.z*(bc.z/pc.z),
       )
     }
-    if(Math.abs(bp.posture)>1e-5){
+    if(!hasBodyMorphs&&Math.abs(bp.posture)>1e-5){
       const angle=bp.posture*0.09
       _q.setFromAxisAngle(GAZE_AXIS_X,angle)
       for(const entry of [rigRoles.spineLower,rigRoles.chestUpper]){
@@ -787,6 +796,22 @@ export async function createGlbFigure(body){
       if(Math.abs(value)<1e-5)continue
       for(const [name,coef] of terms)extra[name]=(extra[name]||0)+value*coef
     }
+    return extra
+  }
+
+  function computeBodyMorphWeights(g){
+    const extra={}
+    const body=g?.body||{}
+    const on=body.apply!==false
+    const blend=on?Math.min(1,Math.max(0,finiteOr(body.blend,1))):0
+    if(!hasBodyMorphs||blend<=1e-5)return extra
+    const add=(id,value)=>{
+      const v=blend*finiteOr(value,0)
+      if(Math.abs(v)>1e-5)extra['Body_'+id]=v
+    }
+    for(const spec of GLB_BODY_DIALS)add(spec.id,body.dials?.[spec.id])
+    for(const spec of GLB_BODY_VOLUME)add(spec.id,body.volume?.[spec.id])
+    for(const spec of GLB_BODY_SCULPT)add(spec.id,body.sculpt?.[spec.id])
     return extra
   }
 
@@ -1127,6 +1152,7 @@ export async function createGlbFigure(body){
     current=g;lastLook=look
     const morphs=g.morphs||{}
     const extraMorphs=computeFaceMorphWeights(g)
+    if(hasBodyMorphs)Object.assign(extraMorphs,computeBodyMorphWeights(g))
     model.traverse(node=>{
       if(!node.isMesh||!node.morphTargetDictionary)return
       const dict=node.morphTargetDictionary,influences=node.morphTargetInfluences||[]
@@ -1427,6 +1453,7 @@ export async function createGlbFigure(body){
     captureRestBones()
     captureRigRefs()
     hasIdentityMorphs=morphNames.some(key=>key.startsWith('GNM_Identity_head_'))
+    hasBodyMorphs=morphNames.some(key=>key.startsWith('Body_'))
     captureBodyData()
     sculptTool=createFreehandSculpt(model);sculptSignature='[]'
     if(parsed.animations&&parsed.animations.length){

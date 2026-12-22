@@ -74,9 +74,7 @@ function bodyParamsPanel(ctx){
       ()=>Number(g().body.volume[spec.id])||0,(value,phase)=>ctx.edit(s=>{s.glb.body.volume[spec.id]=Number(value)||0},phase),{places:2})),true))
   }
   const morphList=morphSpecs(ctx,'Body')
-  if(morphList.length)panel.append(section(ctx,'Morphs',morphList.map(spec=>slider(ctx,{id:'glb-morph-'+spec.name,label:spec.label||pretty(spec.name),unit:'',step:spec.step,min:spec.min,max:spec.max},
-    ()=>Number(g().morphs[spec.name])||0,(value,phase)=>ctx.edit(s=>{const n=Number(value)||0;if(Math.abs(n)<0.0005)delete s.glb.morphs[spec.name];else s.glb.morphs[spec.name]=n},phase),{places:2})),true))
-  panel.append(div('pad',info('Proportion dials drive the authored skeleton and weights; volume dials shape torso and limbs; every value blends to rest at 0%.')))
+  panel.append(div('pad',info(morphList.length?'Proportion, volume and sculpt dials drive '+morphList.length+' authored body morph targets on every mesh; values blend to rest at 0%.':'Proportion dials drive the authored skeleton and weights; volume dials shape torso and limbs; every value blends to rest at 0%.')))
   return panel
 }
 function bodySculptPanel(ctx){
