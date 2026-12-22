@@ -82,7 +82,7 @@ try{
   const manifest=await fetch(base+'api/humanoit/glb/manifest',{cache:'no-store'}).then(r=>r.json())
   const rec=id=>manifest.characters.find(item=>item.id===id)
   ok(status.available===4&&allIds.every(id=>status.characters.some(item=>item.id===id)),'Local GLB library lists all four Liminara characters',JSON.stringify(status.characters.map(item=>item.id)))
-  ok(rec('base_female_1k').morphs.length===42&&rec('base_female_1k_gnm').morphs.length===363&&rec('base_female_2k').morphs.length===42&&rec('base_female_2k_gnm').morphs.length===363&&allIds.every(id=>rec(id).morphs.filter(m=>m.group==='Body').length===42&&rec(id).morphs.filter(m=>m.group==='Body'&&/^BodyX_/.test(m.name)).length===14),'manifest carries 28 authored Body morphs + 14 pair corrections plus 321 GNM morphs for both 1k and 2k variants')
+  ok(rec('base_female_1k').morphs.length===48&&rec('base_female_1k_gnm').morphs.length===369&&rec('base_female_2k').morphs.length===48&&rec('base_female_2k_gnm').morphs.length===369&&allIds.every(id=>rec(id).morphs.filter(m=>m.group==='Body').length===48&&rec(id).morphs.filter(m=>m.group==='Body'&&/^BodyX_/.test(m.name)).length===14&&rec(id).morphs.filter(m=>m.group==='Body'&&/^BodyH_/.test(m.name)).length===6),'manifest carries 28 authored Body morphs + 14 pair + 6 higher-order corrections plus 321 GNM morphs for both 1k and 2k variants')
   const loopClipNames=['Idle','Jog','Run','Sexy Poses','Walk']
   const extraClipNames=['Wave','Idle Breathing','Reach Pick','Turn Place','Jump Avoid','Stand Crouch','Stand Sit','Walk Turn Stop','Walk Crouch','Kimodo Crouch','Kimodo Sit To Stand','Kimodo Stand To Sit','Kimodo Stop','Kimodo Turn Walk','Kimodo Walk Forward','Kimodo Walk Look','Crouch Reach','Idle Gesture','Long Walk Stop','Ardy Sit To Stand','Strafe Turn','Walk Circle']
   const clipNames=[...loopClipNames,...extraClipNames]
@@ -111,7 +111,7 @@ try{
   const s0=await state()
   ok(s0.engine==='glb'&&s0.preset==='base_female_1k'&&s0.character==='base_female_1k'&&s0.name==='Base Female 1k 01','?engine=glb&preset=base_female_1k opens the 1k character',JSON.stringify({engine:s0.engine,preset:s0.preset,name:s0.name}))
   ok(info.counts.meshes===30&&info.counts.bones===188&&info.joints===188&&info.joints===info.parents&&info.counts.triangles===236091,'Base Female 1k loads its clothed 188-bone scene',JSON.stringify(info.counts))
-  ok(info.counts.materials===29&&info.counts.textures===76&&info.morphs.length===42&&info.morphs.every(name=>name.startsWith('Body')),'Base Female 1k carries its authored materials, maps and 42 authored body morph targets',JSON.stringify({materials:info.counts.materials,textures:info.counts.textures,morphs:info.morphs.length}))
+  ok(info.counts.materials===29&&info.counts.textures===76&&info.morphs.length===48&&info.morphs.every(name=>name.startsWith('Body')),'Base Female 1k carries its authored materials, maps and 48 authored body morph targets',JSON.stringify({materials:info.counts.materials,textures:info.counts.textures,morphs:info.morphs.length}))
   ok(clipNames.every(name=>s0.clips.includes(name))&&s0.clips.length===27,'embedded looped and generated catalog clips are present',JSON.stringify(s0.clips))
   ok(s0.hairParts.length===5&&s0.garments.length===4,'hair parts and four garments are detected',JSON.stringify({hair:s0.hairParts,garments:s0.garments.map(g=>g.id)}))
   ok(info.background.includes('radial-gradient'),'studio backdrop applied')
@@ -259,6 +259,12 @@ try{
   ok((await state()).glb.body.sculpt.posture===0.7&&(await canvas())!==sculptCanvas,'Body Sculpt dials deform the character')
   await page.locator('.tool-panel').getByRole('button',{name:'Reset sculpt',exact:true}).click();await page.waitForTimeout(200)
   ok(Object.values((await state()).glb.body.sculpt).every(v=>v===0),'Reset sculpt clears body sculpt offsets')
+  await sub('Params');await setParam('Arms length',0.5);await setParam('Arm volume',0.5)
+  await sub('Sculpt');await setParam('Deltoid',0.5);await page.waitForTimeout(220)
+  const higherMorph=await page.evaluate(()=>{const f=window.humanoit.stage.figure;let meshes=0,triple=0;f.model.traverse(n=>{if(!n.isMesh||!n.morphTargetDictionary||!n.morphTargetInfluences)return;const d=n.morphTargetDictionary,i=n.morphTargetInfluences;if('BodyH_arms__armVolume__deltoid' in d){meshes++;if(Math.abs(i[d.BodyH_arms__armVolume__deltoid]-0.5*0.5*0.5*(1+0.07*0.5))<1e-4)triple++;}});return {meshes,triple}})
+  ok(higherMorph.meshes>=29&&higherMorph.triple===higherMorph.meshes,'Higher-order BodyH arm correction targets are driven by the product of three dials',JSON.stringify(higherMorph))
+  await page.locator('.tool-panel').getByRole('button',{name:'Reset sculpt',exact:true}).click();await page.waitForTimeout(160)
+  await sub('Params');await setParam('Arms length',0);await setParam('Arm volume',0)
   await sub('Blend');await page.waitForTimeout(200)
   const blendBefore=await canvas()
   await setParam('Blend amount',0);await page.waitForTimeout(250)
@@ -400,7 +406,7 @@ try{
   await reloadCharacter('base_female_1k_gnm')
   const gnm=await state()
   ok(gnm.engine==='glb'&&gnm.preset==='base_female_1k_gnm'&&gnm.glb.character==='base_female_1k_gnm'&&gnm.name==='Base Female 1k GNM 01','Base Female 1k GNM opens from the preset card',JSON.stringify({preset:gnm.preset,name:gnm.name}))
-  ok(gnm.counts.meshes===28&&gnm.counts.bones===188&&gnm.counts.materials===27&&gnm.counts.textures===70&&gnm.counts.triangles===270729&&gnm.morphCount===363,'GNM variant loads its 28-part 27-material scene with 363 morph targets',JSON.stringify({counts:gnm.counts,morphs:gnm.morphCount}))
+  ok(gnm.counts.meshes===28&&gnm.counts.bones===188&&gnm.counts.materials===27&&gnm.counts.textures===70&&gnm.counts.triangles===270729&&gnm.morphCount===369,'GNM variant loads its 28-part 27-material scene with 369 morph targets',JSON.stringify({counts:gnm.counts,morphs:gnm.morphCount}))
   ok(gnm.garments.length===4&&gnm.hairParts.length===5,'GNM variant keeps clothing and hair metadata')
   await shot('base-1k-gnm')
   await page.evaluate(()=>window.humanoit.focus?.('head',false))
@@ -536,7 +542,7 @@ try{
   // ---- 2k variant loads ---------------------------------------------------
   await reloadCharacter('base_female_2k_gnm')
   const gnm2k=await state()
-  ok(gnm2k.character==='base_female_2k_gnm'&&gnm2k.preset==='base_female_2k_gnm'&&gnm2k.counts.triangles===270729&&gnm2k.counts.materials===27&&gnm2k.morphCount===363,'Base Female 2k GNM opens with its 363 morphs and GNM materials',JSON.stringify({character:gnm2k.character,counts:gnm2k.counts,morphs:gnm2k.morphCount}))
+  ok(gnm2k.character==='base_female_2k_gnm'&&gnm2k.preset==='base_female_2k_gnm'&&gnm2k.counts.triangles===270729&&gnm2k.counts.materials===27&&gnm2k.morphCount===369,'Base Female 2k GNM opens with its 369 morphs and GNM materials',JSON.stringify({character:gnm2k.character,counts:gnm2k.counts,morphs:gnm2k.morphCount}))
   await shot('base-2k-gnm')
   await reloadCharacter('base_female_2k')
   const base2k=await state()

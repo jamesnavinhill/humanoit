@@ -91,6 +91,10 @@ export const GLB_BODY_CROSS_PAIRS=[
   ['armVolume','deltoid'],['armVolume','armProfile'],['armVolume','forearmProfile'],
   ['deltoid','armProfile'],['feet','ankles'],['calves','shinDefinition'],
 ]
+export const GLB_BODY_HIGHER_GROUPS=[
+  ['arms','armVolume','deltoid','armProfile'],
+  ['arms','armVolume','forearmProfile'],
+]
 export const GLB_BODY_PRESETS={
   Neutral:{label:'Neutral',dials:{},volume:{},sculpt:{}},
   Athletic:{label:'Athletic',dials:{height:0.15,shoulders:0.45,chestWidth:0.35,waistWidth:-0.15,hipsWidth:0.05},volume:{bust:0.05,glutes:0.1,thighs:0.15,calves:0.2,armVolume:0.25},sculpt:{deltoid:0.35,abdomen:0.25,shinDefinition:0.25}},

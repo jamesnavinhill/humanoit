@@ -11,7 +11,7 @@ import {glbCharacterBytes} from './assets.js'
 import {glbCharacter} from './library.js'
 import {defaultGlbState} from './state.js'
 import {GNM_FACE_SHAPE_COEFF} from './face-sculpt.js'
-import {GLB_BODY_DIALS,GLB_BODY_VOLUME,GLB_BODY_SCULPT,GLB_BODY_CROSS_PAIRS} from './controls.js'
+import {GLB_BODY_DIALS,GLB_BODY_VOLUME,GLB_BODY_SCULPT,GLB_BODY_CROSS_PAIRS,GLB_BODY_HIGHER_GROUPS} from './controls.js'
 import {createFreehandSculpt} from '../sculpt/freehand.js'
 
 const SKIN_MATERIAL=/^(Head|Body|Arms|Legs|Fingernails|Toenails|Mouth Cavity|Mouth|Torso|Face|Ears|Lips|Genitalia|EyeSocket|GNM Head)(-|$)/
@@ -828,6 +828,19 @@ export async function createGlbFigure(body){
     for(const [a2,b2] of GLB_BODY_CROSS_PAIRS){
       const v=(raw[a2]||0)*(raw[b2]||0)*hv
       if(Math.abs(v)>1e-5)extra['BodyX_'+a2+'__'+b2]=v
+    }
+    for(const group of GLB_BODY_HIGHER_GROUPS){
+      const subsets=[]
+      const walk=(start,cur)=>{
+        if(cur.length>=3)subsets.push(cur.slice())
+        for(let i=start;i<group.length;i++){cur.push(group[i]);walk(i+1,cur);cur.pop()}
+      }
+      walk(0,[])
+      for(const sub of subsets){
+        let v=hv
+        for(const id of sub)v*=raw[id]||0
+        if(Math.abs(v)>1e-5)extra['BodyH_'+sub.join('__')]=v
+      }
     }
     return extra
   }
