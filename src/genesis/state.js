@@ -39,7 +39,7 @@ export function defaultGenesisState(character='river'){
       transform:zeroMap(GENESIS_FACE_TRANSFORM),features:{teethWhiten:0},blend:1,apply:true,
     },
     eyes:cfg.defaultEye,
-    hair:{style:cfg.defaultHair,on:true,color:'#2a160c',lashes:true},
+    hair:{style:cfg.defaultHair,on:true,color:'#2a160c',lashes:true,browTone:0},
     hands:{scale:1,pose:0},
     feet:{scale:1,pose:0},
     dynamics:{clothSway:0},
@@ -112,6 +112,7 @@ export function normalizeGenesisState(input,forcedCharacter){
   if(HAIR_STYLES.includes(hair.style))s.hair.style=hair.style
   if(typeof hair.on==='boolean')s.hair.on=hair.on
   if(typeof hair.lashes==='boolean')s.hair.lashes=hair.lashes
+  s.hair.browTone=Math.round(clamp(finite(hair.browTone,0),-1,1)*100)/100
   s.hair.color=hexColor(hair.color,s.hair.color)
   const hands=plain(input.hands)?input.hands:{}
   s.hands={scale:Math.round(clamp(finite(hands.scale,1),0.5,1.5)*100)/100,pose:Math.round(clamp(finite(hands.pose,0),0,1)*100)/100}

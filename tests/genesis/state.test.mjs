@@ -31,7 +31,7 @@ test('genesis state normalization clamps and sanitizes',()=>{
     body:{Body_Height:99,Body_Larger:-5,Body_Feminine:0.5,bogus:1},
     face:{identity:{'GNM_Identity_head_000':9,'bad':1},expression:{'GNM_smile':0.5,'GNM_Identity_x':1},tongue:{GNM_tongue_out:5},expressionChip:'Smile',gaze:{yaw:99,pitch:-99},
       shape:{jawWidth:9,cheekVolume:-0.444},sculpt:{jawScale:9,cheekLift:0.2},transform:{yaw:99,pitch:-99,roll:0.4,shiftX:9,shiftY:-9},features:{teethWhiten:9},blend:-1,apply:false},
-    eyes:'Blue',hair:{style:'Pixie',on:false,lashes:false,color:'0x4a2110'},
+    eyes:'Blue',hair:{style:'Pixie',on:false,lashes:false,color:'0x4a2110',browTone:9},
     clothing:{on:false,color:'Red',accessories:{Necklace:false,Boots:false,Hat:false}},
     motion:{clip:'Run',speed:9,playing:true},
     bodyFit:{blend:9,apply:false,sculpt:{shoulders:9,waist:-0.334}},
@@ -49,7 +49,7 @@ test('genesis state normalization clamps and sanitizes',()=>{
   assert.equal(s.face.expressionChip,'Smile')
   assert.deepEqual(s.face.gaze,{yaw:35,pitch:-30})
   assert.equal(s.eyes,'Blue')
-  assert.deepEqual(s.hair,{style:'Pixie',on:false,color:'#4a2110',lashes:false})
+  assert.deepEqual(s.hair,{style:'Pixie',on:false,color:'#4a2110',lashes:false,browTone:1})
   assert.equal(s.clothing.on,false)
   assert.equal(s.clothing.color,'Red')
   assert.deepEqual(s.clothing.accessories,{Necklace:false,Earrings:true,Boots:false})

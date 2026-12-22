@@ -805,8 +805,20 @@ export async function createGlbFigure(body){
     const on=body.apply!==false
     const blend=on?Math.min(1,Math.max(0,finiteOr(body.blend,1))):0
     if(!hasBodyMorphs||blend<=1e-5)return extra
+    // Height scales the whole model in the original skeleton path. Our
+    // additive morph targets reproduce that cross-term by scaling every
+    // non-height target weight by (1 + 0.07 * height). Arms and arm volume
+    // share the same upper-arm subtree, so their multiplicative product gets
+    // the exact 0.14 * arms * armVolume correction on the arms target.
+    const h=blend*finiteOr(body.dials?.height,0)
+    const hv=1+0.07*h
+    const a=blend*finiteOr(body.dials?.arms,0)
+    const av=blend*finiteOr(body.volume?.armVolume,0)
     const add=(id,value)=>{
-      const v=blend*finiteOr(value,0)
+      let v=blend*finiteOr(value,0)
+      if(id==='height'){if(Math.abs(v)>1e-5)extra['Body_'+id]=v;return}
+      if(id==='arms')v+=0.14*a*av
+      v*=hv
       if(Math.abs(v)>1e-5)extra['Body_'+id]=v
     }
     for(const spec of GLB_BODY_DIALS)add(spec.id,body.dials?.[spec.id])

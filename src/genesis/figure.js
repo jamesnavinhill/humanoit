@@ -65,7 +65,7 @@ export async function createGenesisFigure(body){
   let loadToken=0,character=null,cfg=null,model=null,bodyRig=null,rigData=null,meta=null
   let mixer=null,currentAction=null,clipActions=new Map(),clipInfo={},currentClip='Idle'
   let restRig={rotations:new Map(),parents:new Map(),positions:new Map(),scales:new Map()},customClipSignature='',customClipMeta=new Map()
-  let faceRig={},teethGrades=[],clothSways=[],lashMeshes=[],baseMeasure=null,baseRootScale=1,swayTime=1.2
+  let faceRig={},teethGrades=[],clothSways=[],lashMeshes=[],browGrades=[],baseMeasure=null,baseRootScale=1,swayTime=1.2
   let voice={audio:null,meta:null,wasPlaying:false,lastOffset:0}
   let sculptTool=null,sculptSignature=''
   const boneNamesFinger=['l_thumb1','l_thumb2','l_thumb3','l_index1','l_index2','l_index3','l_mid1','l_mid2','l_mid3','l_ring1','l_ring2','l_ring3','l_pinky1','l_pinky2','l_pinky3','r_thumb1','r_thumb2','r_thumb3','r_index1','r_index2','r_index3','r_mid1','r_mid2','r_mid3','r_ring1','r_ring2','r_ring3','r_pinky1','r_pinky2','r_pinky3']
@@ -110,7 +110,7 @@ export async function createGenesisFigure(body){
     if(mixer){mixer.stopAllAction();if(model)mixer.uncacheRoot(model);mixer=null}
     clipActions=new Map();currentAction=null;currentClip='Idle';clipInfo={}
     restRig={rotations:new Map(),parents:new Map(),positions:new Map(),scales:new Map()};customClipSignature='';customClipMeta=new Map()
-    faceRig={};teethGrades=[];clothSways=[];lashMeshes=[];baseMeasure=null;baseRootScale=1;swayTime=1.2
+    faceRig={};teethGrades=[];clothSways=[];lashMeshes=[];browGrades=[];baseMeasure=null;baseRootScale=1;swayTime=1.2
     if(voice.audio){try{voice.audio.pause();voice.audio.src=''}catch{}}
     voice={audio:null,meta:null,wasPlaying:false,lastOffset:0}
     sculptTool=null;sculptSignature=''
@@ -188,6 +188,9 @@ export async function createGenesisFigure(body){
         }
         if(SKIN_MATERIAL.test(matName)&&!skinGrades.some(g=>g.material===material)){
           const g=installGrade(material,'skin');if(g)skinGrades.push(g)
+        }
+        if(/^Head/i.test(matName)&&material.map&&!browGrades.some(b=>b.material===material)){
+          const entry=installBrowGrade(material);if(entry)browGrades.push(entry)
         }
         if(/^Teeth/i.test(matName)&&!teethGrades.some(g=>g.material===material)){
           if(material.userData.__genesisBaseRoughness==null)material.userData.__genesisBaseRoughness=material.roughness
@@ -697,6 +700,48 @@ export async function createGenesisFigure(body){
     }
   }
 
+  function installBrowGrade(material){
+    const image=material.map?.image
+    if(!image||typeof document==='undefined')return null
+    const size=512,canvas=document.createElement('canvas');canvas.width=canvas.height=size
+    const g=canvas.getContext('2d',{willReadFrequently:true})
+    try{g.drawImage(image,0,0,size,size)}catch{return null}
+    const img=g.getImageData(0,0,size,size),data=img.data
+    const lum=new Float32Array(size*size)
+    for(let i=0;i<size*size;i++){const o=i*4;lum[i]=(0.299*data[o]+0.587*data[o+1]+0.114*data[o+2])/255}
+    const x0=Math.floor(size*0.32),x1=Math.ceil(size*0.68),y0=Math.floor(size*0.34),y1=Math.ceil(size*0.422)
+    const samples=[]
+    for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++)samples.push(lum[y*size+x])
+    samples.sort((a,b)=>a-b)
+    const ref=samples[Math.floor(samples.length*0.82)]||0.7
+    const hi=ref*0.95,lo=ref*0.50
+    for(let i=0;i<size*size;i++){data[i*4]=data[i*4+1]=data[i*4+2]=0;data[i*4+3]=255}
+    for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){
+      const i=y*size+x
+      let t=Math.max(0,Math.min(1,(hi-lum[i])/(hi-lo)))
+      t=t*t*(3-2*t)
+      const v=Math.round(255*t)
+      data[i*4]=data[i*4+1]=data[i*4+2]=v
+    }
+    g.putImageData(img,0,0)
+    const mask=new THREE.CanvasTexture(canvas)
+    mask.flipY=material.map.flipY;mask.colorSpace=THREE.NoColorSpace;mask.wrapS=mask.wrapT=THREE.ClampToEdgeWrapping;mask.needsUpdate=true
+    const entry={material,mask,dark:new THREE.Color('#180d07'),light:new THREE.Color('#d8bda3'),
+      uniforms:{uBrowMask:{value:mask},uBrowColor:{value:new THREE.Color('#180d07')},uBrowAmount:{value:0}}}
+    const previousCompile=material.onBeforeCompile
+    material.onBeforeCompile=(shader,renderer)=>{
+      if(previousCompile&&previousCompile!==THREE.Material.prototype.onBeforeCompile)previousCompile(shader,renderer)
+      Object.assign(shader.uniforms,entry.uniforms)
+      shader.fragmentShader=shader.fragmentShader
+        .replace('#include <common>','#include <common>\nuniform sampler2D uBrowMask;\nuniform vec3 uBrowColor;\nuniform float uBrowAmount;')
+        .replace('#include <map_fragment>','#include <map_fragment>\n#ifdef USE_MAP\n  float browMaskV=texture2D(uBrowMask,vMapUv).r;\n  diffuseColor.rgb=mix(diffuseColor.rgb,uBrowColor,browMaskV*uBrowAmount);\n#endif')
+    }
+    const prevKey=material.customProgramCacheKey?.bind(material)
+    material.customProgramCacheKey=()=>(prevKey?prevKey():'')+'|genesis-brow-grade'
+    material.needsUpdate=true
+    return entry
+  }
+
   function applyLook(g,look){
     const l=g?.look||{}
     const skin=l.skin||{}
@@ -715,6 +760,12 @@ export async function createGenesisFigure(body){
     for(const m of wetMaterials)m.envMapIntensity=0.5+1.0*wet
     const lash=LASH_HEX[eye.lash]??LASH_HEX.Black
     for(const m of lashMaterials)m.color.setHex(lash)
+    const browTone=Math.max(-1,Math.min(1,Number(g?.hair?.browTone)||0))
+    for(const b of browGrades){
+      const dark=browTone>=0
+      b.uniforms.uBrowColor.value.copy(dark?b.dark:b.light)
+      b.uniforms.uBrowAmount.value=Math.abs(browTone)*(dark?0.88:0.72)
+    }
     const dye=l.dye||{}
     const rgb=new THREE.Color(dye.color||'#ffffff')
     for(const c of dyeControls){

@@ -491,13 +491,14 @@ function featuresPanel(ctx){
   const g=()=>ctx.s.genesis
   const panel=div('param-body')
   panel.append(div('pad stack',titleRow('Features',button('Reset features',()=>ctx.edit(s=>{
-    s.genesis.hair.lashes=true;s.genesis.look.eye={...s.genesis.look.eye,hue:0,pupil:1,wetness:0.5,lash:'Black'}
+    s.genesis.hair.lashes=true;s.genesis.hair.browTone=0;s.genesis.look.eye={...s.genesis.look.eye,hue:0,pupil:1,wetness:0.5,lash:'Black'}
     s.genesis.face.features={teethWhiten:0}
   },'commit',{panel:true}),'RotateCcw','link'))))
   panel.append(section(ctx,'Brows & lashes',[
     row('Lashes',toggle('Show lashes',g().hair.lashes!==false,on=>ctx.edit(s=>{s.genesis.hair.lashes=on},'commit',{panel:true}))),
     chipRow('Lash tint',LASH_TINTS.map(name=>chip(name,g().look.eye.lash===name,()=>ctx.edit(s=>{s.genesis.look.eye.lash=name},'commit',{panel:true})))),
-    info('Brow shape and tone are authored in the head texture; use Face Identity/Expression for brow shape.'),
+    slider(ctx,{id:'genesis-brow-tone',label:'Brow tone',unit:'',step:0.05,min:-1,max:1},()=>Number(g().hair.browTone)||0,(value,phase)=>ctx.edit(s=>{s.genesis.hair.browTone=Number(value)||0},phase),{places:2}),
+    info('Brow tone grades the authored brow strokes live in the head shader; shape stays authored in the head texture and Face Identity/Expression.'),
   ],true))
   panel.append(section(ctx,'Eyes',[
     slider(ctx,{id:'genesis-feature-iris-hue',label:'Iris hue',unit:'deg',step:5,min:-180,max:180},()=>g().look.eye.hue,(value,phase)=>ctx.edit(s=>{s.genesis.look.eye.hue=Number(value)||0},phase),{places:0}),
@@ -522,7 +523,7 @@ function browsLashesPanel(ctx){
   const g=()=>ctx.s.genesis
   const panel=div('param-body')
   panel.append(div('pad stack',titleRow('Brows & lashes',button('Reset brows & lashes',()=>ctx.edit(s=>{
-    s.genesis.hair.lashes=true;s.genesis.look.eye={...s.genesis.look.eye,hue:0,pupil:1,wetness:0.5,lash:'Black'}
+    s.genesis.hair.lashes=true;s.genesis.hair.browTone=0;s.genesis.look.eye={...s.genesis.look.eye,hue:0,pupil:1,wetness:0.5,lash:'Black'}
   },'commit',{panel:true}),'RotateCcw','link'))))
   panel.append(section(ctx,'Visibility',[
     row('Lashes',toggle('Show lashes',g().hair.lashes!==false,on=>ctx.edit(s=>{s.genesis.hair.lashes=on},'commit',{panel:true}))),
@@ -535,7 +536,8 @@ function browsLashesPanel(ctx){
     slider(ctx,{id:'genesis-brow-iris-hue',label:'Iris hue',unit:'deg',step:5,min:-180,max:180},()=>look().hue,(value,phase)=>ctx.edit(s=>{s.genesis.look.eye.hue=Number(value)||0},phase),{places:0}),
     slider(ctx,{id:'genesis-brow-pupil',label:'Pupil',unit:'x',step:0.05,min:1,max:2},()=>look().pupil,(value,phase)=>ctx.edit(s=>{s.genesis.look.eye.pupil=Number(value)||1},phase),{places:2}),
     slider(ctx,{id:'genesis-brow-wetness',label:'Wetness',unit:'',step:0.05,min:0,max:1},()=>look().wetness,(value,phase)=>ctx.edit(s=>{s.genesis.look.eye.wetness=Number(value)||0},phase),{places:2}),
-    info('Brows are authored in the head texture; the lashes mesh and eye surfaces are graded live.'),
+    slider(ctx,{id:'genesis-brow-tone-2',label:'Brow tone',unit:'',step:0.05,min:-1,max:1},()=>Number(g().hair.browTone)||0,(value,phase)=>ctx.edit(s=>{s.genesis.hair.browTone=Number(value)||0},phase),{places:2}),
+    info('Brows are graded live in the head shader; the lashes mesh and eye surfaces are graded live too.'),
   ],true))
   return panel
 }
