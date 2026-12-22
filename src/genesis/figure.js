@@ -13,6 +13,7 @@ import {
   characterConfig,BODY_MORPHS,BODY_KEYS,HAIR_STYLES,CLIP_FALLBACK_SPEEDS,GNM_EYE_AIM,GNM_EYE_DOWN,GNM_EYE_UP,
 } from './controls.js'
 import {GNM_FACE_SHAPE_COEFF} from '../glb/face-sculpt.js'
+import {createFreehandSculpt} from '../sculpt/freehand.js'
 
 const SWAY_COMMON='uniform float uSwayTime; uniform float uSwayAmp;'
 const CLOTH_SWAY_GLSL=`
@@ -65,6 +66,8 @@ export async function createGenesisFigure(body){
   let mixer=null,currentAction=null,clipActions=new Map(),clipInfo={},currentClip='Idle'
   let restRig={rotations:new Map(),parents:new Map(),positions:new Map(),scales:new Map()},customClipSignature='',customClipMeta=new Map()
   let faceRig={},teethGrades=[],clothSways=[],lashMeshes=[],baseMeasure=null,baseRootScale=1,swayTime=1.2
+  let voice={audio:null,meta:null,wasPlaying:false,lastOffset:0}
+  let sculptTool=null,sculptSignature=''
   const boneNamesFinger=['l_thumb1','l_thumb2','l_thumb3','l_index1','l_index2','l_index3','l_mid1','l_mid2','l_mid3','l_ring1','l_ring2','l_ring3','l_pinky1','l_pinky2','l_pinky3','r_thumb1','r_thumb2','r_thumb3','r_index1','r_index2','r_index3','r_mid1','r_mid2','r_mid3','r_ring1','r_ring2','r_ring3','r_pinky1','r_pinky2','r_pinky3']
   let loadingChar=null,eyeToken=0,clothToken=0,currentEyeLabel=null,currentEyeTexture=null,currentClothLabel=null,currentClothToken=0
   let current=null,lastLook=null,hairDetail=0
@@ -86,6 +89,9 @@ export async function createGenesisFigure(body){
     get bodyRig(){return bodyRig},get clipInfo(){return clipInfo},get currentClip(){return currentClip},
     get customClipNames(){return Array.from(customClipMeta.keys())},get customClipInfo(){return Array.from(customClipMeta.values())},
     get clips(){return Array.from(clipActions.keys())},get customClipMeta(){return customClipMeta},
+    get voiceLoaded(){return !!voice.audio},get voiceMeta(){return voice.meta},
+    get voicePlaying(){return !!(voice.audio&&!voice.audio.paused)},get voiceTime(){return voice.audio?.currentTime||0},
+    get sculptMesh(){return sculptTool?.mesh||null},
     get eyeLabel(){return currentEyeLabel},get clothingColor(){return currentClothLabel},
     get strandHairMeshes(){return strandHairMeshes},get eyeMaterials(){return eyeMaterials},
     get clothingMeshes(){return clothingMeshes},get accessoryMeshes(){return accessoryMeshes},
@@ -93,7 +99,7 @@ export async function createGenesisFigure(body){
     get actionTime(){return currentAction?currentAction.time:0},
     get mesh(){return bodyMorphMeshes.find(m=>/^Genesis9($|_)/.test(m.name||''))||headMeshes[0]||null},
     get surface(){return null},get studio(){return null},get wardrobe(){return null},
-    exportRiggedGlb,bodyMeasurements,faceMeasurements,limbMeasurements,analyzeContacts,
+    exportRiggedGlb,bodyMeasurements,faceMeasurements,limbMeasurements,analyzeContacts,setVoiceAudio,
     attachRenderer(next){renderer=next},
     update,previewSurface(){},updatePolish(look){lastLook=look;applyLook(current,look)},animateEyes(){return false},
     setCharacter,dispose,get jointNames(){return body.jointNames||[]},
@@ -105,6 +111,9 @@ export async function createGenesisFigure(body){
     clipActions=new Map();currentAction=null;currentClip='Idle';clipInfo={}
     restRig={rotations:new Map(),parents:new Map(),positions:new Map(),scales:new Map()};customClipSignature='';customClipMeta=new Map()
     faceRig={};teethGrades=[];clothSways=[];lashMeshes=[];baseMeasure=null;baseRootScale=1;swayTime=1.2
+    if(voice.audio){try{voice.audio.pause();voice.audio.src=''}catch{}}
+    voice={audio:null,meta:null,wasPlaying:false,lastOffset:0}
+    sculptTool=null;sculptSignature=''
     const disposed=new Set(),disposeValue=value=>{
       if(!value)return
       if(Array.isArray(value)){value.forEach(disposeValue);return}
@@ -234,6 +243,7 @@ export async function createGenesisFigure(body){
     model.updateMatrixWorld(true)
     baseRootScale=bodyRig.rootScale()||1
     baseMeasure=captureGenesisMeasure(model)
+    sculptTool=createFreehandSculpt(model);sculptSignature='[]'
     const names=bodyRig.boneNames.slice()
     const index=new Map(names.map((n,i)=>[n,i]))
     const parents=names.map(n=>{
@@ -1058,6 +1068,43 @@ export async function createGenesisFigure(body){
     if(!Number.isFinite(box.min.x)||box.isEmpty()){box.set(new THREE.Vector3(-0.5,0,-0.3),new THREE.Vector3(0.5,1.7,0.3))}
   }
 
+  function applyVoice(g){
+    const a=voice.audio
+    if(!a)return
+    const v=g?.voice||{}
+    const on=v.on!==false
+    const playing=!!g?.motion?.playing&&on
+    a.volume=clamp(Number(v.volume)||1,0,1)
+    a.loop=v.loop===true
+    const offset=clamp(Number(v.offset)||0,0,Math.max(0,(a.duration||600)-0.02))
+    if(playing){
+      if(!voice.wasPlaying||Math.abs(offset-voice.lastOffset)>0.0005){
+        try{a.currentTime=offset}catch{}
+      }
+      if(a.paused){try{const p=a.play();if(p?.catch)p.catch(()=>{})}catch{}}
+    }else if(!a.paused){try{a.pause()}catch{}}
+    voice.wasPlaying=playing
+    voice.lastOffset=offset
+  }
+  function setVoiceAudio(url,meta){
+    if(voice.audio){try{voice.audio.pause();voice.audio.src=''}catch{}}
+    voice.audio=null;voice.meta=meta||null;voice.wasPlaying=false;voice.lastOffset=0
+    if(url){
+      voice.audio=new Audio(url)
+      voice.audio.preload='auto'
+      if(current)applyVoice(current)
+    }
+  }
+
+  function applySculpt(g){
+    if(!sculptTool?.mesh)return
+    const points=Array.isArray(g?.meshSculpt?.points)?g.meshSculpt.points:[]
+    const signature=JSON.stringify(points)
+    if(signature===sculptSignature)return
+    sculptSignature=signature
+    sculptTool.apply(points)
+  }
+
   function applyState(g,look,{initial=false}={}){
     if(!model||!bodyRig||!g)return
     current=g;lastLook=look
@@ -1068,6 +1115,8 @@ export async function createGenesisFigure(body){
     applyGaze(g)
     applyExtras(g)
     applyLook(g,look)
+    applyVoice(g)
+    applySculpt(g)
     bodyRig.applyPose()
     model.updateMatrixWorld(true)
     updateBounds()
@@ -1120,6 +1169,7 @@ export async function createGenesisFigure(body){
       for(const c of clothSways){c.uniforms.uSwayAmp.value=clothAmp;c.uniforms.uSwayTime.value=swayTime}
     }
     if(bodyRig){applyExtras(current);bodyRig.applyPose();model.updateMatrixWorld(true)}
+    applyVoice(current)
     for(const mesh of strandHairMeshes)mesh.setTime?.(performance.now()*0.001)
     setHairDetail()
     return true
@@ -1143,6 +1193,8 @@ export async function createGenesisFigure(body){
   }
 
   figure.step=step
+  figure.sculptAt=(camera,x,y,options)=>sculptTool?.sculptAt(camera,x,y,options)||null
+  figure.sculptPoints=()=>sculptTool?.points()||[]
   figure.jointPositions=()=>{if(model)model.updateMatrixWorld(true);return jointPositions()}
   figure.setEyeColor=setEye
   figure.setClothingColor=setClothingColor

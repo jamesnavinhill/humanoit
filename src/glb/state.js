@@ -71,12 +71,31 @@ export function defaultGlbState(character=null){
     shape:{hands:1,feet:1},
     pose:{fingers:0,toes:0},
     dynamics:{hairSway:0,clothSway:0},
+    meshSculpt:{points:[]},
+    voice:{on:true,volume:1,offset:0,loop:false},
     look:{
       skin:{tone:0,warmth:0,saturation:1,gloss:1},
       eye:{hue:0,pupil:1,wetness:0.5,lash:'Black'},
       dye:{color:'#ffffff',strength:0,target:'all',roughness:1},
     },
   }
+}
+
+export function cleanMeshSculpt(input){
+  const out=[],seen=new Set()
+  if(!plain(input)||!Array.isArray(input.points))return {points:out}
+  for(const row of input.points){
+    if(out.length>=8000||!Array.isArray(row)||row.length!==4)continue
+    const index=Math.trunc(Number(row[0]))
+    const x=Number(row[1]),y=Number(row[2]),z=Number(row[3])
+    if(!Number.isFinite(index)||index<0||index>400000||seen.has(index))continue
+    if(![x,y,z].every(Number.isFinite))continue
+    const cx=clamp(x,-0.05,0.05),cy=clamp(y,-0.05,0.05),cz=clamp(z,-0.05,0.05)
+    if(Math.abs(cx)+Math.abs(cy)+Math.abs(cz)<1e-5)continue
+    seen.add(index)
+    out.push([index,round(cx,5),round(cy,5),round(cz,5)])
+  }
+  return {points:out}
 }
 
 function cleanSpecMap(input,specs){
@@ -208,6 +227,14 @@ export function normalizeGlbState(input,forcedCharacter){
     hairSway:round(clamp(dynamics.hairSway,0,1),2),
     clothSway:round(clamp(dynamics.clothSway,0,1),2),
   }
+  s.meshSculpt=cleanMeshSculpt(input.meshSculpt)
+  const voice=plain(input.voice)?input.voice:{}
+  s.voice={
+    on:voice.on!==false,
+    volume:round(clamp(finite(voice.volume,1),0,1),2),
+    offset:round(clamp(voice.offset,0,600),2),
+    loop:voice.loop===true,
+  }
   const look=plain(input.look)?input.look:{}
   const skin=plain(look.skin)?look.skin:{}
   s.look.skin={
@@ -244,6 +271,7 @@ export function resetGlbPart(current,base,tab,sub){
       else delete s.glb.morphs[name]
     }
     s.glb.face=structuredClone(b.glb.face)
+    s.glb.meshSculpt={points:[]}
   }else if(tab==='Eyes'){
     s.glb.face.gaze=structuredClone(b.glb.face.gaze)
     s.glb.look.eye=structuredClone(b.glb.look.eye)
@@ -266,6 +294,7 @@ export function resetGlbPart(current,base,tab,sub){
     }else s.glb.look.skin=structuredClone(b.glb.look.skin)
   }else if(tab==='Pose'||tab==='Animation'){
     s.glb.motion={...structuredClone(b.glb.motion),playing:false,time:0}
+    s.glb.voice={...structuredClone(b.glb.voice),on:s.glb.voice?.on!==false}
   }
   return s
 }

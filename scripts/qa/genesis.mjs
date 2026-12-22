@@ -2,13 +2,20 @@
 // (`npm run dev:backend` with the character package mounted) after importing a
 // pack: `node scripts/packages.mjs import-genesis ../body-lab/out/genesis_pack`.
 // Pass HUMANOIT_URL to target another origin.
-import {mkdir,stat,readFile,rm} from 'node:fs/promises'
+import {mkdir,stat,readFile,rm,writeFile} from 'node:fs/promises'
 import {chromium} from 'playwright-core'
 import {unzipSync} from 'fflate'
 
 const base=process.env.HUMANOIT_URL||'http://127.0.0.1:5848/'
 const out='output/playwright/genesis/'
 await mkdir(out,{recursive:true})
+const wavPath=out+'qa-voice.wav'
+{
+  const sr=8000,secs=0.8,n=Math.floor(sr*secs),data=Buffer.alloc(n*2)
+  for(let i=0;i<n;i++)data.writeInt16LE(Math.round(Math.sin(2*Math.PI*440*i/sr)*Math.max(0,1-i/n)*9000),i*2)
+  const hdr=Buffer.alloc(44);hdr.write('RIFF',0);hdr.writeUInt32LE(36+data.length,4);hdr.write('WAVE',8);hdr.write('fmt ',12);hdr.writeUInt32LE(16,16);hdr.writeUInt16LE(1,20);hdr.writeUInt16LE(1,22);hdr.writeUInt32LE(sr,24);hdr.writeUInt32LE(sr*2,28);hdr.writeUInt16LE(2,32);hdr.writeUInt16LE(16,34);hdr.write('data',36);hdr.writeUInt32LE(data.length,40)
+  await writeFile(wavPath,Buffer.concat([hdr,data]))
+}
 
 const results=[]
 let passed=0
@@ -66,7 +73,8 @@ try{
   ok(info.counts.meshes===14&&info.counts.materials>=20&&info.counts.textures>=20,'River multi-mesh scene with authored materials',JSON.stringify(info.counts))
   ok(info.strands===2&&info.visibleStrands===1,'strand hair styles loaded, one visible')
   ok(Math.abs(initial.rootScale-0.975)<1e-4,'character baseline Body_Height offset (-0.1) applied')
-  ok(Math.abs(info.clipInfo.Walk.speed-1.488)<1e-3&&Math.abs(info.clipInfo.Run.speed-3.345)<1e-3&&info.clipInfo.Idle.kind==='idle'&&Object.keys(info.clipInfo).length===8&&info.clipInfo.Wave?.kind==='gesture'&&info.clipInfo.Wave?.loop===false,'clip metadata loaded for Idle/Walk/Jog/Run and generated catalog clips',JSON.stringify(Object.keys(info.clipInfo)))
+  const g9Expected=['Idle','Walk','Jog','Run','Wave','Idle Breathing','Reach Pick','Turn Place','Jump Avoid','Stand Crouch','Stand Sit','Walk Turn Stop','Walk Crouch','Kimodo Crouch','Kimodo Sit To Stand','Kimodo Stand To Sit','Kimodo Stop','Kimodo Turn Walk','Kimodo Walk Forward','Kimodo Walk Look','Crouch Reach','Idle Gesture','Long Walk Stop','Ardy Sit To Stand','Strafe Turn','Walk Circle']
+  ok(Math.abs(info.clipInfo.Walk.speed-1.488)<1e-3&&Math.abs(info.clipInfo.Run.speed-3.345)<1e-3&&info.clipInfo.Idle.kind==='idle'&&Object.keys(info.clipInfo).length===26&&g9Expected.every(name=>info.clipInfo[name])&&info.clipInfo.Wave?.kind==='gesture'&&info.clipInfo.Wave?.loop===false&&info.clipInfo['Walk Circle']?.loop===false,'clip metadata loaded for Idle/Walk/Jog/Run and every generated catalog clip',JSON.stringify(Object.keys(info.clipInfo)))
   const still1=await canvas();await page.waitForTimeout(350);const still2=await canvas()
   ok(still1===still2,'paused Idle frame is deterministic')
   await shot('river')
@@ -283,6 +291,17 @@ try{
   await setParam('Jaw scale',0.8);await setParam('Cheek lift',0.5)
   ok((await state()).genesis.face.sculpt.jawScale===0.8&&(await canvas())!==g9SculptBefore,'G9 Face Sculpt deforms the face rig bones')
   await page.locator('.tool-panel').getByRole('button',{name:'Reset sculpt',exact:true}).click();await page.waitForTimeout(180)
+  const g9SculptTarget=await page.evaluate(()=>window.humanoit.stage.figure.sculptMesh)
+  ok(g9SculptTarget==='Head','G9 freehand sculpt targets the Genesis 9 head mesh',String(g9SculptTarget))
+  await page.locator('.tool-panel .line').filter({hasText:'Enable sculpt brush'}).locator('input').click();await page.waitForTimeout(220)
+  const g9BrushBox=await page.locator('.canvas-host canvas').boundingBox()
+  const g9BrushBefore=await canvas()
+  await page.mouse.move(g9BrushBox.x+g9BrushBox.width*0.5,g9BrushBox.y+g9BrushBox.height*0.42);await page.mouse.down();await page.mouse.move(g9BrushBox.x+g9BrushBox.width*0.5+10,g9BrushBox.y+g9BrushBox.height*0.42+6,{steps:4});await page.mouse.up();await page.waitForTimeout(400)
+  const g9BrushPoints=await page.evaluate(()=>window.humanoit.s.genesis.meshSculpt.points.length)
+  ok(g9BrushPoints>10&&(await canvas())!==g9BrushBefore,'G9 freehand sculpt brush writes sparse vertex offsets and reshapes the rendered face',String(g9BrushPoints))
+  await page.locator('.tool-panel .line').filter({hasText:'Enable sculpt brush'}).locator('input').click();await page.waitForTimeout(220)
+  await page.locator('.tool-panel').getByRole('button',{name:'Clear mesh sculpt',exact:true}).click();await page.waitForTimeout(250)
+  ok(await page.evaluate(()=>window.humanoit.s.genesis.meshSculpt.points.length===0),'G9 Clear mesh sculpt removes all freehand vertex offsets')
   await subTab('Features')
   const g9TeethBefore=await canvas()
   await setParam('Teeth whiten',0.8)
@@ -329,16 +348,30 @@ try{
   // Animation Library / Voice / Contacts / Bake
   await click('.library-rail [data-id=Animation]');await page.waitForTimeout(250)
   const animChips=await page.locator('.tool-panel .chip-grid[aria-label="Clip"] .chip').allInnerTexts()
-  ok(['Idle','Walk','Jog','Run','Wave','Idle Breathing','Reach Pick','Turn Place'].every(name=>animChips.map(t=>t.trim()).includes(name)),'G9 Animation Library lists embedded and generated catalog clips',JSON.stringify(animChips))
+  ok(g9Expected.every(name=>animChips.map(t=>t.trim()).includes(name))&&animChips.length===26,'G9 Animation Library lists all 26 embedded and generated catalog clips',JSON.stringify(animChips))
   await chip(/^Wave$/).click();await page.waitForTimeout(450)
   const g9WavePlay=await state()
   ok(g9WavePlay.animating===true&&g9WavePlay.genesis.motion.clip==='Wave','G9 Animation Library plays the generated Wave clip',JSON.stringify({time:g9WavePlay.actionTime}))
+  await chip(/^Pause$/).click();await page.waitForTimeout(180)
+  await chip(/^Walk Circle$/).click();await page.waitForTimeout(500)
+  const g9CatalogPlay=await state()
+  ok(g9CatalogPlay.animating===true&&g9CatalogPlay.genesis.motion.clip==='Walk Circle'&&g9CatalogPlay.actionTime>0,'G9 Animation Library plays the remaining catalog clip Walk Circle',JSON.stringify({time:g9CatalogPlay.actionTime}))
   await chip(/^Pause$/).click();await page.waitForTimeout(180)
   await subTab('Voice')
   ok((await page.locator('.tool-panel textarea[aria-label="Voice line"]').count())===1&&(await page.getByRole('button',{name:'Speak with clip',exact:true}).count())===1,'G9 Animation Voice exposes voice preview controls')
   await page.getByRole('button',{name:'Speak with clip',exact:true}).click();await page.waitForTimeout(300)
   ok((await state()).animating===true,'G9 Voice preview keeps the clip playing')
   await page.getByRole('button',{name:'Stop voice',exact:true}).click();await page.waitForTimeout(180)
+  await page.locator('.tool-panel input[aria-label="Import voice audio"]').setInputFiles(wavPath)
+  await wait(()=>Object.keys(window.humanoit.s.attachments||{}).some(key=>key.startsWith('voice_'))&&window.humanoit.stage.figure.voiceLoaded)
+  const g9VoiceAtt=await page.evaluate(()=>{const h=window.humanoit;const entry=Object.entries(h.s.attachments||{}).find(([key])=>key.startsWith('voice_'));return {key:entry?.[0],meta:entry?.[1],loaded:h.stage.figure.voiceLoaded}})
+  ok(/^voice_[0-9a-f]{64}$/.test(g9VoiceAtt.key||'')&&g9VoiceAtt.meta?.mime==='audio/wav'&&Math.abs((g9VoiceAtt.meta?.duration||0)-0.8)<0.05&&g9VoiceAtt.meta?.peaks?.length===96&&g9VoiceAtt.loaded===true,'G9 recorded voice audio imports into the attachment store and loads into the figure',JSON.stringify({key:g9VoiceAtt.key,duration:g9VoiceAtt.meta?.duration,peaks:g9VoiceAtt.meta?.peaks?.length}))
+  await page.locator('.tool-panel').getByRole('button',{name:'Play with clip',exact:true}).click();await page.waitForTimeout(600)
+  const g9VoicePlay=await page.evaluate(()=>({playing:window.humanoit.stage.figure.voicePlaying,time:window.humanoit.stage.figure.voiceTime,animating:window.humanoit.stage.figure.animating}))
+  ok(g9VoicePlay.playing===true&&g9VoicePlay.time>0.05&&g9VoicePlay.animating===true,'G9 Play with clip starts the recorded audio with the character clip',JSON.stringify(g9VoicePlay))
+  await page.locator('.tool-panel').getByRole('button',{name:'Pause',exact:true}).click();await page.waitForTimeout(250)
+  const g9VoicePaused=await page.evaluate(()=>({playing:window.humanoit.stage.figure.voicePlaying,animating:window.humanoit.stage.figure.animating}))
+  ok(g9VoicePaused.playing===false&&g9VoicePaused.animating===false,'G9 Pause stops the recorded audio and character clip together',JSON.stringify(g9VoicePaused))
   await subTab('Contacts')
   await page.locator('.tool-panel select[aria-label="Contact clip"]').selectOption('Walk');await page.waitForTimeout(180)
   await page.locator('.tool-panel').getByRole('button',{name:'Analyze clip contacts',exact:true}).click();await page.waitForTimeout(700)
@@ -399,6 +432,8 @@ try{
   const zipped=unzipSync(new Uint8Array(await readFile(zipPath)))
   const doc=JSON.parse(Buffer.from(zipped['project.json']).toString('utf8'))
   ok(doc.engine==='genesis'&&doc.preset==='river'&&doc.genesis?.character==='river','Downloaded project ZIP carries engine:genesis and s.genesis')
+  const g9ZipVoice=Object.entries(doc.attachments||{}).find(([key])=>key.startsWith('voice_'))
+  ok(g9ZipVoice&&g9ZipVoice[1]?.id===g9VoiceAtt.meta?.id&&zipped['assets/'+g9VoiceAtt.meta.id]?.length>100&&doc.genesis?.voice?.on===true,'Downloaded project ZIP carries the recorded voice attachment and audio bytes',JSON.stringify({key:g9ZipVoice?.[0],bytes:zipped['assets/'+g9VoiceAtt.meta?.id]?.length}))
 
   // ---- Settings -> Packages ---------------------------------------------~
   await page.evaluate(()=>{window.humanoit.preferences('packages');return true})
@@ -419,6 +454,9 @@ try{
   await ready()
   const reopened=await state()
   ok(reopened.engine==='genesis'&&reopened.preset==='river'&&Math.abs(reopened.genesis.body.Body_Height-0.25)<1e-6&&reopened.character==='river','saved project reopens with engine:genesis and its state intact',JSON.stringify({engine:reopened.engine,preset:reopened.preset,height:reopened.genesis?.body?.Body_Height}))
+  await wait(()=>window.humanoit.stage?.figure?.voiceLoaded===true)
+  const g9ReopenedVoice=await page.evaluate(()=>{const h=window.humanoit;const entry=Object.entries(h.s.attachments||{}).find(([key])=>key.startsWith('voice_'));return {key:entry?.[0],loaded:h.stage.figure.voiceLoaded,meta:h.stage.figure.voiceMeta}})
+  ok(g9ReopenedVoice.key===g9VoiceAtt.key&&g9ReopenedVoice.loaded===true&&g9ReopenedVoice.meta?.id===g9VoiceAtt.meta?.id,'saved G9 project reopens and auto-loads the recorded voice attachment',JSON.stringify({key:g9ReopenedVoice.key,loaded:g9ReopenedVoice.loaded}))
   await shot('reopened')
   await page.evaluate(async id=>{
     const row=window.humanoit.saved.find(item=>item.id===id)

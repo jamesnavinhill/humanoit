@@ -55,7 +55,7 @@ export const HAIR_COLORS=[
 ]
 export const CLOTHING_COLORS=['Black','White','Gray','Pink','Red','Green','Turquoise','Blue','Dark Purple','Brown','Yellow']
 export const ACCESSORY_NAMES=['Necklace','Earrings','Stockings','Shoes','Boots']
-export const GENESIS_CLIPS=['Idle','Walk','Jog','Run']
+export const GENESIS_CLIPS=['Idle','Walk','Jog','Run','Wave','Idle Breathing','Reach Pick','Turn Place','Jump Avoid','Stand Crouch','Stand Sit','Walk Turn Stop','Walk Crouch','Kimodo Crouch','Kimodo Sit To Stand','Kimodo Stand To Sit','Kimodo Stop','Kimodo Turn Walk','Kimodo Walk Forward','Kimodo Walk Look','Crouch Reach','Idle Gesture','Long Walk Stop','Ardy Sit To Stand','Strafe Turn','Walk Circle']
 export {GLB_CLIP_TEMPLATES as GENESIS_CLIP_TEMPLATES,GLB_FACE_SHAPE as GENESIS_FACE_SHAPE,GLB_FACE_SCULPT as GENESIS_FACE_SCULPT,GLB_FACE_TRANSFORM as GENESIS_FACE_TRANSFORM,GLB_FACE_BLEND_PRESETS as GENESIS_FACE_BLEND_PRESETS} from '../glb/controls.js'
 export const GENESIS_BODY_SCULPT=[
   {id:'shoulders',label:'Shoulders',group:'Upper body',min:-1,max:1,step:0.01},

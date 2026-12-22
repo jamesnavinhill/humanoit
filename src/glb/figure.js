@@ -11,6 +11,7 @@ import {glbCharacterBytes} from './assets.js'
 import {glbCharacter} from './library.js'
 import {defaultGlbState} from './state.js'
 import {GNM_FACE_SHAPE_COEFF} from './face-sculpt.js'
+import {createFreehandSculpt} from '../sculpt/freehand.js'
 
 const SKIN_MATERIAL=/^(Head|Body|Arms|Legs|Fingernails|Toenails|Mouth Cavity|Mouth|Torso|Face|Ears|Lips|Genitalia|EyeSocket|GNM Head)(-|$)/
 const LASH_HEX={Black:'#000000',Brown:'#3a2214',Blonde:'#8a6a3a',Auburn:'#6b1f1f'}
@@ -65,6 +66,8 @@ export async function createGlbFigure(body){
   let rigRoles={},faceBones={},headRig=null
   let restModelPos=new THREE.Vector3(),restModelScale=new THREE.Vector3(1,1,1),restFootMinY=0,baseMeasure=null,hasIdentityMorphs=false
   let customClipSignature='',customClipMeta=new Map()
+  let voice={audio:null,meta:null,wasPlaying:false,lastOffset:0}
+  let sculptTool=null,sculptSignature=''
   let counts=null,current=null,lastLook=null,clayMaterial=null
   const skinGrades=[],skinMaterials=[],morphNames=[]
   const hairParts=new Map(),hairMaterials=[],lashMaterials=[],browMaterials=[],lashMeshes=[],browMeshes=[]
@@ -83,6 +86,9 @@ export async function createGlbFigure(body){
     get clipInfo(){return Array.isArray(record?.clips)?record.clips:[]},
     get customClipNames(){return Array.from(customClipMeta.keys())},
     get customClipInfo(){return Array.from(customClipMeta.values())},
+    get voiceLoaded(){return !!voice.audio},get voiceMeta(){return voice.meta},
+    get voicePlaying(){return !!(voice.audio&&!voice.audio.paused)},get voiceTime(){return voice.audio?.currentTime||0},
+    get sculptMesh(){return sculptTool?.mesh||null},
     get actionTime(){return currentAction?currentAction.time:0},
     get clipDuration(){return currentAction?.getClip?.()?.duration||0},
     get finished(){return finished},
@@ -92,7 +98,7 @@ export async function createGlbFigure(body){
     get hasClothing(){return garmentSlots.size>0},
     get hairPartNames(){return Array.from(hairParts.keys())},
     get garments(){return Array.from(garmentSlots.values()).map(({id,name,object,materials,colors})=>({id,name,object,materials,colors:{...colors}}))},
-    bodyMeasurements,faceMeasurements,exportRiggedGlb,analyzeContacts,
+    bodyMeasurements,faceMeasurements,exportRiggedGlb,analyzeContacts,setVoiceAudio,
     attachRenderer(next){renderer=next},
     update,applyState,setCharacter,dispose,jointPositions,step,
     previewSurface(){},updatePolish(look){lastLook=look;applyState(current,look)},
@@ -132,6 +138,9 @@ export async function createGlbFigure(body){
     rigRoles={};faceBones={};headRig=null
     restModelPos=new THREE.Vector3();restModelScale=new THREE.Vector3(1,1,1);restFootMinY=0;baseMeasure=null;hasIdentityMorphs=false
     customClipSignature='';customClipMeta=new Map()
+    if(voice.audio){try{voice.audio.pause();voice.audio.src=''}catch{}}
+    voice={audio:null,meta:null,wasPlaying:false,lastOffset:0}
+    sculptTool=null;sculptSignature=''
     body.jointNames=[];body.parents=[]
     geometry.boundingBox.makeEmpty()
   }
@@ -1076,6 +1085,43 @@ export async function createGlbFigure(body){
     wasPlaying=playing
   }
 
+  function applyVoice(g){
+    const a=voice.audio
+    if(!a)return
+    const v=g?.voice||{}
+    const on=v.on!==false
+    const playing=!!g?.motion?.playing&&on
+    a.volume=clamp(Number(v.volume)||1,0,1)
+    a.loop=v.loop===true
+    const offset=clamp(Number(v.offset)||0,0,Math.max(0,(a.duration||600)-0.02))
+    if(playing){
+      if(!voice.wasPlaying||Math.abs(offset-voice.lastOffset)>0.0005){
+        try{a.currentTime=offset}catch{}
+      }
+      if(a.paused){try{const p=a.play();if(p?.catch)p.catch(()=>{})}catch{}}
+    }else if(!a.paused){try{a.pause()}catch{}}
+    voice.wasPlaying=playing
+    voice.lastOffset=offset
+  }
+  function setVoiceAudio(url,meta){
+    if(voice.audio){try{voice.audio.pause();voice.audio.src=''}catch{}}
+    voice.audio=null;voice.meta=meta||null;voice.wasPlaying=false;voice.lastOffset=0
+    if(url){
+      voice.audio=new Audio(url)
+      voice.audio.preload='auto'
+      if(current)applyVoice(current)
+    }
+  }
+
+  function applySculpt(g){
+    if(!sculptTool?.mesh)return
+    const points=Array.isArray(g?.meshSculpt?.points)?g.meshSculpt.points:[]
+    const signature=JSON.stringify(points)
+    if(signature===sculptSignature)return
+    sculptSignature=signature
+    sculptTool.apply(points)
+  }
+
   function applyState(g,look){
     if(!model||!g)return
     current=g;lastLook=look
@@ -1094,6 +1140,8 @@ export async function createGlbFigure(body){
     applyPose(g)
     applyDynamics(g)
     applyLook(g,look)
+    applyVoice(g)
+    applySculpt(g)
     model.updateMatrixWorld(true)
   }
 
@@ -1380,6 +1428,7 @@ export async function createGlbFigure(body){
     captureRigRefs()
     hasIdentityMorphs=morphNames.some(key=>key.startsWith('GNM_Identity_head_'))
     captureBodyData()
+    sculptTool=createFreehandSculpt(model);sculptSignature='[]'
     if(parsed.animations&&parsed.animations.length){
       mixer=new THREE.AnimationMixer(model)
       actions=new Map()
@@ -1459,6 +1508,7 @@ export async function createGlbFigure(body){
     applyGaze(current)
     applyFace(current)
     applyPose(current)
+    applyVoice(current)
     return figure.animating||dynamics
   }
 
@@ -1479,6 +1529,8 @@ export async function createGlbFigure(body){
   }
 
   figure.jointPositions=()=>{if(model)model.updateMatrixWorld(true);return jointPositions()}
+  figure.sculptAt=(camera,x,y,options)=>sculptTool?.sculptAt(camera,x,y,options)||null
+  figure.sculptPoints=()=>sculptTool?.points()||[]
   figure.applyState=applyState
   figure.loadCharacter=loadCharacter
   figure._setCamera=()=>{}

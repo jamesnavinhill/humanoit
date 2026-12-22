@@ -30,7 +30,7 @@ const routes=new Map([
 const forwarded=['accept','content-type','cache-control','x-forma','x-humanoit']
 const allowedHeaders=[...forwarded,'authorization','pragma']
 const identity={protocol:1,service:'humanoit-companion'}
-const selectedStatus=/^\/v1\/status\?feature=(cloth|garment|voice|keys|wizard|hair|lips|mcp|connection|packages)$/
+const selectedStatus=/^\/v1\/status\?feature=(cloth|garment|voice|keys|wizard|hair|lips|mcp|connection|packages|glb)$/
 
 export function editorOrigin(value){
   const url=new URL(value)
@@ -71,7 +71,7 @@ function dispatch(services,req,res,host){
   return services(req,res)
 }
 
-export function createCompanion({origins,capabilities,services,port=5868,grantFile,grants:shared,updates}){
+export function createCompanion({origins,capabilities,services,port=5868,grantFile,grants:shared,updates,prefixRoutes=[]}){
   const allowed=new Set(origins.map(editorOrigin))
   const grants=shared??pairing(grantFile)
   let updating=false,lastAttempt=0
@@ -106,7 +106,8 @@ export function createCompanion({origins,capabilities,services,port=5868,grantFi
     }
     const feature=selectedStatus.exec(url)?.[1]
     const status=!!feature||url==='/v1/status'
-    const methods=routes.get(status?'/v1/status':url)
+    const prefix=status?null:prefixRoutes.find(route=>url===route.prefix||url.startsWith(route.prefix+'/'))
+    const methods=prefix?prefix.methods:routes.get(status?'/v1/status':url)
     if(!methods)return json(res,404,{error:'Unknown companion route.'})
     if(!allowed.has(origin))return denied()
     res.setHeader('Vary','Origin, Access-Control-Request-Method, Access-Control-Request-Headers, Access-Control-Request-Private-Network')

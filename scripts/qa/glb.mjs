@@ -6,13 +6,20 @@
 //   node scripts/glb-library.mjs install ../body-lab/out/liminara/pack/base_female_2k --replace
 //   node scripts/glb-library.mjs install ../body-lab/out/liminara/pack/base_female_2k_gnm --replace
 // Pass HUMANOIT_URL to target another origin.
-import {mkdir,stat,readFile,rm} from 'node:fs/promises'
+import {mkdir,stat,readFile,rm,writeFile} from 'node:fs/promises'
 import {chromium} from 'playwright-core'
 import {unzipSync} from 'fflate'
 
 const base=process.env.HUMANOIT_URL||'http://127.0.0.1:5848/'
 const out='output/playwright/glb/'
 await mkdir(out,{recursive:true})
+const wavPath=out+'qa-voice.wav'
+{
+  const sr=8000,secs=0.8,n=Math.floor(sr*secs),data=Buffer.alloc(n*2)
+  for(let i=0;i<n;i++)data.writeInt16LE(Math.round(Math.sin(2*Math.PI*440*i/sr)*Math.max(0,1-i/n)*9000),i*2)
+  const hdr=Buffer.alloc(44);hdr.write('RIFF',0);hdr.writeUInt32LE(36+data.length,4);hdr.write('WAVE',8);hdr.write('fmt ',12);hdr.writeUInt32LE(16,16);hdr.writeUInt16LE(1,20);hdr.writeUInt16LE(1,22);hdr.writeUInt32LE(sr,24);hdr.writeUInt32LE(sr*2,28);hdr.writeUInt16LE(2,32);hdr.writeUInt16LE(16,34);hdr.write('data',36);hdr.writeUInt32LE(data.length,40)
+  await writeFile(wavPath,Buffer.concat([hdr,data]))
+}
 
 const results=[]
 let passed=0,failed=0
@@ -77,11 +84,11 @@ try{
   ok(status.available===4&&allIds.every(id=>status.characters.some(item=>item.id===id)),'Local GLB library lists all four Liminara characters',JSON.stringify(status.characters.map(item=>item.id)))
   ok(rec('base_female_1k').morphs.length===0&&rec('base_female_1k_gnm').morphs.length===321&&rec('base_female_2k').morphs.length===0&&rec('base_female_2k_gnm').morphs.length===321,'manifest carries morph metadata for both 1k and 2k GNM variants')
   const loopClipNames=['Idle','Jog','Run','Sexy Poses','Walk']
-  const extraClipNames=['Idle Breathing','Reach Pick','Turn Place','Wave']
+  const extraClipNames=['Wave','Idle Breathing','Reach Pick','Turn Place','Jump Avoid','Stand Crouch','Stand Sit','Walk Turn Stop','Walk Crouch','Kimodo Crouch','Kimodo Sit To Stand','Kimodo Stand To Sit','Kimodo Stop','Kimodo Turn Walk','Kimodo Walk Forward','Kimodo Walk Look','Crouch Reach','Idle Gesture','Long Walk Stop','Ardy Sit To Stand','Strafe Turn','Walk Circle']
   const clipNames=[...loopClipNames,...extraClipNames]
-  ok(allIds.every(id=>{const clips=rec(id).clips||[];return clips.length===9&&loopClipNames.every(name=>clips.some(c=>c.name===name&&c.loop===true&&c.duration>0))&&extraClipNames.every(name=>clips.some(c=>c.name===name&&c.loop===false&&c.duration>0))&&rec(id).thumb}),'all four records carry the looped clips and generated catalog clips plus thumbnail',JSON.stringify(rec('base_female_1k').clips.map(c=>[c.name,c.loop])))
+  ok(allIds.every(id=>{const clips=rec(id).clips||[];return clips.length===27&&loopClipNames.every(name=>clips.some(c=>c.name===name&&c.loop===true&&c.duration>0))&&extraClipNames.every(name=>clips.some(c=>c.name===name&&c.loop===false&&c.duration>0))&&rec(id).thumb}),'all four records carry the looped clips and every generated catalog clip plus thumbnail',JSON.stringify(rec('base_female_1k').clips.map(c=>[c.name,c.loop])))
   const clipDurations=Object.fromEntries(rec('base_female_1k').clips.map(c=>[c.name,c.duration]))
-  ok(clipDurations.Idle===5.75&&clipDurations.Walk===0.958&&clipDurations.Jog===0.833&&clipDurations.Run===0.708&&clipDurations['Sexy Poses']===8&&clipDurations.Wave===2.958&&clipDurations['Idle Breathing']===2.958&&clipDurations['Reach Pick']===3.292&&clipDurations['Turn Place']===3.875,'the retargeted embedded clips keep their authored durations',JSON.stringify(clipDurations))
+  ok(clipDurations.Idle===5.75&&clipDurations.Walk===0.958&&clipDurations.Jog===0.833&&clipDurations.Run===0.708&&clipDurations['Sexy Poses']===8&&clipDurations.Wave===2.958&&clipDurations['Idle Breathing']===2.958&&clipDurations['Reach Pick']===3.292&&clipDurations['Turn Place']===3.875&&clipDurations['Walk Circle']===3.958&&clipDurations['Long Walk Stop']===5.958,'the retargeted embedded and catalog clips keep their authored durations',JSON.stringify(clipDurations))
   ok(rec('base_female_1k').stats?.triangles===236091&&rec('base_female_1k_gnm').stats?.triangles===270729&&rec('base_female_2k').stats?.meshes===29&&rec('base_female_2k_gnm').stats?.materials===27,'manifest stats distinguish clothed base and GNM variants at 1k and 2k')
   const thumbRes=await fetch(base+'api/humanoit/glb/file/base_female_1k_gnm/thumb.png')
   ok(thumbRes.ok&&(await thumbRes.arrayBuffer()).byteLength>2000,'thumbnails are served from the local library')
@@ -105,7 +112,7 @@ try{
   ok(s0.engine==='glb'&&s0.preset==='base_female_1k'&&s0.character==='base_female_1k'&&s0.name==='Base Female 1k 01','?engine=glb&preset=base_female_1k opens the 1k character',JSON.stringify({engine:s0.engine,preset:s0.preset,name:s0.name}))
   ok(info.counts.meshes===30&&info.counts.bones===188&&info.joints===188&&info.joints===info.parents&&info.counts.triangles===236091,'Base Female 1k loads its clothed 188-bone scene',JSON.stringify(info.counts))
   ok(info.counts.materials===29&&info.counts.textures===76&&info.morphs.length===0,'Base Female 1k carries its authored materials, maps and no morphs',JSON.stringify({materials:info.counts.materials,textures:info.counts.textures}))
-  ok(clipNames.every(name=>s0.clips.includes(name))&&s0.clips.length===9,'embedded looped and generated catalog clips are present',JSON.stringify(s0.clips))
+  ok(clipNames.every(name=>s0.clips.includes(name))&&s0.clips.length===27,'embedded looped and generated catalog clips are present',JSON.stringify(s0.clips))
   ok(s0.hairParts.length===5&&s0.garments.length===4,'hair parts and four garments are detected',JSON.stringify({hair:s0.hairParts,garments:s0.garments.map(g=>g.id)}))
   ok(info.background.includes('radial-gradient'),'studio backdrop applied')
   ok(info.hairHidden===false&&info.hairChecked===true&&info.clothDisabled===false&&info.clothChecked===true,'top-bar hair and clothing toggles are live for Local GLB',JSON.stringify(info))
@@ -125,10 +132,10 @@ try{
 
   // ---- Pose: embedded clip playback, transport, skeleton -------------------
   await tab('Pose')
-  ok((await state()).sub==='Preview'&&(await page.locator('.tool-panel .chip-grid[aria-label="Quick clips"] .chip').count())===9,'Pose Preview exposes all nine quick clip chips')
+  ok((await state()).sub==='Preview'&&(await page.locator('.tool-panel .chip-grid[aria-label="Quick clips"] .chip').count())===27,'Pose Preview exposes all 27 quick clip chips')
   await sub('Motion')
   const clipOptions=await page.locator('.tool-panel select[aria-label="Animation clip"] option').evaluateAll(list=>list.map(o=>o.value))
-  ok(clipOptions.length===9&&clipNames.every(name=>clipOptions.includes(name)),'Pose Motion lists all embedded clips',JSON.stringify(clipOptions))
+  ok(clipOptions.length===27&&clipNames.every(name=>clipOptions.includes(name)),'Pose Motion lists all embedded clips',JSON.stringify(clipOptions))
   await page.locator('.tool-panel select[aria-label="Animation clip"]').selectOption('Sexy Poses');await page.waitForTimeout(250)
   const clipBefore=await canvas()
   await chipExact('Play').click();await page.waitForTimeout(900)
@@ -163,6 +170,13 @@ try{
   ok(wavePlay.glb.motion.clip==='Wave'&&wavePlay.animating===true&&(await canvas())!==waveBefore,'generated Wave clip plays one shot on the character rig')
   await chipExact('Pause').click();await page.waitForTimeout(180)
   await chipExact('Rest').click();await page.waitForTimeout(180)
+  await page.locator('.tool-panel select[aria-label="Animation clip"]').selectOption('Walk Circle');await page.waitForTimeout(250)
+  const catalogBefore=await canvas()
+  await chipExact('Play').click();await page.waitForTimeout(700)
+  const catalogPlay=await state()
+  ok(catalogPlay.glb.motion.clip==='Walk Circle'&&catalogPlay.animating===true&&(await canvas())!==catalogBefore,'remaining catalog clip Walk Circle plays one shot on the character rig')
+  await chipExact('Pause').click();await page.waitForTimeout(180)
+  await chipExact('Rest').click();await page.waitForTimeout(180)
   await sub('Skeleton')
   const skeleton=await page.locator('.tool-panel .fields').innerText()
   ok(/188 joints/.test(skeleton)&&/Root/.test(skeleton),'Pose Skeleton reports the authored rig joints')
@@ -193,6 +207,18 @@ try{
   ok((await state()).animating===true,'Voice preview keeps the selected clip playing')
   await page.getByRole('button',{name:'Stop voice',exact:true}).click();await page.waitForTimeout(200)
   ok((await state()).animating===false,'Stop voice pauses the clip')
+  await page.locator('.tool-panel input[aria-label="Import voice audio"]').setInputFiles(wavPath)
+  await wait(()=>Object.keys(window.humanoit.s.attachments||{}).some(key=>key.startsWith('voice_'))&&window.humanoit.stage.figure.voiceLoaded)
+  const voiceAtt=await page.evaluate(()=>{const h=window.humanoit;const entry=Object.entries(h.s.attachments||{}).find(([key])=>key.startsWith('voice_'));return {key:entry?.[0],meta:entry?.[1],loaded:h.stage.figure.voiceLoaded,voice:h.s.glb.voice}})
+  ok(/^voice_[0-9a-f]{64}$/.test(voiceAtt.key||'')&&voiceAtt.meta?.mime==='audio/wav'&&Math.abs((voiceAtt.meta?.duration||0)-0.8)<0.05&&voiceAtt.meta?.peaks?.length===96&&voiceAtt.loaded===true,'Recorded voice audio imports into the attachment store and loads into the figure',JSON.stringify({key:voiceAtt.key,duration:voiceAtt.meta?.duration,peaks:voiceAtt.meta?.peaks?.length}))
+  await page.locator('.tool-panel').getByRole('button',{name:'Play with clip',exact:true}).click();await page.waitForTimeout(600)
+  const voicePlay=await page.evaluate(()=>({playing:window.humanoit.stage.figure.voicePlaying,time:window.humanoit.stage.figure.voiceTime,animating:window.humanoit.stage.figure.animating}))
+  ok(voicePlay.playing===true&&voicePlay.time>0.05&&voicePlay.animating===true,'Play with clip starts the recorded audio with the character clip',JSON.stringify(voicePlay))
+  await page.locator('.tool-panel').getByRole('button',{name:'Pause',exact:true}).click();await page.waitForTimeout(250)
+  const voicePaused=await page.evaluate(()=>({playing:window.humanoit.stage.figure.voicePlaying,animating:window.humanoit.stage.figure.animating}))
+  ok(voicePaused.playing===false&&voicePaused.animating===false,'Pause stops the recorded audio and character clip together',JSON.stringify(voicePaused))
+  await page.locator('.tool-panel').getByRole('button',{name:'Remove voice',exact:true}).click();await page.waitForTimeout(250)
+  ok(await page.evaluate(()=>!window.humanoit.stage.figure.voiceLoaded&&!Object.keys(window.humanoit.s.attachments||{}).some(key=>key.startsWith('voice_'))),'Remove voice clears the recording from the figure and project')
   await sub('Bake')
   ok((await page.getByRole('button',{name:'Download project (.zip)',exact:true}).count())===1&&(await page.getByRole('button',{name:'Download rigged GLB',exact:true}).count())===1,'Animation Bake page offers rigged GLB and project export')
   const riggedPath=out+'rigged-export.glb'
@@ -445,6 +471,17 @@ try{
   ok((await state()).glb.face.sculpt.jawScale===0.8&&(await canvas())!==fSculptBefore,'Face Sculpt deforms the authored face rig bones')
   await page.locator('.tool-panel').getByRole('button',{name:'Reset sculpt',exact:true}).click();await page.waitForTimeout(200)
   ok(Object.values((await state()).glb.face.sculpt).every(v=>v===0),'Reset sculpt clears facial sculpt offsets')
+  const sculptTarget=await page.evaluate(()=>window.humanoit.stage.figure.sculptMesh)
+  ok(sculptTarget==='GNM_Head_1','Freehand sculpt targets the welded GNM head mesh',String(sculptTarget))
+  await page.locator('.tool-panel .line').filter({hasText:'Enable sculpt brush'}).locator('input').click();await page.waitForTimeout(220)
+  const brushBox=await page.locator('.canvas-host canvas').boundingBox()
+  const brushBefore=await canvas()
+  await page.mouse.move(brushBox.x+brushBox.width*0.5,brushBox.y+brushBox.height*0.42);await page.mouse.down();await page.mouse.move(brushBox.x+brushBox.width*0.5+10,brushBox.y+brushBox.height*0.42+6,{steps:4});await page.mouse.up();await page.waitForTimeout(400)
+  const brushPoints=await page.evaluate(()=>window.humanoit.s.glb.meshSculpt.points.length)
+  ok(brushPoints>20&&(await canvas())!==brushBefore,'Freehand sculpt brush writes sparse vertex offsets and reshapes the rendered face',String(brushPoints))
+  await page.locator('.tool-panel .line').filter({hasText:'Enable sculpt brush'}).locator('input').click();await page.waitForTimeout(220)
+  await page.locator('.tool-panel').getByRole('button',{name:'Clear mesh sculpt',exact:true}).click();await page.waitForTimeout(250)
+  ok(await page.evaluate(()=>window.humanoit.s.glb.meshSculpt.points.length===0),'Clear mesh sculpt removes all freehand vertex offsets')
   await sub('Features');await page.waitForTimeout(200)
   const featBefore=await canvas()
   await setParam('Teeth whiten',0.8);await setParam('Lip tint',0.7);await page.waitForTimeout(250)
@@ -536,6 +573,10 @@ try{
   await tab('Animation');await page.waitForTimeout(250)
   await page.locator('.tool-panel').getByRole('button',{name:'Add authored clip',exact:true}).click();await page.waitForTimeout(350)
   const persistedClip=await page.evaluate(()=>window.humanoit.s.glb.motion.customClips.at(-1)?.name||'')
+  await sub('Voice')
+  await page.locator('.tool-panel input[aria-label="Import voice audio"]').setInputFiles(wavPath)
+  await wait(()=>Object.keys(window.humanoit.s.attachments||{}).some(key=>key.startsWith('voice_'))&&window.humanoit.stage.figure.voiceLoaded)
+  const zipVoice=await page.evaluate(()=>{const entry=Object.entries(window.humanoit.s.attachments||{}).find(([key])=>key.startsWith('voice_'));return {key:entry?.[0],meta:entry?.[1]}})
   const zipDownload=page.waitForEvent('download',{timeout:30000})
   await page.evaluate(()=>window.humanoit.downloadProject())
   const zipFile=await zipDownload
@@ -546,6 +587,7 @@ try{
   ok(doc.engine==='glb'&&doc.preset==='base_female_1k_gnm'&&doc.glb?.character==='base_female_1k_gnm'&&Math.abs((doc.glb.morphs.GNM_Identity_head_007||0)-0.75)<1e-6,'Downloaded project ZIP carries engine:glb and s.glb',JSON.stringify({engine:doc.engine,preset:doc.preset,morph:doc.glb?.morphs?.GNM_Identity_head_007}))
   ok(doc.glb?.hair?.color==='#e59cc8'&&doc.glb?.clothing?.colors?.Cloth_Top==='#a5323c'&&doc.glb?.face?.gaze?.yaw===10&&doc.glb?.shape?.hands===1.15&&doc.glb?.dynamics?.hairSway===0.4&&doc.glb?.look?.eye?.hue===30&&doc.glb?.look?.eye?.lash==='Auburn'&&doc.glb?.look?.dye?.strength===0.5,'Downloaded project ZIP carries hair, clothing, gaze, shape, dynamics, eye and dye state',JSON.stringify({hair:doc.glb?.hair?.color,colors:doc.glb?.clothing?.colors,gaze:doc.glb?.face?.gaze,shape:doc.glb?.shape}))
   ok(doc.glb?.body?.dials?.height===0.3&&doc.glb?.body?.dials?.shoulders===0.4&&doc.glb?.face?.shape?.jawWidth===0.4&&doc.glb?.face?.transform?.yaw===15&&doc.glb?.face?.features?.teethWhiten===0.5&&doc.glb?.face?.features?.lipTint===0.4&&doc.glb?.motion?.customClips?.[0]?.name===persistedClip&&/^Custom \d+$/.test(persistedClip)&&doc.glb?.motion?.customClips?.[0]?.template==='wave','Downloaded project ZIP carries body, face shape/transform/features and authored clips',JSON.stringify({body:doc.glb?.body?.dials,face:doc.glb?.face?.shape,clips:doc.glb?.motion?.customClips}))
+  ok(doc.attachments?.[zipVoice.key]?.id===zipVoice.meta?.id&&zipped['assets/'+zipVoice.meta.id]?.length>100&&doc.glb?.voice?.on===true,'Downloaded project ZIP carries the recorded voice attachment and audio bytes',JSON.stringify({key:zipVoice.key,mime:zipVoice.meta?.mime,bytes:zipped['assets/'+zipVoice.meta?.id]?.length}))
   await tab('Presets');await page.waitForTimeout(250)
   await page.getByRole('button',{name:'Save as preset',exact:true}).click()
   await wait(()=>window.humanoit.saveId&&!window.humanoit.loading)
@@ -556,6 +598,9 @@ try{
   ok(reopened.engine==='glb'&&reopened.preset==='base_female_1k_gnm'&&Math.abs((reopened.glb.morphs.GNM_Identity_head_007||0)-0.75)<1e-6&&reopened.character==='base_female_1k_gnm','saved project reopens with engine:glb and its morph state intact',JSON.stringify({engine:reopened.engine,preset:reopened.preset,morph:reopened.glb?.morphs?.GNM_Identity_head_007}))
   ok(reopened.glb.hair.color==='#e59cc8'&&reopened.glb.hair.parts.Hair_Front===false&&reopened.glb.clothing.colors.Cloth_Top==='#a5323c'&&reopened.glb.face.gaze.yaw===10&&reopened.glb.shape.hands===1.15&&reopened.glb.dynamics.hairSway===0.4&&reopened.glb.look.eye.hue===30&&reopened.glb.look.eye.lash==='Auburn'&&reopened.glb.look.dye.strength===0.5,'saved project reopens with hair, clothing, gaze, shape, dynamics, eye and dye state intact',JSON.stringify({hair:reopened.glb.hair,colors:reopened.glb.clothing.colors,gaze:reopened.glb.face.gaze}))
   ok(reopened.glb.body.dials.height===0.3&&reopened.glb.body.dials.shoulders===0.4&&reopened.glb.face.shape.jawWidth===0.4&&reopened.glb.face.transform.yaw===15&&reopened.glb.face.features.teethWhiten===0.5&&reopened.glb.face.features.lipTint===0.4&&reopened.glb.motion.customClips?.[0]?.name===persistedClip&&reopened.clips?.includes(persistedClip),'saved project reopens with body, face shaping/pose/features and authored clip restored',JSON.stringify({body:reopened.glb.body.dials,face:reopened.glb.face.transform,clips:reopened.clips}))
+  await wait(()=>window.humanoit.stage?.figure?.voiceLoaded===true)
+  const reopenedVoice=await page.evaluate(()=>{const h=window.humanoit;const entry=Object.entries(h.s.attachments||{}).find(([key])=>key.startsWith('voice_'));return {key:entry?.[0],loaded:h.stage.figure.voiceLoaded,meta:h.stage.figure.voiceMeta}})
+  ok(reopenedVoice.key===zipVoice.key&&reopenedVoice.loaded===true&&reopenedVoice.meta?.id===zipVoice.meta?.id,'saved project reopens and auto-loads the recorded voice attachment',JSON.stringify({key:reopenedVoice.key,loaded:reopenedVoice.loaded}))
   await shot('reopened')
   await page.evaluate(async id=>{const row=window.humanoit.saved.find(item=>item.id===id);if(row)await window.humanoit.deleteSaved(row)},savedId)
 

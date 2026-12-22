@@ -17,6 +17,7 @@ import {hairService} from '../services/hair-studio.mjs'
 import {lipService} from '../services/lips.mjs'
 import {voiceService} from '../services/speech.mjs'
 import {clothService} from '../services/cloth-bake.mjs'
+import {glbBase,glbCompanionService} from '../services/glb-service.mjs'
 
 function origins(){
   const allowed=[5850,5848,5872].flatMap(port=>['http://127.0.0.1:'+port,'http://localhost:'+port])
@@ -42,7 +43,7 @@ export async function chooseBridgePort(candidates=mcpPorts){
 }
 
 export async function capabilities(key){
-  const services={packages:{available:true,tools:true,library:libraryProtocol},connection:{available:true},keys:{available:true},wizard:{available:true},hair:{available:true},lips:{available:true}}
+  const services={packages:{available:true,tools:true,library:libraryProtocol},connection:{available:true},keys:{available:true},wizard:{available:true},hair:{available:true},lips:{available:true},glb:{available:true}}
   if(!key||key==='mcp'){
     const port=await chooseBridgePort()
     services.mcp=port?{available:true,backend:'stdio',port,command:process.execPath,
@@ -58,7 +59,7 @@ export async function capabilities(key){
 export function companionServer({origins:allowed=origins(),port=5868,grants,updates}={}){
   const handlers=[]
   const grantFile=humanoitPaths().connections
-  const server=createCompanion({origins:allowed,port,capabilities,services,grantFile,grants,updates})
+  const server=createCompanion({origins:allowed,port,capabilities,services,grantFile,grants,updates,prefixRoutes:[{prefix:glbBase,methods:['GET']}]})
   // Adapt only the mount-prefix convention used by our local middleware.
   // The companion validates the exact route and origin before dispatch.
   const middlewares={use(prefix,handler){
@@ -67,12 +68,17 @@ export function companionServer({origins:allowed=origins(),port=5868,grants,upda
   }}
   const background=[]
   server.backgroundBusy=()=>background.some(busy=>busy())
-  for(const service of [apiKeys,wizardService,hairService,lipService,voiceService,clothService])
+  for(const service of [apiKeys,wizardService,hairService,lipService,voiceService,clothService,glbCompanionService])
     service.configureServer({middlewares,httpServer:server,trackBackgroundJob:busy=>background.push(busy)})
   const packages=packageHandler(companionPaths())
   function services(req,res){
     if(packageRoutes.has(req.url))return packages(req,res)
-    const entry=handlers.find(({prefix})=>!prefix||req.url===prefix||req.url.startsWith(prefix+'/'))
+    // Prefer the most specific mounted prefix so catch-all handlers (for
+    // example the cloth service registered as use(handler)) never swallow a
+    // mounted service route such as /api/humanoit/glb.
+    const mounted=handlers.find(({prefix})=>prefix&&(req.url===prefix||req.url.startsWith(prefix+'/')))
+    const entry=mounted||handlers.find(({prefix})=>!prefix)
+    if(!entry)return res.writeHead(404).end()
     req.url=req.url.slice(entry.prefix.length)||'/'
     return entry.handler(req,res,()=>res.writeHead(404).end())
   }

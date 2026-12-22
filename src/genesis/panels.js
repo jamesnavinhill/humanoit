@@ -5,6 +5,8 @@ import {
   GENESIS_BODY_SCULPT,GENESIS_BODY_PRESETS,GENESIS_FACE_SHAPE,GENESIS_FACE_SCULPT,GENESIS_FACE_TRANSFORM,GENESIS_FACE_BLEND_PRESETS,
 } from './controls.js'
 import {LASH_TINTS,defaultGenesisState} from './state.js'
+import {voiceLibraryPanel} from '../app/recorded-voice.js'
+import {meshSculptSection} from '../sculpt/brush-panel.js'
 
 const groupBy=(items,key='group')=>{const out={};for(const item of items)(out[item[key]]??=[]).push(item);return out}
 const chip=(label,active,action,extra='')=>pressed(btn(label,action,'','chip',extra),active)
@@ -466,6 +468,7 @@ function faceSculptPanel(ctx){
       ()=>Number(g().face.sculpt[spec.id])||0,(value,phase)=>ctx.edit(s=>{s.genesis.face.sculpt[spec.id]=Number(value)||0},phase),{places:2})),true))
   }
   panel.append(div('pad',info('Regional facial sculpting moves and scales the authored G9 face rig bones.')))
+  panel.append(meshSculptSection(ctx,'genesis'))
   return panel
 }
 function faceBlendPanel(ctx){
@@ -740,6 +743,6 @@ export function genesisPanel(ctx){
   if(tab==='Clothing')return clothingPanel(ctx)
   if(tab==='Pose')return sub==='Preview'?posePreviewPanel(ctx):sub==='Skeleton'?skeletonPanel(ctx):motionPanel(ctx)
   if(tab==='Dynamics')return dynamicsPanel(ctx)
-  if(tab==='Animation')return sub==='Voice'?voicePanel(ctx):sub==='Contacts'?contactsPanel(ctx):sub==='Bake'?bakePanel(ctx):motionPanel(ctx)
+  if(tab==='Animation')return sub==='Voice'?voiceLibraryPanel(ctx,'genesis'):sub==='Contacts'?contactsPanel(ctx):sub==='Bake'?bakePanel(ctx):motionPanel(ctx)
   return div('pad',info(''))
 }

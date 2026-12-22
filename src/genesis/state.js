@@ -6,6 +6,7 @@ import {
   CLOTHING_COLORS, BODY_MORPHS, BODY_KEYS, GENESIS_CLIP_TEMPLATES,
   GENESIS_BODY_SCULPT, GENESIS_FACE_SHAPE, GENESIS_FACE_SCULPT, GENESIS_FACE_TRANSFORM, characterConfig,
 } from './controls.js'
+import {cleanMeshSculpt} from '../glb/state.js'
 
 const finite=(value,fallback=0)=>Number.isFinite(Number(value))?Number(value):fallback
 const clamp=(value,min,max)=>Math.min(max,Math.max(min,finite(value)))
@@ -42,6 +43,8 @@ export function defaultGenesisState(character='river'){
     hands:{scale:1,pose:0},
     feet:{scale:1,pose:0},
     dynamics:{clothSway:0},
+    meshSculpt:{points:[]},
+    voice:{on:true,volume:1,offset:0,loop:false},
     clothing:{
       on:true,color:'White',
       accessories:Object.fromEntries(['Necklace','Earrings',...cfg.clothingExtras].map(name=>[name,true])),
@@ -116,6 +119,9 @@ export function normalizeGenesisState(input,forcedCharacter){
   s.feet={scale:Math.round(clamp(finite(feet.scale,1),0.5,1.5)*100)/100,pose:Math.round(clamp(finite(feet.pose,0),0,1)*100)/100}
   const dynamics=plain(input.dynamics)?input.dynamics:{}
   s.dynamics={clothSway:Math.round(clamp(finite(dynamics.clothSway,0),0,1)*100)/100}
+  s.meshSculpt=cleanMeshSculpt(input.meshSculpt)
+  const voice=plain(input.voice)?input.voice:{}
+  s.voice={on:voice.on!==false,volume:Math.round(clamp(finite(voice.volume,1),0,1)*100)/100,offset:Math.round(clamp(voice.offset,0,600)*100)/100,loop:voice.loop===true}
   const clothing=plain(input.clothing)?input.clothing:{}
   if(typeof clothing.on==='boolean')s.clothing.on=clothing.on
   if(CLOTHING_COLORS.includes(clothing.color))s.clothing.color=clothing.color
@@ -177,7 +183,7 @@ export function resetGenesisPart(current,base,tab,sub){
   const s=structuredClone(current),b=structuredClone(base)
   if(!s.genesis||!b.genesis)return s
   if(tab==='Body'){s.genesis.body=structuredClone(b.genesis.body);s.genesis.bodyFit=structuredClone(b.genesis.bodyFit)}
-  else if(tab==='Face')s.genesis.face=structuredClone(b.genesis.face)
+  else if(tab==='Face'){s.genesis.face=structuredClone(b.genesis.face);s.genesis.meshSculpt={points:[]}}
   else if(tab==='Hands')s.genesis.hands=structuredClone(b.genesis.hands)
   else if(tab==='Feet')s.genesis.feet=structuredClone(b.genesis.feet)
   else if(tab==='Dynamics')s.genesis.dynamics=structuredClone(b.genesis.dynamics)
@@ -191,6 +197,6 @@ export function resetGenesisPart(current,base,tab,sub){
     if(sub==='Scene'){for(const key of ['light','shade','floor'])if(key in b.look)s.look[key]=b.look[key]}
     else s.genesis.look.skin=structuredClone(b.genesis.look.skin)
   }
-  else if(tab==='Pose'||tab==='Animation')s.genesis.motion={...structuredClone(b.genesis.motion),customClips:structuredClone(s.genesis.motion.customClips||[]),playing:false}
+  else if(tab==='Pose'||tab==='Animation'){s.genesis.motion={...structuredClone(b.genesis.motion),customClips:structuredClone(s.genesis.motion.customClips||[]),playing:false};s.genesis.voice={...structuredClone(b.genesis.voice),on:s.genesis.voice?.on!==false}}
   return s
 }

@@ -53,7 +53,8 @@ const out='output/playwright/web/'
 await mkdir(out,{recursive:true})
 const browser=await chromium.launch({channel:'chrome'})
 const embedded=process.env.HUMANOIT_QA_NO_SERVICE_WORKER==='1'
-const page=await browser.newPage({viewport:{width:1440,height:900},serviceWorkers:embedded?'block':'allow'})
+const context=await browser.newContext({viewport:{width:1440,height:900},serviceWorkers:embedded?'block':'allow'})
+const page=await context.newPage()
 page.setDefaultTimeout(15000)
 const errors=[],unexpected=[]
 page.on('pageerror',e=>{errors.push(e.message);console.error(e)})
@@ -65,7 +66,7 @@ page.context().on('request',r=>{
     if(url.origin===local){
       const session=requested&&['/connect','/v1/approve','/v1/status'].includes(url.pathname)
       const read=requested&&approved&&r.method()==='GET'&&
-        (url.pathname==='/api/forma-hair/status'||packageRoutes.get(url.pathname)?.includes('GET'))
+        (url.pathname==='/api/forma-hair/status'||url.pathname.startsWith('/api/humanoit/glb/')||packageRoutes.get(url.pathname)?.includes('GET'))
       const revoke=disconnecting&&url.pathname==='/v1/disconnect'&&r.method()==='POST'
       if(session||read||revoke)companionRequests.push(url.pathname)
       else unexpected.push(r.method()+' '+url.pathname)
@@ -78,8 +79,20 @@ page.on('response',r=>{
   if(url.origin===origin&&/^\/(api|head|dna|epic|presets|posing)\//.test(url.pathname)&&!r.fromServiceWorker())unexpected.push(url.pathname)
 })
 const click=name=>page.getByRole('button',{name,exact:true}).click()
+async function waitEditorReady(target,timeout=45000){
+  const deadline=Date.now()+timeout
+  let state=null
+  while(Date.now()<deadline){
+    try{
+      state=await target.evaluate(()=>({ready:document.documentElement.dataset.ready==='true',href:location.href,loading:document.querySelector('#loading')?.innerText?.slice(0,120)||''}))
+      if(state.ready)return
+    }catch{}
+    await new Promise(resolve=>setTimeout(resolve,200))
+  }
+  throw Error('Editor did not become ready: '+JSON.stringify(state))
+}
 async function ready(){
-  await page.waitForSelector('html[data-ready=true]',{timeout:45000})
+  await waitEditorReady(page,45000)
   assert.equal(await page.evaluate(()=>!!navigator.serviceWorker?.controller),!embedded)
   assert.equal(await page.evaluate(()=>window.startupLeak),undefined)
   assert.equal(await page.locator('#loading, #app[inert]').count(),0)
@@ -295,7 +308,40 @@ try{
   assert.deepEqual(errors,[])
   assert.deepEqual(unexpected,[])
   console.log('Launcher, install, one approval, save, silent reload, MCP, explicit disconnect, reconnect prompt, stale version protection and network isolation passed.')
+  // Production Local GLB delivery: the static web build must read the local
+  // library only through the paired Companion, including blob-backed thumbs.
+  const glbStart=companionRequests.length
+  const approve2Promise=page.waitForEvent('popup')
+  await setup.getByRole('button',{name:'Connect',exact:true}).click()
+  const approve2=await approve2Promise
+  await approve2.getByText(origin,{exact:true}).waitFor()
+  approved=true
+  await approve2.getByRole('button',{name:'Allow connection'}).click()
+  await setup.waitFor({state:'hidden',timeout:45000})
+  await waitEditorReady(page,45000)
+  await page.goto(origin+'/editor?engine=glb&preset=base_female_1k')
+  await waitEditorReady(page,60000)
+  await page.locator('.library-rail [data-id=Presets]').click()
+  const presetDeadline=Date.now()+60000
+  let presetsReady=false
+  while(Date.now()<presetDeadline){
+    presetsReady=await page.evaluate(()=>document.querySelectorAll('.preset').length===4&&[...document.querySelectorAll('.preset-picture img')].length===4&&[...document.querySelectorAll('.preset-picture img')].every(img=>img.naturalWidth>0)).catch(()=>false)
+    if(presetsReady)break
+    await new Promise(resolve=>setTimeout(resolve,250))
+  }
+  assert(presetsReady,'Local GLB preset cards and Companion-backed thumbnails did not load')
+  const glbInfo=await page.evaluate(()=>({cards:[...document.querySelectorAll('.preset')].map(b=>b.dataset.key),thumbs:[...document.querySelectorAll('.preset-picture img')].map(i=>i.naturalWidth),canvas:!!document.querySelector('.canvas-host canvas')}))
+  assert.deepEqual(glbInfo.cards,['base_female_1k','base_female_1k_gnm','base_female_2k','base_female_2k_gnm'])
+  assert(glbInfo.canvas&&glbInfo.thumbs.every(width=>width>0),'Local GLB canvas and Companion-backed thumbnails rendered')
+  const glbUsed=companionRequests.slice(glbStart)
+  for(const path of ['/api/humanoit/glb/status','/api/humanoit/glb/manifest','/api/humanoit/glb/file/base_female_1k/character.glb','/api/humanoit/glb/file/base_female_1k/thumb.png'])
+    assert(glbUsed.includes(path),'Missing Companion GLB request '+path)
+  await page.screenshot({path:out+'glb-companion.png'})
+  assert.deepEqual(unexpected,[])
+  assert.deepEqual(errors,[])
+  console.log('Production web Local GLB library loaded through the paired Companion: status, manifest, character and thumbnail verified.')
 }catch(e){
+  console.log('PAGE ERRORS',errors.slice(0,5))
   console.log((await page.locator('body').innerText()).slice(-680))
   await page.screenshot({path:out+'failed.png'})
   throw e

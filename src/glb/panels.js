@@ -4,6 +4,8 @@
 // clip transport, secondary sway and animation library pages.
 import {button,button as btn,colorPicker,div,h,info,section,select,slider,span,titleRow,toggle,pressed,attr,download} from '../app/ui.js'
 import {glbCharacter} from './library.js'
+import {voiceLibraryPanel} from '../app/recorded-voice.js'
+import {meshSculptSection} from '../sculpt/brush-panel.js'
 import {
   GLB_EXPRESSION_PRESETS,GLB_CLOTHING_PALETTE,GLB_LIGHTS,GLB_SKIN_PRESETS,
   GLB_BODY_DIALS,GLB_BODY_VOLUME,GLB_BODY_SCULPT,GLB_BODY_PRESETS,
@@ -250,6 +252,7 @@ function faceSculptPanel(ctx){
       ()=>Number(g().face.sculpt[spec.id])||0,(value,phase)=>ctx.edit(s=>{s.glb.face.sculpt[spec.id]=Number(value)||0},phase),{places:2})),true))
   }
   panel.append(div('pad',info('Regional facial sculpting moves and scales the authored face rig bones.')))
+  panel.append(meshSculptSection(ctx,'glb'))
   return panel
 }
 function faceBlendPanel(ctx){
@@ -817,7 +820,7 @@ function bakePanel(ctx){
   return panel
 }
 function animationPanel(ctx,sub){
-  if(sub==='Voice')return voicePanel(ctx)
+  if(sub==='Voice')return voiceLibraryPanel(ctx,'glb')
   if(sub==='Contacts')return contactsPanel(ctx)
   if(sub==='Bake')return bakePanel(ctx)
   const panel=div('param-body')

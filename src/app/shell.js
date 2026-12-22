@@ -1,4 +1,6 @@
 import {hasClothing} from '../clothing/visibility.js'
+import {web} from '../platform/host.js'
+import {ensureVoiceLoaded} from './recorded-voice.js'
 import {presetThumbnail as thumbnail} from './project-catalog.js'
 import {viewportProperties} from './viewport-properties.js'
 import {editorFrame,sections,tabs} from './frame.js'
@@ -165,6 +167,7 @@ export function shell(ctx){
     const savePoint=button('Save',()=>ctx.files.save(),'Save','secondary small save-point','Save the project and set a new reset point (⌘S)')
     const checkpoint=div('checkpoint',destination,all,savePoint)
     let previous,previousId
+    ctx.watch(()=>{const engine=ctx.s.engine;if(engine==='glb'||engine==='genesis')ensureVoiceLoaded(ctx,engine)})
     ctx.watch(()=>{
       const point=ctx.origin
       if(previous===point.state&&previousId===point.id)return
@@ -178,6 +181,7 @@ export function shell(ctx){
     })
     const switcher=list.length>1&&choose(ctx.tab+' tools',list,ctx.sub,key=>ctx.switchSub(key),'subtabs'+(list.length>5?' dense':''))
     const fields=div('fields')
+    ctx.sculptBrushCleanup?.();ctx.sculptBrushCleanup=null
     const bodyTools={Params:bodyParams,Blend:bodyBlend,Measure:surveyPanel,Sculpt:customBody}
     const fn=ctx.s.engine==='glb'?()=>glbPanel(ctx):ctx.s.engine==='daz'?()=>dazPanel(ctx):ctx.s.engine==='genesis'?()=>genesisPanel(ctx):{Dynamics:()=>ctx.dynamics.panel(),Animation:()=>ctx.motion.panel(),Body:bodyTools[ctx.sub],Face:headPanel,Eyes:eyePanel,Hair:stylePanel,Hands:partsPanel,Feet:partsPanel,Pose:posePanel,Style:stylePanel,Clothing:stylePanel}[ctx.tab]
     const rigPage=ctx.tab==='Pose'&&ctx.sub==='Rigging'
@@ -235,6 +239,7 @@ export function shell(ctx){
           const photo=attr(h('img'),{alt:'',loading:'lazy',draggable:false})
           photo.onerror=()=>photo.remove()
           photo.src=preview
+          if(web&&!saved&&ctx.s.engine==='glb')import('../glb/assets.js').then(m=>m.glbThumbnailUrl(id)).then(url=>{if(url)photo.src=url}).catch(()=>{})
           pic.prepend(photo)
         }
         const btn=pressed(attr(h('button','preset',pic,span('preset-name',label)),{'aria-label':label,title:label}),saveList?ctx.saveId===id:ctx.s.preset===id&&!ctx.s.attachments.body)
