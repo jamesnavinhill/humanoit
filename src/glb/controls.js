@@ -84,6 +84,13 @@ export const GLB_BODY_SCULPT=[
   {id:'ankles',label:'Ankles',group:'Lower body',min:-1,max:1,step:0.01},
   {id:'feet',label:'Feet',group:'Lower body',min:-1,max:1,step:0.01},
 ]
+// Non-linear cross-term corrections baked into Liminara GLBs (BodyX_a__b).
+export const GLB_BODY_CROSS_PAIRS=[
+  ['bust','torso'],['bust','shoulders'],['bust','chestWidth'],['bust','chestDepth'],['bust','taper'],
+  ['arms','deltoid'],['arms','armProfile'],['arms','forearmProfile'],
+  ['armVolume','deltoid'],['armVolume','armProfile'],['armVolume','forearmProfile'],
+  ['deltoid','armProfile'],['feet','ankles'],['calves','shinDefinition'],
+]
 export const GLB_BODY_PRESETS={
   Neutral:{label:'Neutral',dials:{},volume:{},sculpt:{}},
   Athletic:{label:'Athletic',dials:{height:0.15,shoulders:0.45,chestWidth:0.35,waistWidth:-0.15,hipsWidth:0.05},volume:{bust:0.05,glutes:0.1,thighs:0.15,calves:0.2,armVolume:0.25},sculpt:{deltoid:0.35,abdomen:0.25,shinDefinition:0.25}},

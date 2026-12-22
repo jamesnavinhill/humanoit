@@ -11,7 +11,7 @@ import {glbCharacterBytes} from './assets.js'
 import {glbCharacter} from './library.js'
 import {defaultGlbState} from './state.js'
 import {GNM_FACE_SHAPE_COEFF} from './face-sculpt.js'
-import {GLB_BODY_DIALS,GLB_BODY_VOLUME,GLB_BODY_SCULPT} from './controls.js'
+import {GLB_BODY_DIALS,GLB_BODY_VOLUME,GLB_BODY_SCULPT,GLB_BODY_CROSS_PAIRS} from './controls.js'
 import {createFreehandSculpt} from '../sculpt/freehand.js'
 
 const SKIN_MATERIAL=/^(Head|Body|Arms|Legs|Fingernails|Toenails|Mouth Cavity|Mouth|Torso|Face|Ears|Lips|Genitalia|EyeSocket|GNM Head)(-|$)/
@@ -810,20 +810,25 @@ export async function createGlbFigure(body){
     // non-height target weight by (1 + 0.07 * height). Arms and arm volume
     // share the same upper-arm subtree, so their multiplicative product gets
     // the exact 0.14 * arms * armVolume correction on the arms target.
-    const h=blend*finiteOr(body.dials?.height,0)
+    const raw={}
+    for(const spec of GLB_BODY_DIALS)raw[spec.id]=blend*finiteOr(body.dials?.[spec.id],0)
+    for(const spec of GLB_BODY_VOLUME)raw[spec.id]=blend*finiteOr(body.volume?.[spec.id],0)
+    for(const spec of GLB_BODY_SCULPT)raw[spec.id]=blend*finiteOr(body.sculpt?.[spec.id],0)
+    const h=raw.height||0
     const hv=1+0.07*h
-    const a=blend*finiteOr(body.dials?.arms,0)
-    const av=blend*finiteOr(body.volume?.armVolume,0)
-    const add=(id,value)=>{
-      let v=blend*finiteOr(value,0)
-      if(id==='height'){if(Math.abs(v)>1e-5)extra['Body_'+id]=v;return}
+    const a=raw.arms||0
+    const av=raw.armVolume||0
+    for(const id of Object.keys(raw)){
+      let v=raw[id]
+      if(id==='height'){if(Math.abs(v)>1e-5)extra['Body_'+id]=v;continue}
       if(id==='arms')v+=0.14*a*av
       v*=hv
       if(Math.abs(v)>1e-5)extra['Body_'+id]=v
     }
-    for(const spec of GLB_BODY_DIALS)add(spec.id,body.dials?.[spec.id])
-    for(const spec of GLB_BODY_VOLUME)add(spec.id,body.volume?.[spec.id])
-    for(const spec of GLB_BODY_SCULPT)add(spec.id,body.sculpt?.[spec.id])
+    for(const [a2,b2] of GLB_BODY_CROSS_PAIRS){
+      const v=(raw[a2]||0)*(raw[b2]||0)*hv
+      if(Math.abs(v)>1e-5)extra['BodyX_'+a2+'__'+b2]=v
+    }
     return extra
   }
 
