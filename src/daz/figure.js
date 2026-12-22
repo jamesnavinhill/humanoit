@@ -449,7 +449,18 @@ export async function createDazFigure(body){
       node.castShadow=true;node.receiveShadow=true;node.frustumCulled=true
       const mats=[node.material].flat().filter(Boolean)
       const names=mats.map(m=>m.name||'')
-      for(const material of mats){configureSkin(material);if(material.userData.__dazBaseColor==null&&material.color)material.userData.__dazBaseColor=material.color.clone()}
+      for(const material of mats){
+        configureSkin(material)
+        if(material.userData.__dazBaseColor==null&&material.color)material.userData.__dazBaseColor=material.color.clone()
+        // The bridge GLB authors EyeMoisture as a 0.12-alpha white film. In
+        // linear blending that lifts dark irises and pupils into a milky
+        // wash; keep the translucent wet shell but give it black albedo so
+        // only its specular highlight contributes.
+        if(/^EyeMoisture/i.test(material.name||'')){
+          material.color.setRGB(0,0,0)
+          material.userData.__dazBaseColor?.setRGB(0,0,0)
+        }
+      }
       if(names.some(n=>/^Eyes?|Eye|EyeMoisture/i.test(n))){eyeMaterials.push(...mats);for(const m of mats){const c=installColorGrade(m);if(c)eyeGrade.push(c);if(c&&m.userData.__dazBaseRoughness==null)m.userData.__dazBaseRoughness=Number.isFinite(m.roughness)?m.roughness:0.25}}
       if(names.some(n=>/Eyelash/i.test(n))||/Eyelash/i.test(node.name)){lashMeshes.push(node);lashMats.push(...mats)}
       if(names.some(n=>/Eyebrow/i.test(n))||/Eyebrow/i.test(node.name)){browMeshes.push(node);browMats.push(...mats)}

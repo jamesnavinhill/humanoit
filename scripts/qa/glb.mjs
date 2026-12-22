@@ -518,6 +518,8 @@ try{
   await chipExact('Brown').click();await page.waitForTimeout(200)
   const eyeLook=await state()
   ok(eyeLook.glb.look.eye.pupil===1.5&&eyeLook.glb.look.eye.wetness===0.85&&eyeLook.glb.look.eye.lash==='Brown','pupil, wetness and lash tint controls update s.glb.look.eye')
+  const lashTint=await page.evaluate(()=>{const u=window.humanoit.stage.figure.model.getObjectByName('Liminara_Eyelashes')?.material?.userData?.__riverGrade?.uniforms?.uTint?.value;return u?Array.from(u):null})
+  ok(lashTint&&lashTint.every(Number.isFinite)&&lashTint[0]>0.03&&lashTint[0]<0.06&&lashTint[1]<lashTint[0]&&lashTint[2]<lashTint[1],'Eyelash tint drives a finite linear shader colour on the lash material',JSON.stringify(lashTint))
   await sub('Gaze')
   const eyeQ0=await page.evaluate(()=>window.humanoit.stage.figure.model.getObjectByName('lEye_0165')?.quaternion.toArray())
   await setParam('Gaze H',20)
@@ -529,6 +531,8 @@ try{
   await page.locator('.tool-panel').getByRole('button',{name:'Reset eyes',exact:true}).click();await page.waitForTimeout(200)
   const eyeReset=await state()
   ok(eyeReset.glb.look.eye.hue===0&&eyeReset.glb.look.eye.lash==='Black'&&eyeReset.glb.look.eye.wetness===0.5,'Reset eyes restores neutral iris, wetness and lash tint')
+  const lashReset=await page.evaluate(()=>{const u=window.humanoit.stage.figure.model.getObjectByName('Liminara_Eyelashes')?.material?.userData?.__riverGrade?.uniforms?.uTint?.value;return u?Array.from(u):null})
+  ok(lashReset&&lashReset.every(v=>v===0),'Reset eyes returns the lash tint shader to black',JSON.stringify(lashReset))
 
   // ---- GNM hair and pose clip --------------------------------------------
   await tab('Hair')

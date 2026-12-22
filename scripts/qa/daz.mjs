@@ -218,6 +218,8 @@ try{
   ok((await state()).daz.look.eye.hue===30,'DAZ Eyes Iris hue writes s.daz.look.eye')
   await chip('Auburn').click();await page.waitForTimeout(200)
   ok((await state()).daz.look.eye.lash==='#6b1f1f','DAZ lash tint chip writes eye lash colour')
+  const eyeMoisture=await page.evaluate(()=>{const out=[];window.humanoit.stage.figure.model.traverse(o=>{if(!o.isMesh)return;for(const m of [o.material].flat())if(m&&/^EyeMoisture/i.test(m.name||''))out.push({name:m.name,color:m.color.getHexString(),opacity:m.opacity,transparent:m.transparent})});return out})
+  ok(eyeMoisture.length===2&&eyeMoisture.every(m=>m.color==='000000'&&m.transparent&&Math.abs(m.opacity-0.12)<1e-4),'EyeMoisture shells keep wet transparency without a white diffuse wash',JSON.stringify(eyeMoisture))
   await subTab('Gaze')
   const gazeBefore=await canvas()
   await setRange(paramRow('Gaze H').locator('input.track'),12);await page.waitForTimeout(250)

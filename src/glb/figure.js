@@ -1040,7 +1040,8 @@ export async function createGlbFigure(body){
       if('clearcoatRoughness' in material)material.clearcoatRoughness=Math.max(0.03,0.35-0.25*wet)
     }
     const lash=LASH_HEX[eye.lash]||LASH_HEX.Black
-    for(const c of lashGrades)c.uniforms.uTint.value.set(lash)
+    const lashColor=new THREE.Color(hexCss(lash))
+    for(const c of lashGrades)c.uniforms.uTint.value.set(lashColor.r,lashColor.g,lashColor.b)
     for(const material of browMaterials)material.color.set(hexCss(g.hair?.browColor||'#000000'))
     const hair=g.hair||{}
     for(const material of hairMaterials){
