@@ -10,7 +10,7 @@ import {createHairStrands,parseHairStrands} from './hair.js'
 import {installGrade,measureEyeMap} from './grade.js'
 import {genesisBytes,genesisJSON,genesisFileUrl} from './assets.js'
 import {
-  characterConfig,BODY_MORPHS,BODY_KEYS,HAIR_STYLES,CLIP_FALLBACK_SPEEDS,GNM_EYE_AIM,GNM_EYE_DOWN,GNM_EYE_UP,
+  characterConfig,BODY_MORPHS,BODY_KEYS,GENESIS_BODY_SCULPT_TARGETS,HAIR_STYLES,CLIP_FALLBACK_SPEEDS,GNM_EYE_AIM,GNM_EYE_DOWN,GNM_EYE_UP,
 } from './controls.js'
 import {GNM_FACE_SHAPE_COEFF} from '../glb/face-sculpt.js'
 import {createFreehandSculpt} from '../sculpt/freehand.js'
@@ -65,7 +65,7 @@ export async function createGenesisFigure(body){
   let loadToken=0,character=null,cfg=null,model=null,bodyRig=null,rigData=null,meta=null
   let mixer=null,currentAction=null,clipActions=new Map(),clipInfo={},currentClip='Idle'
   let restRig={rotations:new Map(),parents:new Map(),positions:new Map(),scales:new Map()},customClipSignature='',customClipMeta=new Map()
-  let faceRig={},teethGrades=[],clothSways=[],lashMeshes=[],browGrades=[],baseMeasure=null,baseRootScale=1,swayTime=1.2
+  let faceRig={},teethGrades=[],clothSways=[],lashMeshes=[],browGrades=[],baseMeasure=null,baseRootScale=1,swayTime=1.2,hasAuthoredBodySculpt=false
   let voice={audio:null,meta:null,wasPlaying:false,lastOffset:0}
   let sculptTool=null,sculptSignature=''
   const boneNamesFinger=['l_thumb1','l_thumb2','l_thumb3','l_index1','l_index2','l_index3','l_mid1','l_mid2','l_mid3','l_ring1','l_ring2','l_ring3','l_pinky1','l_pinky2','l_pinky3','r_thumb1','r_thumb2','r_thumb3','r_index1','r_index2','r_index3','r_mid1','r_mid2','r_mid3','r_ring1','r_ring2','r_ring3','r_pinky1','r_pinky2','r_pinky3']
@@ -110,7 +110,7 @@ export async function createGenesisFigure(body){
     if(mixer){mixer.stopAllAction();if(model)mixer.uncacheRoot(model);mixer=null}
     clipActions=new Map();currentAction=null;currentClip='Idle';clipInfo={}
     restRig={rotations:new Map(),parents:new Map(),positions:new Map(),scales:new Map()};customClipSignature='';customClipMeta=new Map()
-    faceRig={};teethGrades=[];clothSways=[];lashMeshes=[];browGrades=[];baseMeasure=null;baseRootScale=1;swayTime=1.2
+    faceRig={};teethGrades=[];clothSways=[];lashMeshes=[];browGrades=[];baseMeasure=null;baseRootScale=1;swayTime=1.2;hasAuthoredBodySculpt=false
     if(voice.audio){try{voice.audio.pause();voice.audio.src=''}catch{}}
     voice={audio:null,meta:null,wasPlaying:false,lastOffset:0}
     sculptTool=null;sculptSignature=''
@@ -224,6 +224,7 @@ export async function createGenesisFigure(body){
         }
       }
     })
+    hasAuthoredBodySculpt=bodyMorphMeshes.some(mesh=>mesh.morphTargetDictionary&&'Body_Sculpt_Shoulders' in mesh.morphTargetDictionary)
     group.add(model)
     model.updateMatrixWorld(true)
     restRig={rotations:new Map(),parents:new Map(),positions:new Map(),scales:new Map()}
@@ -343,19 +344,22 @@ export async function createGenesisFigure(body){
     const blend=on?sat01(fit.blend??1):0
     const out={}
     for(const spec of BODY_MORPHS)out[spec.key]=clamp((Number(raw[spec.key])||0)*blend,-2,2)
-    const sc=id=>on?blend*(Number(fit.sculpt?.[id])||0):0
-    const add=(key,value)=>{out[key]=clamp((out[key]||0)+value,-2,2)}
-    add('Body_ShoulderWidth',0.8*sc('shoulders')+0.25*sc('waist'))
-    add('Body_ChestWidth',0.7*sc('chest')-0.3*sc('waist'))
-    add('Body_ChestDepth',0.4*sc('chest'))
-    add('Body_Larger',0.9*sc('volume')-0.4*sc('waist'))
-    add('Body_Smaller',-0.5*sc('volume'))
-    add('Body_Feminine',0.6*sc('hips')-0.2*sc('waist'))
-    add('Body_Masculine',-0.4*sc('hips'))
-    add('Body_Height',0.7*sc('height'))
-    add('Body_LegsLength',0.6*sc('limbs'))
-    add('Body_ArmsLength',0.5*sc('limbs'))
-    add('Body_NeckLength',0.6*sc('neck'))
+    if(!hasAuthoredBodySculpt){
+      // Legacy fallback for older packs without baked Body_Sculpt_* targets.
+      const sc=id=>on?blend*(Number(fit.sculpt?.[id])||0):0
+      const add=(key,value)=>{out[key]=clamp((out[key]||0)+value,-2,2)}
+      add('Body_ShoulderWidth',0.8*sc('shoulders')+0.25*sc('waist'))
+      add('Body_ChestWidth',0.7*sc('chest')-0.3*sc('waist'))
+      add('Body_ChestDepth',0.4*sc('chest'))
+      add('Body_Larger',0.9*sc('volume')-0.4*sc('waist'))
+      add('Body_Smaller',-0.5*sc('volume'))
+      add('Body_Feminine',0.6*sc('hips')-0.2*sc('waist'))
+      add('Body_Masculine',-0.4*sc('hips'))
+      add('Body_Height',0.7*sc('height'))
+      add('Body_LegsLength',0.6*sc('limbs'))
+      add('Body_ArmsLength',0.5*sc('limbs'))
+      add('Body_NeckLength',0.6*sc('neck'))
+    }
     return out
   }
 
@@ -375,9 +379,13 @@ export async function createGenesisFigure(body){
   function applyMorphs(g){
     if(!model||!g)return {}
     const bodyValues=genesisBodyValues(g)
+    const fit=g.bodyFit||{},on=fit.apply!==false,blend=on?sat01(fit.blend??1):0
     for(const mesh of bodyMorphMeshes){
       const dict=mesh.morphTargetDictionary||{},influences=mesh.morphTargetInfluences||[]
       for(const spec of BODY_MORPHS)if(spec.key in dict)influences[dict[spec.key]]=Number(bodyValues[spec.key])||0
+      if(hasAuthoredBodySculpt)for(const spec of GENESIS_BODY_SCULPT_TARGETS){
+        if(spec.name in dict)influences[dict[spec.name]]=on?blend*(Number(fit.sculpt?.[spec.id])||0):0
+      }
     }
     const face=g.face||{}
     const identity=face.identity||{},expression=face.expression||{},tongue=face.tongue||{}

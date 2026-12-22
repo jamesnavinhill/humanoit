@@ -350,7 +350,7 @@ function bodySculptPanel(ctx){
     panel.append(section(ctx,group,specs.map(spec=>slider(ctx,{id:'genesis-body-sculpt-'+spec.id,label:spec.label,unit:'',step:spec.step,min:spec.min,max:spec.max},
       ()=>Number(g().bodyFit.sculpt[spec.id])||0,(value,phase)=>ctx.edit(s=>{s.genesis.bodyFit.sculpt[spec.id]=Number(value)||0},phase),{places:2})),true))
   }
-  panel.append(div('pad',info('Regional sculpt offsets add on top of the 16 official G9 body morphs and combine with the body blend.')))
+  panel.append(div('pad',info('Regional sculpt dials drive 8 authored Body_Sculpt_* morph targets baked into the G9 pack, alongside the 16 official body morphs and body blend.')))
   return panel
 }
 function bodyBlendPanel(ctx){

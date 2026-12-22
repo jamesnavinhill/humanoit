@@ -67,6 +67,16 @@ export const GENESIS_BODY_SCULPT=[
   {id:'limbs',label:'Limb length',group:'Proportions',min:-1,max:1,step:0.01},
   {id:'neck',label:'Neck length',group:'Proportions',min:-1,max:1,step:0.01},
 ]
+export const GENESIS_BODY_SCULPT_TARGETS=[
+  {id:'shoulders',name:'Body_Sculpt_Shoulders',terms:{Body_ShoulderWidth:0.8}},
+  {id:'chest',name:'Body_Sculpt_Chest',terms:{Body_ChestWidth:0.7,Body_ChestDepth:0.4}},
+  {id:'volume',name:'Body_Sculpt_Volume',terms:{Body_Larger:0.9,Body_Smaller:-0.5}},
+  {id:'waist',name:'Body_Sculpt_Waist',terms:{Body_ShoulderWidth:0.25,Body_ChestWidth:-0.3,Body_Larger:-0.4,Body_Feminine:-0.2}},
+  {id:'hips',name:'Body_Sculpt_Hips',terms:{Body_Feminine:0.6,Body_Masculine:-0.4}},
+  {id:'height',name:'Body_Sculpt_Height',terms:{Body_Height:0.7}},
+  {id:'limbs',name:'Body_Sculpt_Limbs',terms:{Body_LegsLength:0.6,Body_ArmsLength:0.5}},
+  {id:'neck',name:'Body_Sculpt_Neck',terms:{Body_NeckLength:0.6}},
+]
 export const GENESIS_BODY_PRESETS={
   Neutral:{},
   Athletic:{Body_ShoulderWidth:0.6,Body_ChestWidth:0.4,Body_Larger:0.15,Body_ArmsLength:0.1,Body_Feminine:0.3},
