@@ -33,7 +33,7 @@ export function defaultGenesisState(character='river'){
     character:cfg.key,
     body:Object.fromEntries(BODY_MORPHS.map(item=>[item.key,0])),
     bodyFit:{blend:1,apply:true,sculpt:zeroMap(GENESIS_BODY_SCULPT)},
-    face:{
+    face:{browShape:{arch:0,length:0,spacing:0,lift:0},
       identity:{},expression:{},tongue:{},expressionChip:'Neutral',gaze:{yaw:0,pitch:0},
       shape:zeroMap(GENESIS_FACE_SHAPE),sculpt:zeroMap(GENESIS_FACE_SCULPT),
       transform:zeroMap(GENESIS_FACE_TRANSFORM),features:{teethWhiten:0},blend:1,apply:true,
@@ -87,6 +87,8 @@ export function normalizeGenesisState(input,forcedCharacter){
     sculpt:cleanSpecMap(bodyFit.sculpt,GENESIS_BODY_SCULPT),
   }
   const face=plain(input.face)?input.face:{}
+  const bs=plain(face.browShape)?face.browShape:{}
+  s.face.browShape={arch:Math.round(clamp(finite(bs.arch,0),-1,1)*100)/100,length:Math.round(clamp(finite(bs.length,0),-1,1)*100)/100,spacing:Math.round(clamp(finite(bs.spacing,0),-1,1)*100)/100,lift:Math.round(clamp(finite(bs.lift,0),-1,1)*100)/100}
   s.face.identity=cleanMorphMap(face.identity,'GNM_Identity_',[-3,3])
   s.face.expression=cleanMorphMap(face.expression,'GNM_',[-3,3])
   for(const name of Object.keys(s.face.expression))if(name.startsWith('GNM_Identity_')||name.startsWith('GNM_tongue_'))delete s.face.expression[name]

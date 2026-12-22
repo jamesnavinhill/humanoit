@@ -10,7 +10,7 @@ import {createHairStrands,parseHairStrands} from './hair.js'
 import {installGrade,measureEyeMap} from './grade.js'
 import {genesisBytes,genesisJSON,genesisFileUrl} from './assets.js'
 import {
-  characterConfig,BODY_MORPHS,BODY_KEYS,GENESIS_BODY_SCULPT_TARGETS,HAIR_STYLES,CLIP_FALLBACK_SPEEDS,GNM_EYE_AIM,GNM_EYE_DOWN,GNM_EYE_UP,
+  characterConfig,BODY_MORPHS,BODY_KEYS,GENESIS_BODY_SCULPT_TARGETS,GENESIS_BROW_SHAPE,HAIR_STYLES,CLIP_FALLBACK_SPEEDS,GNM_EYE_AIM,GNM_EYE_DOWN,GNM_EYE_UP,
 } from './controls.js'
 import {GNM_FACE_SHAPE_COEFF} from '../glb/face-sculpt.js'
 import {createFreehandSculpt} from '../sculpt/freehand.js'
@@ -65,7 +65,7 @@ export async function createGenesisFigure(body){
   let loadToken=0,character=null,cfg=null,model=null,bodyRig=null,rigData=null,meta=null
   let mixer=null,currentAction=null,clipActions=new Map(),clipInfo={},currentClip='Idle'
   let restRig={rotations:new Map(),parents:new Map(),positions:new Map(),scales:new Map()},customClipSignature='',customClipMeta=new Map()
-  let faceRig={},teethGrades=[],clothSways=[],lashMeshes=[],browGrades=[],baseMeasure=null,baseRootScale=1,swayTime=1.2,hasAuthoredBodySculpt=false
+  let faceRig={},teethGrades=[],clothSways=[],lashMeshes=[],browGrades=[],baseMeasure=null,baseRootScale=1,swayTime=1.2,hasAuthoredBodySculpt=false,hasAuthoredBrowShapes=false
   let voice={audio:null,meta:null,wasPlaying:false,lastOffset:0}
   let sculptTool=null,sculptSignature=''
   const boneNamesFinger=['l_thumb1','l_thumb2','l_thumb3','l_index1','l_index2','l_index3','l_mid1','l_mid2','l_mid3','l_ring1','l_ring2','l_ring3','l_pinky1','l_pinky2','l_pinky3','r_thumb1','r_thumb2','r_thumb3','r_index1','r_index2','r_index3','r_mid1','r_mid2','r_mid3','r_ring1','r_ring2','r_ring3','r_pinky1','r_pinky2','r_pinky3']
@@ -110,7 +110,7 @@ export async function createGenesisFigure(body){
     if(mixer){mixer.stopAllAction();if(model)mixer.uncacheRoot(model);mixer=null}
     clipActions=new Map();currentAction=null;currentClip='Idle';clipInfo={}
     restRig={rotations:new Map(),parents:new Map(),positions:new Map(),scales:new Map()};customClipSignature='';customClipMeta=new Map()
-    faceRig={};teethGrades=[];clothSways=[];lashMeshes=[];browGrades=[];baseMeasure=null;baseRootScale=1;swayTime=1.2;hasAuthoredBodySculpt=false
+    faceRig={};teethGrades=[];clothSways=[];lashMeshes=[];browGrades=[];baseMeasure=null;baseRootScale=1;swayTime=1.2;hasAuthoredBodySculpt=false;hasAuthoredBrowShapes=false
     if(voice.audio){try{voice.audio.pause();voice.audio.src=''}catch{}}
     voice={audio:null,meta:null,wasPlaying:false,lastOffset:0}
     sculptTool=null;sculptSignature=''
@@ -225,6 +225,7 @@ export async function createGenesisFigure(body){
       }
     })
     hasAuthoredBodySculpt=bodyMorphMeshes.some(mesh=>mesh.morphTargetDictionary&&'Body_Sculpt_Shoulders' in mesh.morphTargetDictionary)
+    hasAuthoredBrowShapes=headMeshes.some(mesh=>mesh.morphTargetDictionary&&'Brow_Shape_Arch' in mesh.morphTargetDictionary)
     group.add(model)
     model.updateMatrixWorld(true)
     restRig={rotations:new Map(),parents:new Map(),positions:new Map(),scales:new Map()}
@@ -405,6 +406,8 @@ export async function createGenesisFigure(body){
       for(const key of ['Annoyed','Bored','Confident','Kiss','Laugh','Lips_Part','Smile','Surprised','EyeBlinkL','EyeBlinkR'])
         if(key in dict)influences[dict[key]]=0
       if(chip!=='Neutral'&&chip in dict)influences[dict[chip]]=1
+      const browShape=face.browShape||{},faceOn=face.apply!==false,faceBlend=faceOn?sat01(face.blend??1):0
+      for(const spec of GENESIS_BROW_SHAPE)if(spec.target in dict)influences[dict[spec.target]]=faceBlend*(Number(browShape[spec.id])||0)
     }
     return bodyValues
   }
@@ -447,6 +450,15 @@ export async function createGenesisFigure(body){
     if(bt){
       shift(B('l_browouter'),0,0.012*bt,0)
       shift(B('r_browouter'),0,-0.012*bt,0)
+    }
+    if(!hasAuthoredBrowShapes){
+      const bs=face.browShape||{},bsOn=on?blend:0
+      const arch=bsOn*(Number(bs.arch)||0),len=bsOn*(Number(bs.length)||0),sp=bsOn*(Number(bs.spacing)||0),lift=bsOn*(Number(bs.lift)||0)
+      shift(B('centerbrow'),0,0.012*arch+0.010*lift,0)
+      shift(B('l_browinner'),0.008*sp,0.010*arch+0.010*lift,0)
+      shift(B('r_browinner'),-0.008*sp,0.010*arch+0.010*lift,0)
+      shift(B('l_browouter'),0.012*len,0.010*lift-0.005*arch,0)
+      shift(B('r_browouter'),-0.012*len,0.010*lift-0.005*arch,0)
     }
     const eo=sc('eyelidOpen')
     if(eo){

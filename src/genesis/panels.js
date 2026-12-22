@@ -2,7 +2,7 @@
 import {button,button as btn,colorPicker,div,h,info,icon,section,select,slider,span,titleRow,toggle,pressed,attr,download} from '../app/ui.js'
 import {
   BODY_MORPHS,BODY_KEYS,G9_EXPRESSIONS,GENESIS_CLIPS,GENESIS_CLIP_TEMPLATES,HAIR_STYLES,HAIR_COLORS,CLOTHING_COLORS,characterConfig,
-  GENESIS_BODY_SCULPT,GENESIS_BODY_PRESETS,GENESIS_FACE_SHAPE,GENESIS_FACE_SCULPT,GENESIS_FACE_TRANSFORM,GENESIS_FACE_BLEND_PRESETS,
+  GENESIS_BODY_SCULPT,GENESIS_BODY_PRESETS,GENESIS_BROW_SHAPE,GENESIS_FACE_SHAPE,GENESIS_FACE_SCULPT,GENESIS_FACE_TRANSFORM,GENESIS_FACE_BLEND_PRESETS,
 } from './controls.js'
 import {LASH_TINTS,defaultGenesisState} from './state.js'
 import {voiceLibraryPanel} from '../app/recorded-voice.js'
@@ -173,7 +173,7 @@ function hairPanel(ctx){
   const panel=div('param-body')
   panel.append(div('pad stack',titleRow('Hair',button('Reset hair',()=>ctx.edit(s=>{
     const cfg=characterConfig(s.genesis.character)
-    s.genesis.hair={style:cfg.defaultHair,on:true,color:'#2a160c',lashes:true}
+    s.genesis.hair={style:cfg.defaultHair,on:true,color:'#2a160c',lashes:true,browTone:0}
     s.genesis.look.hair={sway:0,length:1,thickness:1}
   },'commit',{panel:true}),'RotateCcw','link'))))
   panel.append(section(ctx,'Hairstyle',[
@@ -492,13 +492,15 @@ function featuresPanel(ctx){
   const panel=div('param-body')
   panel.append(div('pad stack',titleRow('Features',button('Reset features',()=>ctx.edit(s=>{
     s.genesis.hair.lashes=true;s.genesis.hair.browTone=0;s.genesis.look.eye={...s.genesis.look.eye,hue:0,pupil:1,wetness:0.5,lash:'Black'}
+    s.genesis.face.browShape={arch:0,length:0,spacing:0,lift:0}
     s.genesis.face.features={teethWhiten:0}
   },'commit',{panel:true}),'RotateCcw','link'))))
   panel.append(section(ctx,'Brows & lashes',[
     row('Lashes',toggle('Show lashes',g().hair.lashes!==false,on=>ctx.edit(s=>{s.genesis.hair.lashes=on},'commit',{panel:true}))),
     chipRow('Lash tint',LASH_TINTS.map(name=>chip(name,g().look.eye.lash===name,()=>ctx.edit(s=>{s.genesis.look.eye.lash=name},'commit',{panel:true})))),
     slider(ctx,{id:'genesis-brow-tone',label:'Brow tone',unit:'',step:0.05,min:-1,max:1},()=>Number(g().hair.browTone)||0,(value,phase)=>ctx.edit(s=>{s.genesis.hair.browTone=Number(value)||0},phase),{places:2}),
-    info('Brow tone grades the authored brow strokes live in the head shader; shape stays authored in the head texture and Face Identity/Expression.'),
+    ...GENESIS_BROW_SHAPE.map(spec=>slider(ctx,{id:'genesis-brow-shape-'+spec.id,label:spec.label,unit:'',step:0.05,min:-1,max:1},()=>Number(g().face.browShape?.[spec.id])||0,(value,phase)=>ctx.edit(s=>{s.genesis.face.browShape[spec.id]=Number(value)||0},phase),{places:2})),
+    info('Brow tone grades the authored brow strokes live in the head shader; brow arch, length, spacing and lift drive authored Brow_Shape_* morph targets.'),
   ],true))
   panel.append(section(ctx,'Eyes',[
     slider(ctx,{id:'genesis-feature-iris-hue',label:'Iris hue',unit:'deg',step:5,min:-180,max:180},()=>g().look.eye.hue,(value,phase)=>ctx.edit(s=>{s.genesis.look.eye.hue=Number(value)||0},phase),{places:0}),
@@ -524,10 +526,12 @@ function browsLashesPanel(ctx){
   const panel=div('param-body')
   panel.append(div('pad stack',titleRow('Brows & lashes',button('Reset brows & lashes',()=>ctx.edit(s=>{
     s.genesis.hair.lashes=true;s.genesis.hair.browTone=0;s.genesis.look.eye={...s.genesis.look.eye,hue:0,pupil:1,wetness:0.5,lash:'Black'}
+    s.genesis.face.browShape={arch:0,length:0,spacing:0,lift:0}
   },'commit',{panel:true}),'RotateCcw','link'))))
   panel.append(section(ctx,'Visibility',[
     row('Lashes',toggle('Show lashes',g().hair.lashes!==false,on=>ctx.edit(s=>{s.genesis.hair.lashes=on},'commit',{panel:true}))),
   ],true))
+  panel.append(section(ctx,'Brow shape',GENESIS_BROW_SHAPE.map(spec=>slider(ctx,{id:'genesis-brow-shape2-'+spec.id,label:spec.label,unit:'',step:0.05,min:-1,max:1},()=>Number(g().face.browShape?.[spec.id])||0,(value,phase)=>ctx.edit(s=>{s.genesis.face.browShape[spec.id]=Number(value)||0},phase),{places:2})),true))
   panel.append(section(ctx,'Lash tint',[
     chipRow('Lash tint',LASH_TINTS.map(name=>chip(name,g().look.eye.lash===name,()=>ctx.edit(s=>{s.genesis.look.eye.lash=name},'commit',{panel:true})))),
   ],true))

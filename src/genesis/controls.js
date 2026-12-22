@@ -67,6 +67,12 @@ export const GENESIS_BODY_SCULPT=[
   {id:'limbs',label:'Limb length',group:'Proportions',min:-1,max:1,step:0.01},
   {id:'neck',label:'Neck length',group:'Proportions',min:-1,max:1,step:0.01},
 ]
+export const GENESIS_BROW_SHAPE=[
+  {id:'arch',label:'Brow arch',target:'Brow_Shape_Arch'},
+  {id:'length',label:'Brow length',target:'Brow_Shape_Length'},
+  {id:'spacing',label:'Brow spacing',target:'Brow_Shape_Spacing'},
+  {id:'lift',label:'Brow lift',target:'Brow_Shape_Lift'},
+]
 export const GENESIS_BODY_SCULPT_TARGETS=[
   {id:'shoulders',name:'Body_Sculpt_Shoulders',terms:{Body_ShoulderWidth:0.8}},
   {id:'chest',name:'Body_Sculpt_Chest',terms:{Body_ChestWidth:0.7,Body_ChestDepth:0.4}},
