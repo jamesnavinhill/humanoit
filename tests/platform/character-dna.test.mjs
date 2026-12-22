@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createHash} from 'node:crypto'
-import {mkdtemp,readFile,readdir,rm,symlink,truncate,writeFile} from 'node:fs/promises'
+import {mkdtemp,readFile,readdir,rm,truncate,writeFile} from 'node:fs/promises'
+import {trySymlink} from './symlink-fixture.mjs'
 import {tmpdir} from 'node:os'
 import {basename,join,resolve} from 'node:path'
 import {checkDna,convertDna} from '../../services/character-dna/index.mjs'
@@ -43,15 +44,15 @@ test('DNA rejects invalid inputs and destinations before invoking local tools',a
   await writeFile(source,'test')
   await assert.rejects(run(source),/Invalid .* input/)
   await truncate(source,pins.inputs[key].bytes)
-  await symlink(source,link,'file')
-  await assert.rejects(run(link),/Invalid .* input/)
+  const linked=await trySymlink(source,link,'file')
+  if(linked)await assert.rejects(run(link),/Invalid .* input/)
   const [a,b]=dna.outputs
   const invalid={...outputs,[a]:b?outputs[b]:'relative'}
   await assert.rejects(convertDna({sources:{},outputs:invalid}),/distinct staging paths/)
   const signal=AbortSignal.abort()
   await assert.rejects(checkDna({signal}),{name:'AbortError'})
   await assert.rejects(convertDna({sources:{},outputs,signal}),{name:'AbortError'})
-  assert.deepEqual((await readdir(dir)).sort(),['link','source'])
+  assert.deepEqual((await readdir(dir)).sort(),linked?['link','source']:['source'])
 })
 
 // Each opt-in directory contains the corresponding publisher basenames.

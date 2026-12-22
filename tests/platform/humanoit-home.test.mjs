@@ -21,7 +21,7 @@ const personal=['projects','settings']
 const installed=paths=>Object.entries(paths).filter(([key])=>!personal.includes(key))
 const file=path=>fileURLToPath(new URL(path,import.meta.url))
 
-test('everything Companion installs defaults to ~/Humanoit',async t=>{
+test('everything Companion installs defaults to ~/Humanoit',{skip:process.platform==='win32'},async t=>{
   const dir=await home(t),root=join(dir,'Humanoit'),p=mac(dir)
   assert.equal(p.root,root)
   for(const [key,value] of installed(p))assert(value.startsWith(root),key+' is outside the root: '+value)
@@ -35,7 +35,7 @@ test('everything Companion installs defaults to ~/Humanoit',async t=>{
     root:join(root,'PrivateAssets/Companion/Packages'),source:join(root,'PrivateAssets/Epic')})
 })
 
-test('HUMANOIT_HOME moves every installed location and never falls back to older folders',async t=>{
+test('HUMANOIT_HOME moves every installed location and never falls back to older folders',{skip:process.platform==='win32'},async t=>{
   const dir=await home(t),custom=join(dir,'Elsewhere')
   mkdirSync(join(dir,'Library/Application Support/Humanoit/safe-hair'),{recursive:true})
   mkdirSync(join(dir,'.local/share/ultrahuman/cloth-bake'),{recursive:true})
@@ -44,7 +44,7 @@ test('HUMANOIT_HOME moves every installed location and never falls back to older
   assert.equal(companionPaths(dir,{HUMANOIT_HOME:custom}).root,join(custom,'PrivateAssets/Companion/Packages'))
 })
 
-test('projects and provider keys stay put whatever HUMANOIT_HOME says',async t=>{
+test('projects and provider keys stay put whatever HUMANOIT_HOME says',{skip:process.platform==='win32'},async t=>{
   const dir=await home(t)
   const places={
     darwin:{env:{},settings:join(dir,'Library/Application Support/Humanoit')},
@@ -137,7 +137,7 @@ test('the dev server uses packages Companion installed by default',async t=>{
   mkdirSync(legacy,{recursive:true})
   assert.equal(humanoitPaths({home:dir,env:{}}).models,legacy)
 })
-test('explicit overrides keep their meaning',async t=>{
+test('explicit overrides keep their meaning',{skip:process.platform==='win32'},async t=>{
   const dir=await home(t),env={HUMANOIT_PACKAGES_ROOT:'/packs',HUMANOIT_EPIC_ROOT:'/epic',FORMA_NEDO_HOME:'/nedo'}
   const p=mac(dir,env)
   assert.equal(p.models,'/packs')
@@ -148,7 +148,7 @@ test('explicit overrides keep their meaning',async t=>{
   assert.equal(nativeRuntime({home:dir,env:{FORMA_NEDO_HOME:'/nedo'}}).root,'/nedo')
 })
 
-test('existing installations keep using older folders until the new one exists',async t=>{
+test('existing installations keep using older folders until the new one exists',{skip:process.platform==='win32'},async t=>{
   const dir=await home(t),root=join(dir,'Humanoit')
   const appData=join(dir,'Library/Application Support/Humanoit')
   const legacy={
@@ -183,7 +183,7 @@ test('Windows keeps its LOCALAPPDATA folders and uses the profile folder for new
   assert.equal(fresh.cloth,'C:\\Users\\Test\\Humanoit\\Runtimes\\cloth-bake')
 })
 
-test('cloth processes write their caches under the data root',async t=>{
+test('cloth processes write their caches under the data root',{skip:process.platform==='win32'},async t=>{
   const dir=await home(t),root=join(dir,'Humanoit')
   const {env}=nativeRuntime({home:dir,env:{},platform:'darwin',arch:'arm64'}).bakeCommand('metal').options
   assert.equal(env.HUMANOIT_HOME,root)

@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createHash} from 'node:crypto'
-import {mkdtemp,readFile,readdir,rm,symlink,writeFile} from 'node:fs/promises'
+import {mkdtemp,readFile,readdir,rm,writeFile} from 'node:fs/promises'
+import {trySymlink} from './symlink-fixture.mjs'
 import {basename,join,resolve} from 'node:path'
 import {tmpdir} from 'node:os'
 import {checkRig,convertRig} from '../../services/character-rig/index.mjs'
@@ -38,9 +39,9 @@ test('rig staging rejects missing, truncated and linked source files before invo
   await assert.rejects(run({[first]:'relative'}),/Missing rig input/)
   await writeFile(source,'test')
   await assert.rejects(run({[first]:source}),/Incompatible rig input/)
-  await symlink(source,link,'file')
-  await assert.rejects(run({[first]:link}),/Incompatible rig input/)
-  assert.deepEqual((await readdir(dir)).sort(),['link','small'])
+  const linked=await trySymlink(source,link,'file')
+  if(linked)await assert.rejects(run({[first]:link}),/Incompatible rig input/)
+  assert.deepEqual((await readdir(dir)).sort(),linked?['link','small']:['small'])
 })
 
 test('rig conversion preserves existing files and rejects duplicate paths or cancellation',async t=>{

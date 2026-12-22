@@ -3,7 +3,8 @@ import {test} from 'node:test'
 import {createHash} from 'node:crypto'
 import {execFileSync} from 'node:child_process'
 import {gunzipSync} from 'node:zlib'
-import {mkdtemp,readFile,readdir,rm,symlink,writeFile,truncate} from 'node:fs/promises'
+import {mkdtemp,readFile,readdir,rm,writeFile,truncate} from 'node:fs/promises'
+import {trySymlink} from './symlink-fixture.mjs'
 import {join,resolve} from 'node:path'
 import {tmpdir} from 'node:os'
 import {checkHead,checkPython,convertHead,verifyAndPackHead} from '../../services/character-head/index.mjs'
@@ -86,9 +87,9 @@ test('head preparation rejects truncated or linked sources and preserves existin
   await assert.rejects(run(undefined),/Missing head model input/)
   await assert.rejects(run('relative'),/Missing head model input/)
   await assert.rejects(run(file),/Incompatible head model input/)
-  await symlink(file,link,'file')
-  await assert.rejects(run(link),/Incompatible head model input/)
-  assert.deepEqual((await readdir(root)).sort(),['linked','raw'])
+  const linked=await trySymlink(file,link,'file')
+  if(linked)await assert.rejects(run(link),/Incompatible head model input/)
+  assert.deepEqual((await readdir(root)).sort(),linked?['linked','raw']:['raw'])
   await assert.rejects(convertHead({output:file,sources:{}}),/new head package staging path/)
   assert.equal(await readFile(file,'utf8'),'original')
 })

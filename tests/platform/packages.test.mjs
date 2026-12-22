@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import {createHash} from 'node:crypto'
 import {once} from 'node:events'
 import {createServer} from 'node:http'
-import {copyFile,mkdtemp,readFile,readdir,rm,symlink,writeFile} from 'node:fs/promises'
+import {copyFile,mkdtemp,readFile,readdir,rm,writeFile} from 'node:fs/promises'
+import {trySymlink} from './symlink-fixture.mjs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {packageHandler} from '../../services/package-service.mjs'
@@ -113,8 +114,8 @@ test('failed, oversized and cancelled downloads retain the original and remove a
 test('missing core, linked models and existing imports fail closed',async t=>{
   const root=await temp(t),old=join(root,'original')
   await writeFile(old,'unchanged')
-  await symlink(old,join(root,models.pose.path),'file')
-  await assert.rejects(readModel('pose',root),/link/)
+  const linked=await trySymlink(old,join(root,models.pose.path),'file')
+  if(linked)await assert.rejects(readModel('pose',root),/link/)
   assert.deepEqual(await availableFiles(root),[])
   await assert.rejects(importPack(root,join(root,'new')),/Runtime or Tables/)
   await assert.rejects(importPack(root,old),/already exists/)

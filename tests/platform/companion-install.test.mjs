@@ -5,7 +5,8 @@ import {once} from 'node:events'
 import {createServer} from 'node:http'
 import {join,dirname} from 'node:path'
 import {tmpdir} from 'node:os'
-import {cp,mkdir,mkdtemp,readdir,rm,symlink,writeFile} from 'node:fs/promises'
+import {cp,mkdir,mkdtemp,readdir,rm,writeFile} from 'node:fs/promises'
+import {trySymlink} from './symlink-fixture.mjs'
 import {companionPaths} from '../../services/humanoit-home.mjs'
 import {characterBase,generatedKeys,managedFolder,requiredKeys} from '../../services/character-catalog.mjs'
 import {contactKey,fileRoute,modelRoute,packageBase,textileKeys,footsieKeys} from '../../services/package-catalog.mjs'
@@ -89,8 +90,8 @@ test('read-only optional data works independently alongside installed stocking d
   assert.equal((await get(fileRoute(key))).status,404)
   await assert.rejects(readMountedFile(key,pack,root,source),/checksum/)
   await rm(path)
-  await symlink(join(pack,contactKey),path,'file')
-  await assert.rejects(readMountedFile(key,pack,root,source),/link/)
+  const linked=await trySymlink(join(pack,contactKey),path,'file')
+  if(linked)await assert.rejects(readMountedFile(key,pack,root,source),/link/)
 })
 
 test('existing add-ons are reused, while generated models stay in the managed store',async t=>{
