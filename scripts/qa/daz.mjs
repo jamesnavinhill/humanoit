@@ -2,13 +2,20 @@
 // (`npm run dev:backend`) with at least Kat and Matt bridged:
 //   node scripts/daz-bridge.mjs export --preset "<Kat for Genesis 9.duf>" --name Kat --id kat
 // Pass HUMANOIT_URL to target another origin.
-import {mkdir,stat,readFile} from 'node:fs/promises'
+import {mkdir,stat,readFile,writeFile} from 'node:fs/promises'
 import {chromium} from 'playwright-core'
 import {unzipSync} from 'fflate'
 
 const base=process.env.HUMANOIT_URL||'http://127.0.0.1:5848/'
 const out='output/playwright/daz/'
 await mkdir(out,{recursive:true})
+const wavPath=out+'qa-voice.wav'
+{
+  const sr=8000,secs=0.8,n=Math.floor(sr*secs),data=Buffer.alloc(n*2)
+  for(let i=0;i<n;i++)data.writeInt16LE(Math.round(Math.sin(2*Math.PI*440*i/sr)*Math.max(0,1-i/n)*9000),i*2)
+  const hdr=Buffer.alloc(44);hdr.write('RIFF',0);hdr.writeUInt32LE(36+data.length,4);hdr.write('WAVE',8);hdr.write('fmt ',12);hdr.writeUInt32LE(16,16);hdr.writeUInt16LE(1,20);hdr.writeUInt16LE(1,22);hdr.writeUInt32LE(sr,24);hdr.writeUInt32LE(sr*2,28);hdr.writeUInt16LE(2,32);hdr.writeUInt16LE(16,34);hdr.write('data',36);hdr.writeUInt32LE(data.length,40)
+  await writeFile(wavPath,Buffer.concat([hdr,data]))
+}
 
 const results=[]
 let passed=0,failed=0
@@ -36,12 +43,13 @@ const ready=()=>wait(()=>document.documentElement.dataset.ready==='true'&&window
 const state=()=>page.evaluate(()=>{
   const h=window.humanoit,f=h.stage?.figure
   return {engine:h.s.engine,preset:h.s.preset,name:h.s.name,tab:h.tab,sub:h.sub,daz:h.s.daz,look:h.s.look,
-    character:f?.character,ready:f?.ready,counts:f?.counts,morphCount:f?.morphNames?.length||0}
+    character:f?.character,ready:f?.ready,counts:f?.counts,morphCount:f?.morphNames?.length||0,animating:f?.animating,actionTime:f?.actionTime||0}
 })
 const canvas=()=>page.evaluate(()=>document.querySelector('.canvas-host canvas').toDataURL())
 const setRange=(locator,value)=>locator.evaluate((el,v)=>{el.value=String(v);el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}))},value)
 const paramRow=label=>page.locator('.tool-panel .param').filter({has:page.locator('.param-label',{hasText:label})}).first()
 const chip=text=>page.locator('.tool-panel .chip').filter({hasText:text}).first()
+const subTab=async name=>{await page.locator('.tool-panel .subtabs button').filter({hasText:name}).first().click();await page.waitForTimeout(220)}
 
 try{
   await page.goto(base+'editor.html?qa=1&engine=daz&preset=kat')
@@ -56,7 +64,7 @@ try{
       background:h.stage.renderer.domElement.parentElement.style.background.slice(0,26)}
   })
   ok(status.characters.some(item=>item.id==='kat')&&status.characters.some(item=>item.id==='matt'),'DAZ bridge serves bridged characters (Kat, Matt)')
-  ok(JSON.stringify(info.tabs)===JSON.stringify(['Presets','Body','Face','Style']),'DAZ Studio tab list',JSON.stringify(info.tabs))
+  ok(JSON.stringify(info.tabs)===JSON.stringify(['Presets','Body','Face','Eyes','Hair','Hands','Feet','Style','Clothing','Pose','Dynamics','Animation']),'DAZ Studio full native tab list',JSON.stringify(info.tabs))
   const s0=await state()
   ok(s0.engine==='daz'&&s0.preset==='kat'&&s0.character==='kat'&&s0.name==='Kat 01','?engine=daz&preset=kat opens Kat 01')
   ok(info.counts.meshes===6&&info.counts.bones===143&&info.joints===143&&info.joints===info.parents,'Kat loads its bridged multi-mesh scene and 143-bone skeleton',JSON.stringify(info.counts))
@@ -134,6 +142,169 @@ try{
   ok((await state()).look.shade==='studio','wireframe restores studio shading')
   await page.evaluate(()=>{window.humanoit.stage.frame()});await page.waitForTimeout(200)
 
+  // ---- Full native pages on the DAZ bridge --------------------------------
+  await click('.library-rail [data-id=Body]');await page.waitForTimeout(250)
+  const bodyPages=await page.locator('.tool-panel .subtabs button').allInnerTexts()
+  ok(JSON.stringify(bodyPages.map(t=>t.trim()))===JSON.stringify(['Params','Sculpt','Blend','Measure']),'DAZ Body exposes Params, Sculpt, Blend and Measure pages',JSON.stringify(bodyPages))
+  await subTab('Blend')
+  const blendCanvas=await canvas()
+  await setRange(paramRow('Blend amount').locator('input.track'),50);await page.waitForTimeout(250)
+  ok(Math.abs((await state()).daz.bodyBlend-0.5)<1e-6,'DAZ Body Blend writes s.daz.bodyBlend')
+  await setRange(paramRow('Blend amount').locator('input.track'),0);await page.waitForTimeout(250)
+  await chip('Athletic').click();await page.waitForTimeout(250)
+  ok((await state()).daz.bodyBlend===1&&Math.abs((await state()).daz.morphs.body_bs_ProportionHeight-0.1)<1e-6,'DAZ Body Blend preset writes proportion morphs')
+  ok((await canvas())!==blendCanvas,'DAZ Body Blend preset changes the rendered frame')
+  await page.locator('.tool-panel').getByRole('button',{name:'Reset blend',exact:true}).click();await page.waitForTimeout(200)
+  ok(Object.keys((await state()).daz.morphs).filter(k=>!k.startsWith('facs_bs_')).length===0,'DAZ Reset blend clears body morphs')
+  await subTab('Measure')
+  const dazBodyMeasure=(await page.locator('.tool-panel .read-table').innerText()).replace(/\n/g,' ')
+  ok(/Height/.test(dazBodyMeasure)&&/Shoulder width/.test(dazBodyMeasure)&&/cm/.test(dazBodyMeasure),'DAZ Body Measure reports live standing measurements',dazBodyMeasure.slice(0,110))
+  // Face pages
+  await click('.library-rail [data-id=Face]');await page.waitForTimeout(250)
+  const facePages=await page.locator('.tool-panel .subtabs button').allInnerTexts()
+  ok(['Expression','Shape','Identity','Precision','Transform','Sculpt','Blend','Features','Measure'].every(name=>facePages.map(t=>t.trim()).includes(name)),'DAZ Face exposes all native pages',JSON.stringify(facePages))
+  await chip('Smile').click();await page.waitForTimeout(250)
+  ok((await state()).daz.morphs.facs_bs_MouthSmileLeft>0.5&&(await state()).daz.morphs.facs_bs_MouthSmileRight>0.5,'DAZ expression preset writes FACS morphs')
+  await page.locator('.tool-panel').getByRole('button',{name:'Reset expression',exact:true}).click();await page.waitForTimeout(180)
+  await subTab('Shape')
+  const shapeBefore=await canvas()
+  await setRange(paramRow(/^Jaw width$/).locator('input.track'),0.5);await page.waitForTimeout(250)
+  ok((await state()).daz.face.shape.jawWidth===0.5&&(await canvas())!==shapeBefore,'DAZ Face Shape deforms the bridged facial rig bones')
+  await page.locator('.tool-panel').getByRole('button',{name:'Reset shape',exact:true}).click();await page.waitForTimeout(180)
+  await subTab('Transform')
+  const transBefore=await canvas()
+  await setRange(paramRow(/^Head yaw$/).locator('input.track'),15);await page.waitForTimeout(250)
+  ok((await state()).daz.face.transform.yaw===15&&(await canvas())!==transBefore,'DAZ Face Transform turns the head bone')
+  await page.locator('.tool-panel').getByRole('button',{name:'Reset transform',exact:true}).click();await page.waitForTimeout(180)
+  await subTab('Sculpt')
+  const sculptBefore=await canvas()
+  await setRange(paramRow(/^Jaw scale$/).locator('input.track'),0.8);await page.waitForTimeout(250)
+  ok((await state()).daz.face.sculpt.jawScale===0.8&&(await canvas())!==sculptBefore,'DAZ Face Sculpt deforms the face rig bones')
+  await page.locator('.tool-panel').getByRole('button',{name:'Reset sculpt',exact:true}).click();await page.waitForTimeout(180)
+  ok(await page.evaluate(()=>window.humanoit.stage.figure.sculptMesh!==null),'DAZ freehand sculpt exposes the bridged skin mesh',String(await page.evaluate(()=>window.humanoit.stage.figure.sculptMesh)))
+  await page.evaluate(()=>window.humanoit.focus?.('head'));await page.waitForTimeout(350)
+  await page.locator('.tool-panel .line').filter({hasText:'Enable sculpt brush'}).locator('input').click();await page.waitForTimeout(220)
+  const dazBrushBox=await page.locator('.canvas-host canvas').boundingBox()
+  const dazBrushBefore=await canvas()
+  await page.mouse.move(dazBrushBox.x+dazBrushBox.width*0.5,dazBrushBox.y+dazBrushBox.height*0.42);await page.mouse.down();await page.mouse.move(dazBrushBox.x+dazBrushBox.width*0.5+10,dazBrushBox.y+dazBrushBox.height*0.42+6,{steps:4});await page.mouse.up();await page.waitForTimeout(400)
+  const dazBrushPoints=await page.evaluate(()=>window.humanoit.s.daz.meshSculpt.points.length)
+  ok(dazBrushPoints>10&&(await canvas())!==dazBrushBefore,'DAZ freehand sculpt brush writes vertex offsets and reshapes the face',String(dazBrushPoints))
+  await page.locator('.tool-panel .line').filter({hasText:'Enable sculpt brush'}).locator('input').click();await page.waitForTimeout(180)
+  await page.locator('.tool-panel').getByRole('button',{name:'Clear mesh sculpt',exact:true}).click();await page.waitForTimeout(180)
+  ok(await page.evaluate(()=>window.humanoit.s.daz.meshSculpt.points.length===0),'DAZ Clear mesh sculpt removes freehand offsets')
+  await subTab('Blend')
+  await setRange(paramRow('Blend amount').locator('input.track'),0);await page.waitForTimeout(180)
+  ok((await state()).daz.face.blend===0,'DAZ Face Blend stores blend amount')
+  await page.locator('.tool-panel').getByRole('button',{name:'Reset blend',exact:true}).click();await page.waitForTimeout(180)
+  await subTab('Features')
+  await setRange(paramRow('Teeth whiten').locator('input.track'),0.8);await page.waitForTimeout(200)
+  ok((await state()).daz.face.features.teethWhiten===0.8,'DAZ Face Features stores teeth whitening')
+  await page.locator('.tool-panel').getByRole('button',{name:'Reset features',exact:true}).click();await page.waitForTimeout(180)
+  await subTab('Measure')
+  const dazFaceMeasure=(await page.locator('.tool-panel .read-table').innerText()).replace(/\n/g,' ')
+  ok(/Interpupillary/.test(dazFaceMeasure)&&/Brow to chin/.test(dazFaceMeasure)&&/mm/.test(dazFaceMeasure),'DAZ Face Measure reports live face landmarks',dazFaceMeasure.slice(0,100))
+  await subTab('Precision')
+  const precisionBefore=await canvas()
+  await setRange(page.locator('.tool-panel .param').first().locator('input.track'),0.3);await page.waitForTimeout(220)
+  const precisionKey=await page.locator('.tool-panel select[aria-label="Precision parameter"]').inputValue()
+  ok(Math.abs((await state()).daz.morphs[precisionKey]-0.3)<1e-6&&(await canvas())!==precisionBefore,'DAZ Face Precision refines an exported morph with fine steps',precisionKey)
+  await page.locator('.tool-panel').getByRole('button',{name:'Zero parameter',exact:true}).click();await page.waitForTimeout(150)
+  await subTab('Identity')
+  ok(/Bridge GLB|exported morph/i.test(await page.locator('.tool-panel').innerText()),'DAZ Face Identity documents the exported bridge morph set')
+  await page.evaluate(()=>window.humanoit.focus?.('full'));await page.waitForTimeout(200)
+  // Eyes / Hair
+  await click('.library-rail [data-id=Eyes]');await page.waitForTimeout(250)
+  await setRange(paramRow('Iris hue').locator('input.track'),30);await page.waitForTimeout(200)
+  ok((await state()).daz.look.eye.hue===30,'DAZ Eyes Iris hue writes s.daz.look.eye')
+  await chip('Auburn').click();await page.waitForTimeout(200)
+  ok((await state()).daz.look.eye.lash==='#6b1f1f','DAZ lash tint chip writes eye lash colour')
+  await subTab('Gaze')
+  const gazeBefore=await canvas()
+  await setRange(paramRow('Gaze H').locator('input.track'),12);await page.waitForTimeout(250)
+  ok((await state()).daz.face.gaze.yaw===12&&(await canvas())!==gazeBefore,'DAZ Gaze rotates the eye bones')
+  await page.locator('.tool-panel').getByRole('button',{name:'Center gaze',exact:true}).first().click();await page.waitForTimeout(180)
+  await click('.library-rail [data-id=Hair]');await page.waitForTimeout(250)
+  const hairPages=await page.locator('.tool-panel .subtabs button').allInnerTexts()
+  ok(hairPages.map(t=>t.trim()).join(',')==='Hairstyle,Brows & lashes','DAZ Hair exposes Hairstyle and Brows & lashes pages',JSON.stringify(hairPages))
+  await page.locator('.tool-panel .line').filter({hasText:'Show brows'}).locator('input').click();await page.waitForTimeout(200)
+  ok((await state()).daz.hair.brows===false,'DAZ brow visibility toggle writes s.daz.hair.brows')
+  await subTab('Brows & lashes');await chip('Auburn').first().click();await page.waitForTimeout(200)
+  ok((await state()).daz.hair.color==='#6b1f1f','DAZ brow tint chip writes s.daz.hair.color')
+  // Hands / Feet
+  await click('.library-rail [data-id=Hands]');await page.waitForTimeout(250)
+  await setRange(paramRow('Hand size').locator('input.track'),1.15);await page.waitForTimeout(200)
+  await setRange(paramRow('Finger curl').locator('input.track'),0.5);await page.waitForTimeout(200)
+  ok((await state()).daz.hands.scale===1.15&&(await state()).daz.hands.pose===0.5,'DAZ Hands Shape and Pose write scale and finger curl')
+  await subTab('Measure')
+  ok(/Hand length/.test((await page.locator('.tool-panel .read-table').innerText()).replace(/\n/g,' ')),'DAZ Hands Measure reports hand dimensions')
+  await click('.library-rail [data-id=Feet]');await page.waitForTimeout(250)
+  await setRange(paramRow('Foot size').locator('input.track'),1.1);await page.waitForTimeout(200)
+  await setRange(paramRow('Toe curl').locator('input.track'),0.4);await page.waitForTimeout(200)
+  ok((await state()).daz.feet.scale===1.1&&(await state()).daz.feet.pose===0.4,'DAZ Feet Shape and Pose write scale and toe curl')
+  await subTab('Measure')
+  ok(/Foot length/.test((await page.locator('.tool-panel .read-table').innerText()).replace(/\n/g,' ')),'DAZ Feet Measure reports foot dimensions')
+  // Clothing / Dynamics
+  await click('.library-rail [data-id=Clothing]');await page.waitForTimeout(250)
+  ok(/No clothing meshes|Detected garments/i.test(await page.locator('.tool-panel').innerText()),'DAZ Clothing Outfit page reports runtime garment detection')
+  await click('.library-rail [data-id=Dynamics]');await page.waitForTimeout(250)
+  await setRange(paramRow('Cloth sway').locator('input.track'),0.7);await page.waitForTimeout(200)
+  ok((await state()).daz.dynamics.clothSway===0.7,'DAZ Dynamics stores secondary sway settings')
+  await page.locator('.tool-panel').getByRole('button',{name:'Reset dynamics',exact:true}).click();await page.waitForTimeout(180)
+  // Pose / authored clips / Animation pages
+  await click('.library-rail [data-id=Pose]');await page.waitForTimeout(250)
+  const posePages=await page.locator('.tool-panel .subtabs button').allInnerTexts()
+  ok(posePages.map(t=>t.trim()).join(',')==='Preview,Motion,Skeleton','DAZ Pose exposes Preview, Motion and Skeleton pages',JSON.stringify(posePages))
+  const poseBefore=await canvas()
+  await chip('Wave').click();await page.waitForTimeout(450)
+  const dazPlay=await state()
+  ok(dazPlay.animating===true&&dazPlay.daz.motion.clip==='wave'&&(await canvas())!==poseBefore,'DAZ authored Wave clip plays on the 143-bone rig',JSON.stringify({clip:dazPlay.daz.motion.clip,animating:dazPlay.animating}))
+  await chip('Pause').click();await page.waitForTimeout(200)
+  ok((await state()).animating===false,'DAZ clip pauses')
+  await subTab('Motion')
+  await page.locator('.tool-panel select[aria-label="Animation clip"]').selectOption('march');await page.waitForTimeout(150)
+  await chip('Play').click();await page.waitForTimeout(350)
+  ok((await state()).animating===true&&(await state()).daz.motion.clip==='march','DAZ Pose Motion plays the selected template clip')
+  await chip('Pause').click();await page.waitForTimeout(150)
+  await page.locator('.tool-panel').getByRole('button',{name:'Add authored clip',exact:true}).click();await page.waitForTimeout(300)
+  ok((await state()).daz.motion.customClips.length===1&&(await state()).daz.motion.customClips[0].name==='Custom 1','DAZ Pose authors a custom clip on the bridged skeleton')
+  await page.locator('.tool-panel .chip').filter({hasText:/^Remove Custom 1$/}).click();await page.waitForTimeout(200)
+  ok((await state()).daz.motion.customClips.length===0,'DAZ authored clip can be removed')
+  await subTab('Skeleton')
+  ok(/143 joints/.test(await page.locator('.tool-panel').innerText()),'DAZ Pose Skeleton reports the 143-joint rig')
+  await click('.library-rail [data-id=Animation]');await page.waitForTimeout(250)
+  const animPages=await page.locator('.tool-panel .subtabs button').allInnerTexts()
+  ok(animPages.map(t=>t.trim()).join(',')==='Library,Voice,Contacts,Bake','DAZ Animation exposes Library, Voice, Contacts and Bake pages',JSON.stringify(animPages))
+  ok((await page.locator('.tool-panel .chip-grid[aria-label="Clip library"] .chip').count())===7,'DAZ Animation Library lists all seven template clips')
+  await subTab('Voice')
+  await page.locator('.tool-panel input[aria-label="Import voice audio"]').setInputFiles(wavPath)
+  await wait(()=>Object.keys(window.humanoit.s.attachments||{}).some(key=>key.startsWith('voice_'))&&window.humanoit.stage.figure.voiceLoaded)
+  ok(await page.evaluate(()=>window.humanoit.stage.figure.voiceLoaded===true),'DAZ Voice imports recorded audio into the attachment store')
+  await page.locator('.tool-panel').getByRole('button',{name:'Play with clip',exact:true}).click();await page.waitForTimeout(500)
+  ok(await page.evaluate(()=>window.humanoit.stage.figure.voicePlaying===true),'DAZ recorded audio plays with the clip')
+  await page.locator('.tool-panel').getByRole('button',{name:'Pause',exact:true}).click();await page.waitForTimeout(200)
+  await page.locator('.tool-panel').getByRole('button',{name:'Remove voice',exact:true}).click();await page.waitForTimeout(200)
+  await subTab('Contacts')
+  await page.locator('.tool-panel').getByRole('button',{name:'Analyze clip contacts',exact:true}).click();await page.waitForTimeout(500)
+  const dazContactText=(await page.locator('.tool-panel .read-table').innerText()).replace(/\n/g,' ')
+  ok(/Left foot contact/.test(dazContactText)&&/Right foot contact/.test(dazContactText)&&/Samples/.test(dazContactText),'DAZ Contacts samples clip foot timing',dazContactText.slice(0,110))
+  await subTab('Bake')
+  const dazRiggedDownload=page.waitForEvent('download',{timeout:60000})
+  await page.getByRole('button',{name:'Download rigged GLB',exact:true}).click()
+  const dazAgree=page.locator('dialog.license-dialog button[value=agree]')
+  try{await dazAgree.waitFor({state:'visible',timeout:5000});await dazAgree.click()}catch{}
+  const dazRigged=await dazRiggedDownload
+  const dazGlbPath=out+'kat-rigged.glb'
+  await dazRigged.saveAs(dazGlbPath)
+  const dazGlbBuf=await readFile(dazGlbPath)
+  const dazJsonLen=dazGlbBuf.readUInt32LE(12)
+  const dazGltf=JSON.parse(dazGlbBuf.subarray(20,20+dazJsonLen).toString('utf8'))
+  const dazMorphPrims=(dazGltf.meshes||[]).flatMap(m=>m.primitives||[]).filter(p=>(p.targets||[]).length>=20).length
+  ok(dazGltf.animations&&dazGltf.animations.length>=7&&dazGltf.skins?.[0]?.joints?.length===143&&dazMorphPrims>0,'DAZ rigged GLB export embeds 143-joint skin, morph targets and template clips',JSON.stringify({animations:dazGltf.animations?.length,joints:dazGltf.skins?.[0]?.joints?.length,morphPrims:dazMorphPrims}))
+  // restore brows/hair and face state for later persistence checks
+  await click('.library-rail [data-id=Hair]');await page.waitForTimeout(200);await subTab('Brows & lashes')
+  await page.locator('.tool-panel').getByRole('button',{name:'Reset brows & lashes',exact:true}).click();await page.waitForTimeout(180)
+  await click('.library-rail [data-id=Body]');await page.waitForTimeout(200);await subTab('Params')
+
   // ---- Presets: switching characters + refresh ---------------------------
   await click('.library-rail [data-id=Presets]');await page.waitForTimeout(500)
   const cards=await page.locator('.preset').evaluateAll(list=>list.map(b=>({key:b.dataset.key,label:b.querySelector('.preset-name')?.textContent})))
@@ -155,7 +326,7 @@ try{
   // ---- Export menu, engine dialog, PNG capture, project ZIP ---------------
   await page.evaluate(()=>window.humanoit.exportMenu());await page.waitForTimeout(200)
   const exportItems=await page.evaluate(()=>[...document.querySelectorAll('dialog[open] .action-row')].map(b=>b.querySelector('strong,b,h3,span')?.textContent?.trim()||b.textContent.trim()))
-  ok(exportItems.length===2&&exportItems.every(text=>/^(Editable project|Viewport image)/.test(text)),'DAZ Studio Export menu lists project and PNG only',JSON.stringify(exportItems))
+  ok(exportItems.length===3&&exportItems.some(text=>/^Editable project/.test(text))&&exportItems.some(text=>/^Rigged model/.test(text))&&exportItems.some(text=>/^Viewport image/.test(text)),'DAZ Studio Export menu lists rigged model, project and PNG',JSON.stringify(exportItems))
   await page.keyboard.press('Escape');await page.waitForTimeout(200)
   await page.evaluate(()=>window.humanoit.changeEngine());await page.waitForTimeout(250)
   const engines=await page.evaluate(()=>[...document.querySelectorAll('dialog[open] .action-row')].map(b=>b.textContent))
@@ -171,6 +342,11 @@ try{
   // ---- Save as preset + reload --------------------------------------------
   await click('.library-rail [data-id=Body]');await page.waitForTimeout(250)
   await setRange(paramRow(/^Height$/).locator('input.track'),0.25);await page.waitForTimeout(250)
+  await click('.library-rail [data-id=Face]');await page.waitForTimeout(200);await subTab('Transform')
+  await setRange(paramRow(/^Head yaw$/).locator('input.track'),15);await page.waitForTimeout(180)
+  await subTab('Shape');await setRange(paramRow(/^Jaw width$/).locator('input.track'),0.4);await page.waitForTimeout(180)
+  await click('.library-rail [data-id=Hair]');await page.waitForTimeout(200);await subTab('Brows & lashes');await chip('Auburn').first().click();await page.waitForTimeout(180)
+  await click('.library-rail [data-id=Hands]');await page.waitForTimeout(200);await setRange(paramRow('Hand size').locator('input.track'),1.15);await page.waitForTimeout(180)
   const zipDownload=page.waitForEvent('download',{timeout:30000})
   await page.evaluate(()=>window.humanoit.downloadProject())
   const zipFile=await zipDownload
@@ -179,6 +355,7 @@ try{
   const zipped=unzipSync(new Uint8Array(await readFile(zipPath)))
   const doc=JSON.parse(Buffer.from(zipped['project.json']).toString('utf8'))
   ok(doc.engine==='daz'&&doc.preset==='kat'&&doc.daz?.character==='kat'&&Math.abs(doc.daz.morphs.body_bs_ProportionHeight-0.25)<1e-6,'Downloaded project ZIP carries engine:daz and s.daz')
+  ok(doc.daz?.face?.transform?.yaw===15&&doc.daz?.face?.shape?.jawWidth===0.4&&doc.daz?.hair?.color==='#6b1f1f'&&doc.daz?.hands?.scale===1.15,'Downloaded project ZIP carries DAZ face/hair/hands state')
   await click('.library-rail [data-id=Presets]');await page.waitForTimeout(250)
   await page.getByRole('button',{name:'Save as preset',exact:true}).click()
   await wait(()=>window.humanoit.saveId&&!window.humanoit.loading)
@@ -187,6 +364,7 @@ try{
   await ready()
   const reopened=await state()
   ok(reopened.engine==='daz'&&reopened.preset==='kat'&&Math.abs((reopened.daz.morphs.body_bs_ProportionHeight||0)-0.25)<1e-6&&reopened.character==='kat','saved project reopens with engine:daz and its state intact',JSON.stringify({engine:reopened.engine,preset:reopened.preset,height:reopened.daz?.morphs?.body_bs_ProportionHeight}))
+  ok(reopened.daz?.face?.transform?.yaw===15&&reopened.daz?.face?.shape?.jawWidth===0.4&&reopened.daz?.hair?.color==='#6b1f1f'&&reopened.daz?.hands?.scale===1.15,'saved project reopens with DAZ face/hair/hands state intact',JSON.stringify({face:reopened.daz?.face,color:reopened.daz?.hair?.color,hands:reopened.daz?.hands}))
   await shot('reopened')
   await page.evaluate(async id=>{
     const row=window.humanoit.saved.find(item=>item.id===id)

@@ -97,6 +97,7 @@ export function shell(ctx){
   const cloth=toggle('Show clothing',false,on=>{
     if(ctx.s.engine==='genesis')ctx.edit(s=>{s.genesis.clothing.on=on},'commit',{panel:ctx.tab==='Clothing'})
     else if(ctx.s.engine==='glb')ctx.edit(s=>{s.glb.clothing.on=on},'commit',{panel:ctx.tab==='Clothing'})
+    else if(ctx.s.engine==='daz')ctx.edit(s=>{s.daz.clothing.on=on},'commit',{panel:ctx.tab==='Clothing'})
     else ctx.edit(s=>{s.look.clothing=on},'commit',{panel:ctx.tab==='Clothing'})
   },'show-clothes')
   const clothBox=$('input',cloth)
@@ -104,6 +105,7 @@ export function shell(ctx){
   const hair=toggle('Show hair',false,on=>{
     if(ctx.s.engine==='glb')ctx.edit(s=>{s.glb.hair.on=on},'commit',{panel:ctx.tab==='Hair'})
     else if(ctx.s.engine==='genesis')ctx.edit(s=>{s.genesis.hair.on=on},'commit',{panel:ctx.tab==='Hair'})
+    else if(ctx.s.engine==='daz')ctx.edit(s=>{s.daz.hair.brows=on;s.daz.hair.lashes=on},'commit',{panel:ctx.tab==='Hair'})
     else ctx.edit(s=>{s.look.showHair=on})
   },'show-hair')
   const hairBox=$('input',hair)
@@ -167,7 +169,7 @@ export function shell(ctx){
     const savePoint=button('Save',()=>ctx.files.save(),'Save','secondary small save-point','Save the project and set a new reset point (⌘S)')
     const checkpoint=div('checkpoint',destination,all,savePoint)
     let previous,previousId
-    ctx.watch(()=>{const engine=ctx.s.engine;if(engine==='glb'||engine==='genesis')ensureVoiceLoaded(ctx,engine)})
+    ctx.watch(()=>{const engine=ctx.s.engine;if(engine==='glb'||engine==='genesis'||engine==='daz')ensureVoiceLoaded(ctx,engine)})
     ctx.watch(()=>{
       const point=ctx.origin
       if(previous===point.state&&previousId===point.id)return
@@ -292,7 +294,7 @@ export function shell(ctx){
     redo.disabled=!ctx.redo.length
     ctx.eyes.quick.hidden=ctx.s.engine!=='epic'
     const {look}=ctx.s
-    hair.hidden=(ctx.s.engine!=='epic'&&ctx.s.engine!=='glb'&&ctx.s.engine!=='genesis')||!!ctx.hairPreview
+    hair.hidden=(ctx.s.engine!=='epic'&&ctx.s.engine!=='glb'&&ctx.s.engine!=='genesis'&&ctx.s.engine!=='daz')||!!ctx.hairPreview
     const covered=look.clothing!==false&&look.head&&look.head!=='none'
     if(ctx.s.engine==='glb'){
       const fig=ctx.stage?.figure
@@ -305,8 +307,12 @@ export function shell(ctx){
       clothBox.checked=!clothBox.disabled&&ctx.s.glb?.clothing?.on!==false
       cloth.title=clothBox.disabled?'No garments on this character':'Show or hide the current outfit'
     }else if(ctx.s.engine==='daz'){
-      hairBox.disabled=true;hairBox.checked=false
-      clothBox.disabled=true;clothBox.checked=false
+      const fig=ctx.stage?.figure
+      hairBox.disabled=false;hairBox.checked=ctx.s.daz?.hair?.brows!==false||ctx.s.daz?.hair?.lashes!==false
+      hair.title='Show or hide the bridged brows and lashes'
+      const dazGarments=Array.isArray(fig?.garments)?fig.garments:[]
+      clothBox.disabled=!dazGarments.length;clothBox.checked=!clothBox.disabled&&ctx.s.daz?.clothing?.on!==false
+      cloth.title=clothBox.disabled?'No clothing meshes on this bridged character':'Show or hide the current outfit'
     }else if(ctx.s.engine==='genesis'){
       hairBox.disabled=false;hairBox.checked=ctx.s.genesis?.hair?.on!==false
       hair.title='Show or hide the G9 hair'

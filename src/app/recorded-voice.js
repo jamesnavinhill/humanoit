@@ -67,7 +67,7 @@ async function importVoice(ctx,statePath,file){
     ctx.edit(s=>{
       for(const old of Object.keys(s.attachments||{}))if(old.startsWith('voice_')&&old!==key)delete s.attachments[old]
       s.attachments[key]=item
-      const voice=(statePath==='glb'?s.glb:s.genesis).voice
+      const voice=(statePath==='glb'?s.glb:statePath==='genesis'?s.genesis:s.daz).voice
       voice.on=true;voice.offset=0
       if(!Number.isFinite(voice.volume))voice.volume=1
     },'commit',{panel:true})
@@ -129,8 +129,8 @@ export function voiceLibraryPanel(ctx,statePath){
   if(entry)ensureVoiceLoaded(ctx,statePath)
   const item=entry?.[1]||null
   const key=entry?.[0]||null
-  const g=()=>statePath==='glb'?ctx.s.glb:ctx.s.genesis
-  const reset=()=>ctx.edit(s=>{const v=(statePath==='glb'?s.glb:s.genesis).voice;v.volume=1;v.offset=0;v.loop=false;v.on=true},'commit',{panel:true})
+  const g=()=>statePath==='glb'?ctx.s.glb:statePath==='genesis'?ctx.s.genesis:ctx.s.daz
+  const reset=()=>ctx.edit(s=>{const v=(statePath==='glb'?s.glb:statePath==='genesis'?s.genesis:s.daz).voice;v.volume=1;v.offset=0;v.loop=false;v.on=true},'commit',{panel:true})
   container.append(div('pad stack',titleRow('Voice',button('Reset voice',reset,'RotateCcw','link'))))
   const input=h('input');input.type='file';input.accept='audio/*,.wav,.mp3,.ogg,.m4a,.aac,.flac';input.setAttribute('aria-label','Import voice audio')
   input.onchange=()=>{const file=input.files?.[0];if(file)importVoice(ctx,statePath,file);input.value=''}
@@ -139,24 +139,24 @@ export function voiceLibraryPanel(ctx,statePath){
     ...(item?[
       h('div','line',span('line-label','Recording'),span('hint',item.name+' · '+Number(item.duration).toFixed(2)+' s · '+(item.mime||'audio'))),
       voiceBars(item.peaks||[]),
-      h('div','line',span('line-label','Playback'),toggle('Play audio with clip',g().voice.on!==false,on=>ctx.edit(s=>{(statePath==='glb'?s.glb:s.genesis).voice.on=on},'commit',{panel:true}))),
-      slider(ctx,{id:'voice-volume',label:'Volume',unit:'',step:0.01,min:0,max:1},()=>g().voice.volume,(value,phase)=>ctx.edit(s=>{(statePath==='glb'?s.glb:s.genesis).voice.volume=Number(value)||0},phase),{places:2}),
-      slider(ctx,{id:'voice-offset',label:'Offset',unit:'s',step:0.05,min:0,max:Math.max(0.05,Number(item.duration)||0.05)},()=>g().voice.offset,(value,phase)=>ctx.edit(s=>{(statePath==='glb'?s.glb:s.genesis).voice.offset=Number(value)||0},phase),{places:2}),
-      h('div','line',span('line-label','Loop audio'),toggle('Loop recorded audio',g().voice.loop===true,on=>ctx.edit(s=>{(statePath==='glb'?s.glb:s.genesis).voice.loop=on},'commit',{panel:true}))),
+      h('div','line',span('line-label','Playback'),toggle('Play audio with clip',g().voice.on!==false,on=>ctx.edit(s=>{(statePath==='glb'?s.glb:statePath==='genesis'?s.genesis:s.daz).voice.on=on},'commit',{panel:true}))),
+      slider(ctx,{id:'voice-volume',label:'Volume',unit:'',step:0.01,min:0,max:1},()=>g().voice.volume,(value,phase)=>ctx.edit(s=>{(statePath==='glb'?s.glb:statePath==='genesis'?s.genesis:s.daz).voice.volume=Number(value)||0},phase),{places:2}),
+      slider(ctx,{id:'voice-offset',label:'Offset',unit:'s',step:0.05,min:0,max:Math.max(0.05,Number(item.duration)||0.05)},()=>g().voice.offset,(value,phase)=>ctx.edit(s=>{(statePath==='glb'?s.glb:statePath==='genesis'?s.genesis:s.daz).voice.offset=Number(value)||0},phase),{places:2}),
+      h('div','line',span('line-label','Loop audio'),toggle('Loop recorded audio',g().voice.loop===true,on=>ctx.edit(s=>{(statePath==='glb'?s.glb:statePath==='genesis'?s.genesis:s.daz).voice.loop=on},'commit',{panel:true}))),
       div('line-actions',
-        button('Play with clip',()=>ctx.edit(s=>{(statePath==='glb'?s.glb:s.genesis).motion.playing=true},'commit',{panel:true}),'Play','secondary fill'),
-        button('Restart voice',()=>ctx.edit(s=>{const root=statePath==='glb'?s.glb:s.genesis;root.voice.offset=0;root.voice.on=true;root.motion.playing=true},'commit',{panel:true}),'RotateCcw','secondary fill'),
-        button('Pause',()=>ctx.edit(s=>{(statePath==='glb'?s.glb:s.genesis).motion.playing=false},'commit',{panel:true}),'Pause','secondary fill'),
+        button('Play with clip',()=>ctx.edit(s=>{(statePath==='glb'?s.glb:statePath==='genesis'?s.genesis:s.daz).motion.playing=true},'commit',{panel:true}),'Play','secondary fill'),
+        button('Restart voice',()=>ctx.edit(s=>{const root=statePath==='glb'?s.glb:statePath==='genesis'?s.genesis:s.daz;root.voice.offset=0;root.voice.on=true;root.motion.playing=true},'commit',{panel:true}),'RotateCcw','secondary fill'),
+        button('Pause',()=>ctx.edit(s=>{(statePath==='glb'?s.glb:statePath==='genesis'?s.genesis:s.daz).motion.playing=false},'commit',{panel:true}),'Pause','secondary fill'),
         button('Remove voice',()=>{
           if(entry){const current=Object.entries(ctx.s.attachments||{}).find(([k])=>'voice_'+ctx.s.attachments[k]?.id===key)}
           const figure=ctx.stage?.figure
           try{ctx.stage.figure?.setVoiceAudio?.(null,null)}catch{}
           if(ctx.voiceUrl){try{URL.revokeObjectURL(ctx.voiceUrl)}catch{};ctx.voiceUrl=null;ctx.voiceLoadedId=null}
-          ctx.edit(s=>{delete s.attachments[key];(statePath==='glb'?s.glb:s.genesis).voice.on=false},'commit',{panel:true})
+          ctx.edit(s=>{delete s.attachments[key];(statePath==='glb'?s.glb:statePath==='genesis'?s.genesis:s.daz).voice.on=false},'commit',{panel:true})
         },'Trash2','link')),
     ]:[info('No recording attached. Import WAV, MP3, OGG or M4A audio to play it with the character clip. The recording is saved in the project and carried in project ZIP exports.')]),
   ],true))
-  const ui=statePath==='glb'?(ctx.glbUi??={}):(ctx.genesisUi??={})
+  const ui=statePath==='glb'?(ctx.glbUi??={}):statePath==='genesis'?(ctx.genesisUi??={}):(ctx.dazUi??={})
   container.append(speechPreview(ctx,ui))
   return container
 }

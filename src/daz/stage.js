@@ -84,7 +84,21 @@ export async function createDazStage(host,body,{panOnDrag=false}={}){
   scene.add(figure.group)
 
   let state,appearance,ready=false,baseDistance=5,cameraState,cropDepth=0,cropGate=0,lensFar=camera.far
-  let preview=null,orbitFrame=0
+  let preview=null,orbitFrame=0,loopFrame=0,lastTick=0
+  const live=()=>!!(figure.animating||figure.voicePlaying)
+  function syncLoop(){
+    const active=ready&&live()
+    if(active&&!loopFrame){lastTick=0;loopFrame=requestAnimationFrame(tick)}
+    else if(!active&&loopFrame){cancelAnimationFrame(loopFrame);loopFrame=0}
+  }
+  function tick(now){
+    loopFrame=0
+    if(!live())return
+    const dt=lastTick?Math.min(.1,(now-lastTick)/1000):0
+    lastTick=now
+    if(figure.step(dt)){if(state)state.joints=figure.jointPositions();render()}
+    if(live())loopFrame=requestAnimationFrame(tick)
+  }
   const viewport=host.classList.contains('canvas-host')?host.parentElement:null
   const onRender=new Set(),onUpdate=new Set()
 
@@ -233,6 +247,7 @@ export async function createDazStage(host,body,{panOnDrag=false}={}){
     ready=true
     if(fit)frame()
     else render()
+    syncLoop()
   }
   function previewSurface(){}
   async function compare(){/* comparison is not available for the DAZ bridge engine */}
@@ -241,6 +256,7 @@ export async function createDazStage(host,body,{panOnDrag=false}={}){
     if(!state||!appearance)return
     figure.update(state,appearance)
     if(framing())frame();else render()
+    syncLoop()
   }
   figure.onCharacterError=error=>{
     console.error('DAZ bridge character failed to load',error)
@@ -269,7 +285,7 @@ export async function createDazStage(host,body,{panOnDrag=false}={}){
     setProjection,setLens,setOptics,setCropDepth,padding,frame,render,update,previewSurface,compare,
     clearComparison(){},
     dispose(){
-      cancelAnimationFrame(orbitFrame)
+      cancelAnimationFrame(orbitFrame);cancelAnimationFrame(loopFrame);loopFrame=0
       viewport?.classList.remove('camera-gate');host.style.removeProperty('--gate')
       observer.disconnect();orbit.dispose();onRender.clear();onUpdate.clear()
       figure.dispose()

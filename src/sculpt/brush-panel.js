@@ -5,7 +5,7 @@ import {button,button as btn,div,info,section,slider,span,toggle,pressed,attr} f
 const chip=(label,active,action)=>pressed(btn(label,action,'','chip'),active)
 
 function countPoints(ctx,statePath){
-  const root=statePath==='glb'?ctx.s.glb:ctx.s.genesis
+  const root=statePath==='glb'?ctx.s.glb:statePath==='genesis'?ctx.s.genesis:ctx.s.daz
   return root?.meshSculpt?.points?.length||0
 }
 
@@ -29,7 +29,7 @@ export function meshSculptSection(ctx,statePath){
     slider(ctx,{id:'sculpt-radius',label:'Brush radius',unit:'m',step:0.001,min:0.004,max:0.05},()=>ui.radius,(value)=>ui.radius=Number(value)||0.018,{places:3}),
     slider(ctx,{id:'sculpt-strength',label:'Brush strength',unit:'',step:0.05,min:0.05,max:1},()=>ui.strength,(value)=>ui.strength=Number(value)||0.35,{places:2}),
     div('line-actions',chip('Inflate',ui.mode!=='deflate',()=>{ui.mode='inflate';ctx.panel(true)}),chip('Deflate',ui.mode==='deflate',()=>{ui.mode='deflate';ctx.panel(true)}),pointsLabel),
-    button('Clear mesh sculpt',()=>ctx.edit(s=>{(statePath==='glb'?s.glb:s.genesis).meshSculpt={points:[]}},'commit',{panel:true}),'RotateCcw','secondary fill'),
+    button('Clear mesh sculpt',()=>ctx.edit(s=>{(statePath==='glb'?s.glb:statePath==='genesis'?s.genesis:s.daz).meshSculpt={points:[]}},'commit',{panel:true}),'RotateCcw','secondary fill'),
   ],true,'', 'freehand')
 
   if(ui.enabled&&figure?.sculptAt&&canvas){
@@ -67,7 +67,7 @@ export function meshSculptSection(ctx,statePath){
       event.preventDefault();event.stopPropagation()
       try{canvas.releasePointerCapture?.(event.pointerId)}catch{}
       const points=figure.sculptPoints?.()||[]
-      if(points.length)ctx.edit(s=>{(statePath==='glb'?s.glb:s.genesis).meshSculpt={points}},'commit',{panel:true})
+      if(points.length)ctx.edit(s=>{(statePath==='glb'?s.glb:statePath==='genesis'?s.genesis:s.daz).meshSculpt={points}},'commit',{panel:true})
       else ctx.refresh?.()
     }
     canvas.addEventListener('pointerdown',down,opts)
