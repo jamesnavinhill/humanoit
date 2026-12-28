@@ -84,6 +84,91 @@ export async function createGlbStage(host,body,{panOnDrag=false}={}){
 
   let state,appearance,ready=false,baseDistance=5,cameraState,cropDepth=0,cropGate=0,lensFar=camera.far
   let preview=null,orbitFrame=0,loopFrame=0,lastTick=0
+  // X-ray rig overlay: one point per anatomically placed bone origin and a
+  // line to its parent bone. Virtual helper bones resting at the origin
+  // (armature root, hip group, lower-face group) are skipped so the drawing
+  // shows the skeleton, not hierarchy quirks. Never exported.
+  let rigOverlay=null,rigEnabled=false
+  function disposeRigOverlay(){
+    if(!rigOverlay)return
+    scene.remove(rigOverlay.lines);scene.remove(rigOverlay.joints)
+    rigOverlay.lineGeometry.dispose();rigOverlay.lineMaterial.dispose()
+    rigOverlay.jointGeometry.dispose();rigOverlay.jointMaterial.dispose()
+    rigOverlay=null
+  }
+  function updateRigOverlay(){
+    if(!rigOverlay)return
+    figure.group.updateMatrixWorld(true)
+    const {bones,pairs,world,linePositions,jointPositions,lineGeometry,jointGeometry}=rigOverlay
+    for(let i=0;i<bones.length;i++){
+      const e=bones[i].matrixWorld.elements
+      world[i*3]=e[12];world[i*3+1]=e[13];world[i*3+2]=e[14]
+    }
+    let jointsCount=0
+    for(let i=0;i<bones.length;i++){
+      if(world[i*3+1]<=0.02)continue
+      jointPositions[jointsCount*3]=world[i*3];jointPositions[jointsCount*3+1]=world[i*3+1];jointPositions[jointsCount*3+2]=world[i*3+2]
+      jointsCount++
+    }
+    let lineCount=0
+    for(const [child,parent] of pairs){
+      const cy=world[child*3+1],py=world[parent*3+1]
+      if(cy<=0.02||py<=0.02)continue
+      const dx=world[child*3]-world[parent*3],dy=cy-py,dz=world[child*3+2]-world[parent*3+2]
+      if(dx*dx+dy*dy+dz*dz>0.64)continue
+      linePositions[lineCount*6]=world[child*3];linePositions[lineCount*6+1]=cy;linePositions[lineCount*6+2]=world[child*3+2]
+      linePositions[lineCount*6+3]=world[parent*3];linePositions[lineCount*6+4]=py;linePositions[lineCount*6+5]=world[parent*3+2]
+      lineCount++
+    }
+    jointGeometry.setDrawRange(0,jointsCount)
+    jointGeometry.attributes.position.needsUpdate=true
+    lineGeometry.setDrawRange(0,lineCount*2)
+    lineGeometry.attributes.position.needsUpdate=true
+    rigOverlay.counts={joints:jointsCount,edges:lineCount}
+  }
+  function buildRigOverlay(){
+    disposeRigOverlay()
+    const bones=[];const seen=new Set()
+    figure.group.traverse(node=>{if(node.isBone&&!seen.has(node.uuid)){seen.add(node.uuid);bones.push(node)}})
+    if(!bones.length)return
+    const index=new Map(bones.map((bone,i)=>[bone,i]))
+    const childCount=new Map()
+    for(const bone of bones){
+      if(bone.parent?.isBone&&index.has(bone.parent))childCount.set(index.get(bone.parent),(childCount.get(index.get(bone.parent))||0)+1)
+    }
+    const pairs=[]
+    for(const [i,bone] of bones.entries()){
+      if(!bone.parent?.isBone||!index.has(bone.parent))continue
+      // Group/fan bones (upper face rig, lower face rig, head root) hold many
+      // face bones as children; drawing their edges would be a starburst, not
+      // anatomy. Keep their joint dots, skip those spokes.
+      if((childCount.get(index.get(bone.parent))||0)>10)continue
+      pairs.push([i,index.get(bone.parent)])
+    }
+    const world=new Float32Array(bones.length*3)
+    const linePositions=new Float32Array(pairs.length*6)
+    const lineGeometry=new T.BufferGeometry()
+    lineGeometry.setAttribute('position',new T.BufferAttribute(linePositions,3))
+    const lineMaterial=new T.LineBasicMaterial({color:0xff9f1a,depthTest:false,depthWrite:false,transparent:true,opacity:.94,toneMapped:false})
+    const lines=new T.LineSegments(lineGeometry,lineMaterial)
+    lines.renderOrder=10;lines.frustumCulled=false
+    const jointPositions=new Float32Array(bones.length*3)
+    const jointGeometry=new T.BufferGeometry()
+    jointGeometry.setAttribute('position',new T.BufferAttribute(jointPositions,3))
+    const jointMaterial=new T.PointsMaterial({color:0x0ea5e9,size:6,sizeAttenuation:false,depthTest:false,depthWrite:false,transparent:true,opacity:.96,toneMapped:false})
+    const joints=new T.Points(jointGeometry,jointMaterial)
+    joints.renderOrder=11;joints.frustumCulled=false
+    rigOverlay={bones,pairs,world,linePositions,jointPositions,lineGeometry,lineMaterial,jointGeometry,jointMaterial,lines,joints,counts:{joints:0,edges:0}}
+    scene.add(lines);scene.add(joints)
+    updateRigOverlay()
+  }
+  function setRigOverlay(enabled){
+    rigEnabled=!!enabled
+    if(rigEnabled){if(!rigOverlay)buildRigOverlay()}
+    else disposeRigOverlay()
+    render()
+    return rigEnabled
+  }
   const viewport=host.classList.contains('canvas-host')?host.parentElement:null
   const onRender=new Set(),onUpdate=new Set()
 
@@ -160,6 +245,7 @@ export async function createGlbStage(host,body,{panOnDrag=false}={}){
     syncProjection()
     if(cropDepth)syncCrop()
     camera.updateMatrixWorld()
+    if(rigEnabled&&rigOverlay)updateRigOverlay()
     renderer.render(scene,camera)
     for(const fn of onRender)fn()
   }
@@ -258,6 +344,7 @@ export async function createGlbStage(host,body,{panOnDrag=false}={}){
   figure.onCharacterReady=()=>{
     if(!state||!appearance)return
     figure.update(state,appearance)
+    if(rigEnabled)buildRigOverlay()
     if(framing())frame();else render()
     syncLoop()
   }
@@ -283,6 +370,9 @@ export async function createGlbStage(host,body,{panOnDrag=false}={}){
     floor:{floor:softShadow,refresh(){},destroy(){}},
     light:{activeKey:null,dispose(){},setMood(look){const mood=moods[look?.light]||moods.nocturne;return {bg:mood.bg,deep:mood.deep??1}}},
     onRender,onUpdate,
+    setRigOverlay,
+    get rigOverlay(){return rigEnabled},
+    get rigOverlayCounts(){return rigOverlay?.counts?{...rigOverlay.counts}:null},
     setPreview(draw){preview=draw;if(cropGate)layoutGate()},
     previewPipeline(){return null},
     setProjection,setLens,setOptics,setCropDepth,padding,frame,render,update,previewSurface,compare,
@@ -291,6 +381,7 @@ export async function createGlbStage(host,body,{panOnDrag=false}={}){
       cancelAnimationFrame(orbitFrame);cancelAnimationFrame(loopFrame)
       viewport?.classList.remove('camera-gate');host.style.removeProperty('--gate')
       observer.disconnect();orbit.dispose();onRender.clear();onUpdate.clear()
+      disposeRigOverlay()
       figure.dispose()
       scene.environment?.dispose();softShadow.geometry.dispose();softShadow.material.map?.dispose();softShadow.material.dispose()
       renderer.dispose();renderer.domElement.remove();host.style.background=''

@@ -1439,6 +1439,23 @@ export async function createGlbFigure(body){
     }
   }
 
+  // GLTFLoader fills a morph target without a NORMAL accessor with the base
+  // normal attribute. With relative morph targets that adds the base normal
+  // once per missing target, so weights summing below -1 flip the lighting.
+  // Share one zero delta attribute for every missing normal target instead.
+  function sanitizeMorphNormals(node){
+    const geometry=node.geometry
+    const normals=geometry?.morphAttributes?.normal
+    const base=geometry?.attributes?.normal
+    if(!normals||!base)return
+    let zero=null
+    for(let i=0;i<normals.length;i++){
+      if(normals[i]!==base)continue
+      if(!zero)zero=new THREE.BufferAttribute(new Float32Array(base.count*3),3)
+      normals[i]=zero
+    }
+  }
+
   async function loadCharacter(name,state){
     const info=glbCharacter(name)
     if(!info)throw Error('This character is not in the Local GLB library: '+name)
@@ -1452,6 +1469,7 @@ export async function createGlbFigure(body){
       if(node.isBone){bones.push(node);if(!boneNames.has(node.name))boneNames.add(node.name)}
       if(!node.isMesh)return
       node.castShadow=true;node.receiveShadow=true;node.frustumCulled=false
+      sanitizeMorphNormals(node)
       const base=baseName(node)
       for(const material of [node.material].flat()){
         if(!material)continue
