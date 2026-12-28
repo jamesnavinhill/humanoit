@@ -37,7 +37,7 @@ const curateDir = opt('curate', null)
 const curateList = String(opt('curate-files', [
   'neutral-full', 'shape-a-full', 'shape-b-full', 'face-shape-head', 'smile-head', 'talk-head', 'blink-head',
   'hands-rest', 'hands-curl', 'motion-idle-full', 'motion-walk-full', 'motion-turn-full', 'motion-wave-full', 'rig-full',
-  'head-surprised', 'studio-hair-full', 'studio-head', 'talk-utterance-head', 'ui-shape', 'ui-motion',
+  'head-surprised', 'studio-look-full', 'studio-look-head', 'talk-utterance-head', 'ui-shape', 'ui-motion',
 ].join(','))).split(',').filter(Boolean)
 const date = new Date().toISOString().slice(0, 10)
 const out = join(proofRoot, tag, date)
@@ -428,19 +428,19 @@ await page.waitForTimeout(500)
 await page.evaluate(async () => {
   const a = window.arena
   a.freeze(0)
-  a.setView({motion: {clip: '', playing: false, time: 0}, shade: 'studio', hair: true, details: true, rigOverlay: false})
+  a.setView({motion: {clip: '', playing: false, time: 0}, shade: 'studio', hair: false, details: true, rigOverlay: false})
   await a.edit('character.shape.set', {reset: true}, {rerender: true})
   await a.edit('character.expression.set', {preset: 'Smile', intensity: 1}, {rerender: true})
   a.focus('full', 'front')
   a.refresh()
 })
-await canvasCapture('studio-hair-full', {crop: 'full', width: 1536, height: 1024})
+await canvasCapture('studio-look-full', {crop: 'full', width: 1536, height: 1024})
 await page.evaluate(async () => {
   const a = window.arena
   a.focus('head', 'front')
   a.refresh()
 })
-await canvasCapture('studio-head', {crop: 'head', width: 1024, height: 1024})
+await canvasCapture('studio-look-head', {crop: 'head', width: 1024, height: 1024})
 if (utteranceDir) {
   const {readFile} = await import('node:fs/promises')
   const asset = JSON.parse(await readFile(join(utteranceDir, 'af_sarah.utterance.json'), 'utf8'))
