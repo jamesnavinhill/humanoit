@@ -10,6 +10,7 @@ import {inspectGltf} from '../standards/gltf.js'
 import {buildSparkManifest} from '../standards/spark-export.js'
 import {buildOtioTimeline, validateOtioTimeline} from '../standards/otio.js'
 import {injectVrmExtension} from '../standards/vrm-export.js'
+import {gnmVariantFromMorphNames, gnmBodyVrmPresetWeights} from '../standards/gnm.js'
 import {buildUtteranceAsset, parseOpenFaceFxTrack, sampleUtterance, validateUtteranceAsset} from '../standards/utterance.js'
 import {buildFitRecord, parseGmrParams, validateFitRecord} from '../standards/gmr-fit.js'
 import {lossReport} from '../jobs/manifest.js'
@@ -124,7 +125,9 @@ export function createDeliveryOperations() {
       }),
       handler(args) {
         const document = requireDocument(args)
-        const {json, report} = injectVrmExtension(args.gltf, {humanoid: document.rig?.humanoid ?? {}, meta: {name: args.name ?? document.name}})
+        const morphNames = (args.gltf?.meshes ?? []).flatMap(mesh => mesh.extras?.targetNames ?? [])
+        const variant = gnmVariantFromMorphNames(morphNames)
+        const {json, report} = injectVrmExtension(args.gltf, {humanoid: document.rig?.humanoid ?? {}, meta: {name: args.name ?? document.name}, ...(variant === 'gnm-body' ? {presetWeights: gnmBodyVrmPresetWeights()} : {})})
         return {json, humanoidCount: Object.keys(json.extensions?.VRMC_vrm?.humanoid?.humanBones ?? {}).length, missingBones: report.missing, droppedExpressions: report.dropped, valid: report.validation.ok}
       },
     }),

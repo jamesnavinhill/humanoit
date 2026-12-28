@@ -140,6 +140,29 @@ test('optimizer keeps FLOAT morph deltas instead of truncating them to zero', ()
   assert.equal(binFloat(baked.bytes, bakedJson, bakedJson.meshes[0].primitives[0].attributes.POSITION.bufferView !== undefined ? bakedJson.accessors[bakedJson.meshes[0].primitives[0].attributes.POSITION].bufferView : 0, 0), Math.fround(0.003))
 })
 
+test('VRM exporter binds GNM Body PCA presets for the gnm-body variant', async () => {
+  const gnm = await import('../../src/kernel/standards/gnm.js')
+  const {GNM_BODY_EXPRESSION_PRESETS: BODY} = await import('../../src/kernel/standards/gnm-body-presets.js')
+  const weights = gnm.gnmBodyVrmPresetWeights()
+  const smile = BODY.Smile
+  assert.deepEqual(Object.keys(weights.happy).sort(), Object.keys(smile).sort())
+  assert.equal(weights.happy.GNM_lower_face_region_001, smile.GNM_lower_face_region_001)
+  assert.ok(Object.keys(weights.blink).length >= Object.keys(BODY.EyeBlinkL).length)
+  assert.ok(Object.keys(weights.aa).length > 10)
+  const json = {
+    asset: {version: '2.0'}, scene: 0, scenes: [{nodes: [0]}],
+    nodes: [{name: 'hips'}, {name: 'head', mesh: 0}],
+    meshes: [{name: 'GNM_Body', primitives: [{attributes: {POSITION: 0}, targets: [{POSITION: 1}]}], extras: {targetNames: ['GNM_lower_face_region_001']}, weights: [0]}],
+    accessors: [{componentType: 5126, count: 4, type: 'VEC3'}, {componentType: 5126, count: 4, type: 'VEC3'}],
+    bufferViews: [{buffer: 0, byteLength: 48}, {buffer: 0, byteOffset: 48, byteLength: 48}], buffers: [{byteLength: 96}],
+  }
+  const {extension, dropped} = buildVrmExtension(json, {humanoid: {hips: 'hips', head: 'head'}, presetWeights: weights})
+  const bind = extension.expressions.preset.happy.morphTargetBinds[0]
+  assert.equal(bind.index, 0)
+  assert.equal(bind.weight, smile.GNM_lower_face_region_001)
+  assert.deepEqual(dropped.sort(), ['blink', 'blinkLeft', 'blinkRight'])
+})
+
 test('VRM exporter injects humanoid and preset expression binds', () => {
   const json = {
     asset: {version: '2.0'}, scene: 0, scenes: [{nodes: [0]}],

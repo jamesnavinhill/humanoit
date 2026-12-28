@@ -278,6 +278,41 @@ export const VISEME_TO_BODY_PRESET = Object.freeze({
   U: {Kiss: 0.9},
 })
 
+// VRM 1.0 preset expressions -> GNM Body PCA preset scales. Only presets that
+// exist in the GNM Body space are defined (happy=Smile, angry=Annoyed,
+// surprised=Surprised, blink=both eyelids, and the five vowel visemes); the
+// gnm-body variant has no FACS morphs, so ARKit, tongue and the remaining VRM
+// presets (sad, relaxed, look*) are not defined for it (loss notes in the
+// provider). VRM morphTargetBinds carry per-bind weights, so a whole PCA preset
+// binds directly.
+export const VRM_PRESET_TO_BODY_PRESET = Object.freeze({
+  neutral: {},
+  happy: {Smile: 1},
+  angry: {Annoyed: 1},
+  surprised: {Surprised: 1},
+  blink: {EyeBlinkL: 1, EyeBlinkR: 1},
+  blinkLeft: {EyeBlinkL: 1},
+  blinkRight: {EyeBlinkR: 1},
+})
+
+const VISEME_TO_BODY_VOWEL = [['aa', 'aa'], ['ee', 'E'], ['ih', 'I'], ['oh', 'O'], ['ou', 'U']]
+
+export function gnmBodyVrmPresetWeights() {
+  const expand = spec => {
+    const weights = {}
+    for (const [preset, scale] of Object.entries(spec)) {
+      for (const [morph, value] of Object.entries(GNM_BODY_EXPRESSION_PRESETS[preset] ?? {})) {
+        weights[morph] = (weights[morph] ?? 0) + value * scale
+      }
+    }
+    return weights
+  }
+  const out = {}
+  for (const [name, spec] of Object.entries(VRM_PRESET_TO_BODY_PRESET)) out[name] = expand(spec)
+  for (const [vrm, oculus] of VISEME_TO_BODY_VOWEL) out[vrm] = expand(VISEME_TO_BODY_PRESET[oculus])
+  return out
+}
+
 export function gnmVariantFromMorphNames(names = []) {
   const list = Array.isArray(names) ? names : Object.keys(names ?? {})
   const set = new Set(list)

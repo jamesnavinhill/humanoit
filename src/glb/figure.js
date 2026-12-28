@@ -69,6 +69,7 @@ export async function createGlbFigure(body){
   let mixer=null,actions=new Map(),currentAction=null,currentClip='',wasPlaying=false,finished=false,lastSeek=-1
   let restBones=[],restByBone=new Map(),eyeRig=null,fingerRig=[],toeRig=[],handBones=[],footBones=[],swayTime=0
   let rigRoles={},faceBones={},headRig=null,aliveBones=[]
+let activeHumanoid={}
   let restModelPos=new THREE.Vector3(),restModelScale=new THREE.Vector3(1,1,1),restFootMinY=0,baseMeasure=null,hasIdentityMorphs=false,hasFaceIdentityMorphs=false,hasBodyMorphs=false
   let groundMarkers=[],restGroundY=0,groundLift=0,groundBaseY=0
   let customClipSignature='',customClipMeta=new Map()
@@ -1302,6 +1303,7 @@ export async function createGlbFigure(body){
 
   function applyState(g,look){
     if(!model||!g)return
+    if(g.humanoid&&g.humanoid!==activeHumanoid){activeHumanoid=g.humanoid;captureRigRefs()}
     current=g;lastLook=look
     const morphs=g.morphs||{}
     const extraMorphs=computeFaceMorphWeights(g)
@@ -1350,9 +1352,10 @@ export async function createGlbFigure(body){
   }
 
   function captureRigRefs(){
+    const viaHumanoid=vrm=>{const n=activeHumanoid[vrm];const b=n?model.getObjectByName(n):null;return b&&b.isBone?b:null}
     eyeRig={}
-    for(const side of ['l','r']){
-      const bone=findBone([new RegExp('^'+side+'Eye(_|$)'),new RegExp('^'+side+'_eye$')])
+    for(const [side,vrm] of [['l','leftEye'],['r','rightEye']]){
+      const bone=viaHumanoid(vrm)||findBone([new RegExp('^'+side+'Eye(_|$)'),new RegExp('^'+side+'_eye$')])
       if(bone)eyeRig[side]={
         bone,restLocal:bone.quaternion.clone(),
         parentRestWorld:(bone.parent?.getWorldQuaternion(new THREE.Quaternion()))||new THREE.Quaternion().identity(),
@@ -1364,6 +1367,8 @@ export async function createGlbFigure(body){
       if(/^lHand(_|$)/.test(node.name)||/^rHand(_|$)/.test(node.name)||/^[lr]_hand$/.test(node.name))handBones.push({bone:node})
       if(/^lFoot(_|$)/.test(node.name)||/^rFoot(_|$)/.test(node.name)||/^[lr]_foot$/.test(node.name))footBones.push({bone:node})
     })
+    for(const vrm of ['leftHand','rightHand']){const b=viaHumanoid(vrm);if(b&&!handBones.some(item=>item.bone===b))handBones.push({bone:b})}
+    for(const vrm of ['leftFoot','rightFoot']){const b=viaHumanoid(vrm);if(b&&!footBones.some(item=>item.bone===b))footBones.push({bone:b})}
     const role=(...names)=>findBone(names.map(n=>new RegExp('^(?:'+n+')$')))
     rigRoles={
       head:role('head_091','head'),
@@ -1409,29 +1414,37 @@ export async function createGlbFigure(body){
     }
     fingerRig=[];toeRig=[]
     const wp=bone=>bone.getWorldPosition(new THREE.Vector3())
+    // Finger/toe curl rigs: resolve digits through the VRM humanoid map first
+    // (any mapped skeleton), then fall back to the legacy bone-name patterns.
     const fingerSpecs=[
-      ['Thumb',0.46],['Index',0.6],['Mid',0.62],['Ring',0.64],['Pinky',0.66],
+      ['Thumb',0.46,['ThumbMetacarpal','ThumbProximal','ThumbDistal']],
+      ['Index',0.6,['IndexProximal','IndexIntermediate','IndexDistal']],
+      ['Mid',0.62,['MiddleProximal','MiddleIntermediate','MiddleDistal']],
+      ['Ring',0.64,['RingProximal','RingIntermediate','RingDistal']],
+      ['Pinky',0.66,['LittleProximal','LittleIntermediate','LittleDistal']],
     ]
-    for(const side of ['l','r']){
-      const S=side==='l'?'l':'r',C=side==='l'?'L':'R'
-      const hand=findBone([new RegExp('^'+S+'Hand(_|$)'),new RegExp('^'+S+'_hand$')])
-      const index1=findBone([new RegExp('^'+S+'Index1(_|$)'),new RegExp('^'+S+'_index1$')])
-      const pinky1=findBone([new RegExp('^'+S+'Pinky1(_|$)'),new RegExp('^'+S+'_pinky1$')])
-      if(!hand||!index1||!pinky1)continue
-      const wrist=wp(hand),ip=wp(index1),kp=wp(pinky1)
+    for(const [S,pre] of [['l','left'],['r','right']]){
+      const chains=fingerSpecs.map(([name,angle,rm])=>({name,angle,bones:rm.map(b=>viaHumanoid(pre+b)).filter(Boolean)}))
+      for(const c of chains){
+        if(c.bones.length)continue
+        const lower=c.name.toLowerCase()
+        for(const digit of [1,2,3]){
+          const bone=findBone([
+            new RegExp('^'+S+c.name+digit+'(_|$)'),
+            new RegExp('^'+S+'_'+lower+digit+'$'),
+            new RegExp('^'+S+c.name+digit+'_'),
+          ])
+          if(bone)c.bones.push(bone)
+        }
+      }
+      const indexChain=chains[1].bones,pinkyChain=chains[4].bones
+      const hand=viaHumanoid(pre+'Hand')||findBone([new RegExp('^'+S+'Hand(_|$)'),new RegExp('^'+S+'_hand$')])
+      if(!hand||!indexChain.length||!pinkyChain.length)continue
+      const wrist=wp(hand),ip=wp(indexChain[0]),kp=wp(pinkyChain[0])
       const fwd=_v.copy(ip).add(kp).multiplyScalar(0.5).sub(wrist).normalize().clone()
       const sideAxis=_v2.copy(kp).sub(ip).normalize().clone()
       const palm=sideAxis.clone().cross(fwd).normalize()
-      for(const [name,angle] of fingerSpecs){
-        const chain=[]
-        for(const digit of [1,2,3]){
-          const bone=findBone([
-            new RegExp('^'+S+name+digit+'(_|$)'),
-            new RegExp('^'+S+'_'+name.toLowerCase()+digit+'$'),
-            new RegExp('^'+S+name+digit+'_'),
-          ])
-          if(bone)chain.push(bone)
-        }
+      for(const {name,angle,bones:chain} of chains){
         if(!chain.length)continue
         for(let i=0;i<chain.length;i++){
           const bone=chain[i],p0=wp(bone)
@@ -1448,8 +1461,8 @@ export async function createGlbFigure(body){
           })
         }
       }
-      const foot=findBone([new RegExp('^'+S+'Foot(_|$)'),new RegExp('^'+S+'_foot$')])
-      const toe=findBone([new RegExp('^'+S+'Toe(_|$)'),new RegExp('^'+S+'_toes$')])
+      const foot=viaHumanoid(pre+'Foot')||findBone([new RegExp('^'+S+'Foot(_|$)'),new RegExp('^'+S+'_foot$')])
+      const toe=viaHumanoid(pre+'Toes')||findBone([new RegExp('^'+S+'Toe(_|$)'),new RegExp('^'+S+'_toes$')])
       if(foot&&toe){
         const dir=wp(toe).sub(wp(foot)).normalize()
         const axis=dir.cross(DOWN_AXIS).normalize()
@@ -1461,7 +1474,6 @@ export async function createGlbFigure(body){
       }
     }
   }
-
   // Auto-detect garments from the common Cloth_* convention and, for generic
   // third-party GLBs, from reasonable clothing mesh/material words (tops,
   // dresses, bottoms, footwear, outerwear, accessories).
@@ -1631,6 +1643,7 @@ export async function createGlbFigure(body){
     group.add(model)
     model.updateMatrixWorld(true)
     captureRestBones()
+    activeHumanoid=state?.humanoid??{}
     captureRigRefs()
     hasIdentityMorphs=morphNames.some(key=>key.startsWith('GNM_Identity_'))
     hasFaceIdentityMorphs=morphNames.some(key=>key.startsWith('GNM_Identity_face_'))
@@ -1739,6 +1752,7 @@ export async function createGlbFigure(body){
     group.removeFromParent();group.clear()
   }
 
+  figure.rigRefs=()=>({fingers:fingerRig.length,toes:toeRig.length,hands:handBones.length,feet:footBones.length,eyes:Object.keys(eyeRig||{}).length,humanoid:Object.keys(activeHumanoid).length,roles:Object.keys(rigRoles).filter(k=>rigRoles[k]).length})
   figure.jointPositions=()=>{if(model)model.updateMatrixWorld(true);return jointPositions()}
   figure.sculptAt=(camera,x,y,options)=>sculptTool?.sculptAt(camera,x,y,options)||null
   figure.sculptPoints=()=>sculptTool?.points()||[]

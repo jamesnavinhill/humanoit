@@ -59,7 +59,7 @@ function nodeIndexByName(json, name) {
 // (character document rig.humanoid). Expressions bind by morph target index
 // on every mesh that carries the target, so duplicated head meshes deform
 // together.
-export function buildVrmExtension(json, {humanoid = {}, meta = {}, expressions = VRM_EXPRESSION_PRESETS, lookAt = true} = {}) {
+export function buildVrmExtension(json, {humanoid = {}, meta = {}, expressions = VRM_EXPRESSION_PRESETS, lookAt = true, presetWeights = VRM_PRESET_TO_GNM} = {}) {
   const humanBones = {}
   const missing = []
   for (const bone of VRM1_HUMANOID_BONES) {
@@ -87,7 +87,7 @@ export function buildVrmExtension(json, {humanoid = {}, meta = {}, expressions =
   const preset = {}
   const dropped = []
   for (const name of expressions) {
-    const weights = VRM_PRESET_TO_GNM[name] ?? {}
+    const weights = presetWeights[name] ?? {}
     const binds = []
     for (const [morph, weight] of Object.entries(weights)) {
       for (const location of targetLocations.get(morph) ?? []) binds.push({index: location.index, node: location.node, weight})

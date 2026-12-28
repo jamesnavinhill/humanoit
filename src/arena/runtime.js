@@ -210,6 +210,7 @@ export async function createArenaRuntime({host, document, view, onTick}) {
     return {
       ...base,
       character: characterId,
+      humanoid: currentDocument?.rig?.humanoid ?? {},
       morphs: resolved.weights,
       body: {dials: {}, volume: {}, sculpt: resolved.posture ? {posture: resolved.posture} : {}, blend: 1, apply: true},
       face: {
