@@ -1,6 +1,9 @@
 import {prepareAtlas} from '../head/tissue/atlas/index.js'
 import {directLibrary} from '../platform/library-cache.js'
 import {addGarmentPreset} from '../clothing/atelier.js'
+import {GLB_TABS} from '../glb/controls.js'
+import {GENESIS_TABS} from '../genesis/controls.js'
+import {DAZ_TABS} from '../daz/controls.js'
 import {starter} from '../content/starter.js'
 import {hasClothing} from '../clothing/visibility.js'
 import {skinLibrary} from '../skin/parameters.js'
@@ -53,7 +56,10 @@ const requestedFile=query.get('project')
 const params=requestedFile?new URLSearchParams([...query].filter(([key])=>['tab','tool','motion','precision'].includes(key))):query
 // Reload linked presets in this tab until Save or Open.
 const preview=!requestedFile&&history.state?.presetPreview
-const validTab=(tab,s)=>['Body','Style','Clothing','Pose'].includes(tab)||s.engine==='epic'&&['Face','Eyes','Hair','Hands','Feet','Dynamics','Animation'].includes(tab)
+const genesisTabs=GENESIS_TABS
+const dazTabs=DAZ_TABS
+const glbTabs=GLB_TABS
+const validTab=(tab,s)=>s.engine==='glb'?glbTabs.includes(tab):s.engine==='daz'?dazTabs.includes(tab):s.engine==='genesis'?genesisTabs.includes(tab):['Body','Style','Clothing','Pose'].includes(tab)||s.engine==='epic'&&['Face','Eyes','Hair','Hands','Feet','Dynamics','Animation'].includes(tab)
 const cropFor=tab=>({Face:'head',Eyes:'eyes',Hair:'head',Hands:'hands',Feet:'feet'})[tab]||'full'
 const ctx={
   measurements:measurementPreview(),
@@ -190,7 +196,7 @@ const ctx={
       // Pose gestures move the fitted skeleton. Keep the identity cache
       // intact and carry clothing with the skin until the final contact fit.
       const pose=posing(ctx)||(ctx.tab==='Hands'||ctx.tab==='Feet')&&ctx.sub==='Pose'
-      const bodyEditing=scene&&!end&&(pose||ctx.s.engine==='epic'&&modeling)&&!ctx.motion.active&&!ctx.motion.dynamic
+      const bodyEditing=scene&&!end&&ctx.s.engine==='epic'&&(pose||modeling)&&!ctx.motion.active&&!ctx.motion.dynamic
       if(!bodyEditing){ctx.bodyPreview=null;ctx.measurements.cancel()}
       else{
         if(!ctx.bodyPreview||first){
@@ -418,6 +424,50 @@ const ctx={
       return true
     })
   },
+  async refreshDazBridge(){
+    const {dazStatus,dazManifest,resetDazAssets}=await import('../daz/assets.js')
+    const {setDazLibrary,dazIds,dazName}=await import('../daz/library.js')
+    resetDazAssets()
+    try{
+      const [status,manifest]=await Promise.all([dazStatus(),dazManifest()])
+      setDazLibrary(status,manifest)
+      const root=ctx.runtime?.root
+      if(root?.engine==='daz'){
+        root.status=status;root.manifest=manifest
+        root.characters=dazIds();root.presets=dazIds()
+        root.names=Object.fromEntries(root.characters.map(id=>[id,dazName(id)||id]))
+      }
+      if(ctx.s.engine==='daz'&&!ctx.s.daz?.character&&root?.characters?.length){
+        const id=root.characters[0]
+        await ctx.loadCard(id,false)
+      }else{
+        ctx.dom?.library?.()
+        ctx.notify?.('DAZ character bridge refreshed.')
+      }
+    }catch(error){ctx.notify?.(error.message,true)}
+  },
+  async refreshGlbLibrary(){
+    const {glbStatus,glbManifest,resetGlbAssets}=await import('../glb/assets.js')
+    const {setGlbLibrary,glbIds,glbName}=await import('../glb/library.js')
+    resetGlbAssets()
+    try{
+      const [status,manifest]=await Promise.all([glbStatus(),glbManifest()])
+      setGlbLibrary(status,manifest)
+      const root=ctx.runtime?.root
+      if(root?.engine==='glb'){
+        root.status=status;root.manifest=manifest
+        root.characters=glbIds();root.presets=glbIds()
+        root.names=Object.fromEntries(root.characters.map(id=>[id,glbName(id)||id]))
+      }
+      if(ctx.s.engine==='glb'&&!ctx.s.glb?.character&&root?.characters?.length){
+        const id=root.characters[0]
+        await ctx.loadCard(id,false)
+      }else{
+        ctx.dom?.library?.()
+        ctx.notify?.('Local GLB character library refreshed.')
+      }
+    }catch(error){ctx.notify?.(error.message,true)}
+  },
   cacheClothPreview(id,drape){
     const row=ctx.saved.find(project=>project.id===ctx.saveId)
     cacheClothPreview(row,id,drape).catch(e=>console.warn('Could not cache the cloth preview.',e))
@@ -479,7 +529,7 @@ const ctx={
   },
   async downloadProject(state=ctx.snapshot(true)){
     if(!await confirmHairExport(state.look?.groom,undefined,state.attachments?.groom?.id).catch(e=>{ctx.error(e);return false}))return false
-    return ctx.task('Packing project…',async()=>download(await bundle(state),projectFilename(state),'application/zip'))
+    return ctx.task('Packing project…',async()=>download(await bundle(state),projectFilename(state),'application/zip',{covered:state.engine==='epic'}))
   },
   async importDocument(file){
     return ctx.task('Importing '+file.name+'…',async()=>{
@@ -692,6 +742,7 @@ const ctx={
     ctx.repaint()
   },
   markerList(){
+    if(!ctx.body?.head)return []
     return ctx.sub==='Sculpt'?ctx.body.head.markers(ctx.s.head):ctx.body.head.gizmos
   },
   markerLimits(mark,field,i,sculpt=ctx.sub==='Sculpt'){
@@ -816,12 +867,26 @@ export async function start(choice){
   }
   try{
     ctx.saved=await listProjects().catch(()=>[])
+    // Hydrate bridged DAZ characters before saved projects and presets resolve.
+    await Promise.all([
+      import('../daz/assets.js').then(async({dazStatus,dazManifest})=>{
+        const [status,manifest]=await Promise.all([dazStatus(),dazManifest()])
+        const {setDazLibrary}=await import('../daz/library.js')
+        setDazLibrary(status,manifest)
+      }),
+      import('../glb/assets.js').then(async({glbStatus,glbManifest})=>{
+        const [status,manifest]=await Promise.all([glbStatus(),glbManifest()])
+        const {setGlbLibrary}=await import('../glb/library.js')
+        setGlbLibrary(status,manifest)
+      }),
+    ]).catch(()=>{})
     const workspace=choice||(requestedFile?{file:requestedFile}:previousWorkspace())
     const record=workspace?.id?ctx.saved.find(row=>row.id===workspace.id):workspace?null:lastSavedProject(ctx.saved)
     const prev=record?.state
     let origin
     const key=params.get('source')==='creator'?'neutral':params.get('preset')||choice?.preset||preview?.key
-    const engine=(params.get('engine')||choice?.engine||preview?.engine||(!key&&(workspace?.engine||prev?.engine)))==='momentum'?'momentum':'epic'
+    const requestedEngine=params.get('engine')||choice?.engine||preview?.engine||(!key&&(workspace?.engine||prev?.engine))
+    const engine=requestedEngine==='momentum'?'momentum':requestedEngine==='genesis'?'genesis':requestedEngine==='daz'?'daz':requestedEngine==='glb'?'glb':'epic'
     // Engine progress ends before the project, materials and viewport are ready.
     const data=await engineFor(engine,f=>advance(Math.round(5+70*f),f>.59?'Preparing face and rig…':'Reading body model…'))
     advance(80,'Opening project…')
@@ -897,7 +962,7 @@ export async function start(choice){
     }
     params.delete('eyeSurfaces')
     const pose=params.get('pose')
-    if(pose&&Object.hasOwn(data.root.poses,pose)){
+    if(pose&&data.root.poses&&Object.hasOwn(data.root.poses,pose)){
       if(study&&pose!==state.pose)delete state.viewpoint
       state.pose=pose
     }

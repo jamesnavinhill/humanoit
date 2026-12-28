@@ -1,7 +1,7 @@
 import {web} from '../platform/host.js'
 import {validHairstyle,hairstyleBytes} from '../platform/hairstyles.js'
 import {presetPreview} from '../epic/package-reader.js'
-import {bodyPreset,names,presetsFor,engines} from './studio-presets.js'
+import {bodyPreset,presetsFor,engines,presetLabel} from './studio-presets.js'
 import {listProjects} from './project-library.js'
 
 const base='/api/humanoit/projects'
@@ -76,10 +76,18 @@ export function recordVisit(origin){
 
 // Resolve optional thumbnail URLs only after the workspace has mounted its package reader.
 import {migratedURL} from '../character/compatibility.js'
+import {genesisFileUrl} from '../genesis/assets.js'
+import {dazFileUrl} from '../daz/assets.js'
+import {dazCharacter} from '../daz/library.js'
+import {glbFileUrl} from '../glb/assets.js'
+import {glbCharacter} from '../glb/library.js'
 export const presetThumbnail=(id,engine)=>engine==='epic'?
-  bodyPreset(id)?.thumb??(id==='asian'?migratedURL('petite.jpg'):null)??presetPreview('epic-'+id):'./thumbs/'+engine+'-'+id+'.jpg'
+  bodyPreset(id)?.thumb??(id==='asian'?migratedURL('petite.jpg'):null)??presetPreview('epic-'+id):engine==='genesis'?
+    genesisFileUrl('thumbs/'+id+'.png'):engine==='daz'?
+    (dazCharacter(id)?.thumb?dazFileUrl(id,'thumb.png'):null):engine==='glb'?
+    (glbCharacter(id)?.thumb?glbFileUrl(id,'thumb.png'):null):'./thumbs/'+engine+'-'+id+'.jpg'
 const templates=()=>Object.keys(engines).flatMap(engine=>presetsFor(engine).map(preset=>({
-  engine,preset,name:names[preset],thumb:presetThumbnail(preset,engine),
+  engine,preset,name:presetLabel(preset),thumb:presetThumbnail(preset,engine),
   path:engines[engine]+(engine==='epic'?' · Full character':' · Body and pose')
 })))
 export async function catalog(source='recent'){

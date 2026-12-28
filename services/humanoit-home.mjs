@@ -32,6 +32,8 @@ export function humanoitPaths({env=process.env,home=homedir(),platform=process.p
   }
   const privateAssets=at('PrivateAssets')
   const state=path.join(privateAssets,'Companion')
+  const packages=path.join(privateAssets,'Packages')
+  const companionPackages=path.join(state,'Packages')
   return {
     root,
     releases:at('Companion'),
@@ -42,7 +44,9 @@ export function humanoitPaths({env=process.env,home=homedir(),platform=process.p
     privateAssets,
     epic:env.HUMANOIT_EPIC_ROOT||path.join(privateAssets,'Epic'),
     // Developer pack used by the editor's dev server and package scripts.
-    models:env.HUMANOIT_PACKAGES_ROOT||path.join(privateAssets,'Packages'),
+    // Without an explicit override or legacy mount, read the packages
+    // Companion installs by default so any launch method finds them.
+    models:env.HUMANOIT_PACKAGES_ROOT||(exists(packages)||!exists(companionPackages)?packages:companionPackages),
     speech:path.join(privateAssets,'Speech'),
     motion:path.join(privateAssets,'Motion'),
     sourceModels:path.join(privateAssets,'Models'),

@@ -1,5 +1,8 @@
 import {localPackages} from './services/package-service.mjs'
 import {localCharacter} from './services/epic-local.mjs'
+import {genesisService} from './services/genesis-service.mjs'
+import {dazService} from './services/daz-service.mjs'
+import {glbService} from './services/glb-service.mjs'
 import {localMotion} from './services/motion-local.mjs'
 import {projects} from './services/projects.mjs'
 import {wizardService} from './services/wizard.mjs'
@@ -22,6 +25,24 @@ const cacheKey=/^\d{1,5}$/.test(port)?port:String(devPort)
 function coffeeServer(server){
   server.middlewares.use(coffeeRoutes())
 }
+// A browser that opened a static web build on this origin keeps its pack
+// service worker, which answers the dev backend's package routes with 403.
+// The dev backend has no worker, so serve a self-retiring one in its place.
+const retireWorkerSource=`self.addEventListener('install',()=>self.skipWaiting())
+self.addEventListener('activate',event=>event.waitUntil((async()=>{
+  await self.registration.unregister()
+  for(const client of await self.clients.matchAll({type:'window'}))client.navigate(client.url)
+})()))`
+function retireWebWorker(){
+  const serve=(req,res,next)=>{
+    if((req.url||'').split('?')[0]!=='/pack-worker.js')return next()
+    res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-store','Service-Worker-Allowed':'/'})
+    res.end(retireWorkerSource)
+  }
+  return {name:'humanoit-retire-web-worker',
+    configureServer(server){server.middlewares.use(serve)},
+    configurePreviewServer(server){server.middlewares.use(serve)}}
+}
 export default defineConfig(async ({mode,command})=>{
   const web=mode==='web'
   const isolated=mode==='petite'
@@ -32,7 +53,7 @@ export default defineConfig(async ({mode,command})=>{
     profile=await loadProfile(undefined,{profileOnly:process.env.HUMANOIT_PROFILE_ONLY==='1'})
   }
   const plugins=isolated?[await (await import('./scripts/character-runtime/isolated.mjs')).localModelOnly(process.env.HUMANOIT_HOME)]:web?[webAssets()]:profile?.profileOnly?[localCharacter(profile)]:
-    [localCharacter(profile),localPackages(profile),apiKeys,wizardService,projects,localMotion,hairService,clothService,lipService,voiceService]
+    [retireWebWorker(),localCharacter(profile),localPackages(profile),genesisService,dazService,glbService,apiKeys,wizardService,projects,localMotion,hairService,clothService,lipService,voiceService]
   if(command==='serve'&&(isolated||web)&&process.env.HUMANOIT_HOME){
     const {libraryPreview}=await import('./services/library-preview.mjs')
     if(web)plugins.push(await (await import('./scripts/character-runtime/isolated.mjs')).localModelOnly(process.env.HUMANOIT_HOME,true))
@@ -60,7 +81,7 @@ export default defineConfig(async ({mode,command})=>{
       {name:'humanoit-coffee',configureServer:coffeeServer,configurePreviewServer:coffeeServer}],
     // Prebundle the lazy wizard’s development JSX runtime so the first open
     // cannot trigger a second Vite optimization and reload the active editor.
-    optimizeDeps:{include:['react','react-dom','react-dom/client','react/jsx-runtime','react/jsx-dev-runtime','lucide-react','clsx','tailwind-merge','three','three/addons/loaders/GLTFLoader.js','three/addons/loaders/OBJLoader.js','three/addons/loaders/DRACOLoader.js','three/addons/libs/meshopt_decoder.module.js','three/addons/controls/OrbitControls.js','three/addons/exporters/GLTFExporter.js','three/addons/exporters/OBJExporter.js','fflate','lucide','meshoptimizer/meshopt_simplifier.module.js','three-mesh-bvh']},
+    optimizeDeps:{include:['react','react-dom','react-dom/client','react/jsx-runtime','react/jsx-dev-runtime','lucide-react','clsx','tailwind-merge','three','three/addons/loaders/GLTFLoader.js','three/addons/loaders/OBJLoader.js','three/addons/loaders/DRACOLoader.js','three/addons/libs/meshopt_decoder.module.js','three/addons/controls/OrbitControls.js','three/addons/environments/RoomEnvironment.js','three/addons/exporters/GLTFExporter.js','three/addons/exporters/OBJExporter.js','fflate','lucide','meshoptimizer/meshopt_simplifier.module.js','three-mesh-bvh']},
     server:{hmr:false,host:'127.0.0.1',port:devPort,strictPort:true,
       watch:{ignored:['**/output/**','**/tmp/hair-research/**']},
       // Local model assets, portraits and research output are never editor resources.

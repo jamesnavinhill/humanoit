@@ -1,0 +1,186 @@
+// Humanoit DAZ character bridge - Daz Studio exporter.
+// Headless (Humanoit CLI): App.scriptArgs = outDir, name, presetDuf|-, rulesFile|-, figureName|-
+// Interactive (Daz Studio Scripts menu): exports the selected/first figure to the default inbox.
+(function(){
+  var DEFAULT_INBOX = "@@DAZ_BRIDGE_INBOX@@";
+  var interactive = App.showPrompts();
+  var args = App.scriptArgs || [];
+  function arg(i){ return args.length > i ? String(args[i]) : ""; }
+  function safe(fn, fallback){ try { return fn(); } catch(e){ return fallback; } }
+  function jsonString(value){
+    var s = String(value == null ? "" : value);
+    var out = '"';
+    for(var i=0;i<s.length;i++){
+      var c = s.charAt(i);
+      if(c === '\\') out += '\\\\';
+      else if(c === '"') out += '\\"';
+      else if(c === '\n') out += '\\n';
+      else if(c === '\r') out += '\\r';
+      else if(c === '\t') out += '\\t';
+      else out += c;
+    }
+    return out + '"';
+  }
+  function jsonList(list){
+    var out = [];
+    for(var i=0;i<list.length;i++) out.push(jsonString(list[i]));
+    return '[' + out.join(',') + ']';
+  }
+  function writeText(path, text){
+    var f = new DzFile(path);
+    if(!f.open(DzFile.WriteOnly | DzFile.Text)) return false;
+    f.write(text); f.close(); return true;
+  }
+  function readText(path){
+    var f = new DzFile(path);
+    if(!f.open(DzFile.ReadOnly | DzFile.Text)) return null;
+    var text = String(f.read()); f.close(); return text;
+  }
+  function slug(value){
+    var s = String(value || '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '').toLowerCase();
+    return s.slice(0, 40) || 'character';
+  }
+  function timestamp(){
+    var d = new Date();
+    function p(n){ return (n < 10 ? '0' : '') + n; }
+    return '' + d.getFullYear() + p(d.getMonth()+1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds());
+  }
+  function finish(outDir, ok, error){
+    if(!ok && outDir) writeText(outDir + '/error.txt', String(error || 'DAZ bridge export failed.'));
+    if(!interactive) App.quit();
+  }
+  var outDir = null;
+  try {
+    var figureName = arg(4);
+    var preset = arg(2);
+    var rulesFile = arg(3);
+    if(args.length > 0 && arg(0)){
+      outDir = arg(0);
+      var d = new DzDir(outDir);
+      if(!d.exists()) d.mkpath(outDir);
+    }
+    // Interactive runs load into an existing scene; CLI runs load the preset.
+    if(!interactive ? (preset && preset !== "-") : (preset && preset !== "-" && args.length > 0)){
+      var merge = interactive;
+      var loaded = App.getContentMgr().openNativeFile(preset, merge);
+      if(!loaded) throw Error('Daz Studio could not load ' + preset);
+    }
+    var figure = null;
+    var selected = safe(function(){ return Scene.getPrimarySelection(); }, null);
+    if(selected){
+      var walk = selected;
+      for(var depth=0; walk && depth < 8; depth++){
+        if(safe(function(){ return walk.className(); }, '') === 'DzFigure'){ figure = walk; break; }
+        walk = safe(function(){ return walk.getNodeParent(); }, null);
+      }
+    }
+    if(!figure && figureName && figureName !== '-'){
+      for(var i=0, n=Scene.getNumNodes(); i<n; i++){
+        var node = Scene.getNode(i);
+        if(safe(function(){ return node.className(); }, '') === 'DzFigure' &&
+          (safe(function(){ return node.name; }, '') === figureName || safe(function(){ return node.label; }, '') === figureName)){ figure = node; break; }
+      }
+    }
+    if(!figure){
+      var bestMods = -1;
+      for(var j=0, count=Scene.getNumNodes(); j<count; j++){
+        var candidate = Scene.getNode(j);
+        if(safe(function(){ return candidate.className(); }, '') !== 'DzFigure') continue;
+        var ob = safe(function(){ return candidate.getObject(); }, null);
+        if(!ob) continue;
+        var mods = safe(function(){ return ob.getNumModifiers(); }, 0);
+        if(mods > bestMods){ bestMods = mods; figure = candidate; }
+      }
+    }
+    if(!figure) throw Error('No figure is loaded in Daz Studio. Load a character and try again.');
+    // Extra presets (materials, hair, clothing) merge onto the figure in order.
+    if(args.length > 5){
+      safe(function(){ figure.select(); }, null);
+      for(var extra=5; extra<args.length; extra++){
+        var extraPath = String(args[extra]);
+        if(extraPath && extraPath !== '-'){
+          var merged = App.getContentMgr().openNativeFile(extraPath, true);
+          if(!merged) throw Error('Daz Studio could not merge ' + extraPath);
+        }
+      }
+    }
+    var figureLabel = safe(function(){ return figure.name; }, 'figure');
+    var name = arg(1);
+    if(!name || name === '-') name = figureLabel;
+    if(!outDir){
+      var base = DEFAULT_INBOX;
+      if(!base || base.indexOf('@@') === 0) throw Error('Install the bridge menu script with node scripts/daz-bridge.mjs install-script, or export from the Humanoit CLI.');
+      outDir = base + '/' + slug(name) + '-' + timestamp();
+      var inboxDir = new DzDir(outDir);
+      if(!inboxDir.exists()) inboxDir.mkpath(outDir);
+    }
+    var meshNames = [];
+    for(var k=0, total=Scene.getNumNodes(); k<total; k++){
+      var meshNode = Scene.getNode(k);
+      var object = safe(function(){ return meshNode.getObject(); }, null);
+      if(!object) continue;
+      if(safe(function(){ return meshNode.isVisible(); }, true)) meshNames.push(safe(function(){ return meshNode.name; }, 'mesh'));
+    }
+    var rules = [];
+    if(rulesFile && rulesFile !== '-'){
+      var rawRules = readText(rulesFile);
+      if(rawRules){
+        var lines = rawRules.split(/\r?\n/);
+        for(var r=0;r<lines.length;r++){
+          var rule = lines[r].replace(/^\s+|\s+$/g, '');
+          if(rule && rule.charAt(0) !== '#') rules.push(rule);
+        }
+      }
+    }
+    var exporter = App.getExportMgr().findExporterByClassName("DzFbxExporter");
+    if(!exporter) throw Error('Daz Studio FBX exporter is unavailable.');
+    var settings = new DzFileIOSettings();
+    exporter.getDefaultOptions(settings);
+    settings.setBoolValue("doSelected", false);
+    settings.setBoolValue("doVisible", true);
+    settings.setBoolValue("doFigures", true);
+    settings.setBoolValue("doProps", false);
+    settings.setBoolValue("doLights", false);
+    settings.setBoolValue("doCameras", false);
+    settings.setBoolValue("doAnims", false);
+    settings.setBoolValue("doMorphs", rules.length > 0);
+    if(rules.length > 0){
+      var ruleLines = [];
+      for(var q=0;q<rules.length;q++){ ruleLines.push(rules[q]); ruleLines.push('Export'); }
+      settings.setStringValue("rules", ruleLines.join('\n'));
+    }
+    settings.setStringValue("format", "FBX 2014 -- Binary");
+    settings.setBoolValue("doEmbed", false);
+    settings.setBoolValue("doCopyTextures", true);
+    settings.setBoolValue("doMergeClothing", true);
+    settings.setBoolValue("degradedSkinning", true);
+    settings.setBoolValue("degradedScaling", true);
+    settings.setBoolValue("doSubD", false);
+    settings.setBoolValue("doCollapseUVTiles", false);
+    settings.setIntValue("RunSilent", 1);
+    var fbxPath = outDir + '/character.fbx';
+    var result = exporter.writeFile(fbxPath, settings);
+    safe(function(){ exporter.deleteLater(); }, null);
+    var check = new DzFile(fbxPath);
+    var ok = check.open(DzFile.ReadOnly);
+    if(ok) check.close();
+    if(!ok) throw Error('Daz Studio FBX export failed (result ' + result + ').');
+    var presetName = (preset && preset !== '-') ? preset.split(/[\\\/]/).pop() : null;
+    var meta = '{' +
+      '"bridge":1,"version":1,' +
+      '"name":' + jsonString(name) + ',' +
+      '"figure":' + jsonString(figureLabel || figureName || 'figure') + ',' +
+      '"preset":' + (presetName ? jsonString(presetName) : 'null') + ',' +
+      '"app":"Daz Studio","appVersion":' + jsonString(String(App.version)) + ',' +
+      '"exportedAt":' + jsonString((new Date()).toISOString()) + ',' +
+      '"fbx":"character.fbx","images":"character.images",' +
+      '"morphRules":' + jsonList(rules) + ',' +
+      '"meshes":' + jsonList(meshNames) + ',' +
+      '"interactive":' + (interactive ? 'true' : 'false') +
+      '}';
+    writeText(outDir + '/export.json', meta);
+    finish(outDir, true, null);
+  } catch(e) {
+    finish(outDir, false, e);
+  }
+})();

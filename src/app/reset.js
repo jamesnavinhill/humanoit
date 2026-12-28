@@ -7,6 +7,9 @@ import {materialFiles} from '../studio/material-slots.js'
 import {textureSlots} from '../studio/overrides.js'
 import {responseDefaults} from '../extremities/foot-response.js'
 import {digitControls} from '../extremities/index.js'
+import {resetGenesisPart} from '../genesis/state.js'
+import {resetDazPart} from '../daz/state.js'
+import {resetGlbPart} from '../glb/state.js'
 
 // Undo entries share this object within a project. Saving advances the reset
 // point even for entries made before Save. Opening another project starts a new one.
@@ -48,6 +51,9 @@ const sizes={Hands:['hands'],Feet:['length','feet','instep','ankles']}
 // Work on a fresh snapshot. Neither the saved project nor another tab's
 // attachments should change when resetting an inspector.
 export function restoreTab(s,base,tab,sub,head){
+  if(s.engine==='genesis')return resetGenesisPart(s,base,tab,sub)
+  if(s.engine==='daz')return resetDazPart(s,base,tab)
+  if(s.engine==='glb')return resetGlbPart(s,base,tab,sub)
   if(tab==='Body'){
     // An automatic target can have the same numeric value as an artist pin.
     // Restore its provenance too, including the absence of estimates in older saves.

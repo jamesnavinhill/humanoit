@@ -158,7 +158,8 @@ export function bindDialogs(ctx){
   }
   ctx.changeEngine=()=>{
     const {main,close}=modal('Choose a body engine')
-    for(const [key,name] of Object.entries(engines))main.append(action(name,key==='epic'?'MetaHuman body, face, rig and wardrobe':'Momentum parametric body and pose preview',key==='epic'?'UserRound':'PersonStanding',async()=>{
+    const engineCopy={epic:['MetaHuman body, face, rig and wardrobe','UserRound'],momentum:['Momentum parametric body and pose preview','PersonStanding'],genesis:['DAZ Genesis 9 body, GNM face, strand hair and outfits','PersonStanding'],daz:['Daz Studio characters exported through the DAZ character bridge','PersonStanding'],glb:['Local GLB characters with their own rig, materials, morphs and clips','FileBox']}
+    for(const [key,name] of Object.entries(engines))main.append(action(name,...(engineCopy[key]||['','PersonStanding']),async()=>{
       close()
       if(key!==ctx.s.engine)ctx.task('Preparing model…',()=>ctx.replace(stateFor(undefined,key),{newProject:true,tab:'Body',sub:'Params'}))
     }))
@@ -204,6 +205,19 @@ export function bindDialogs(ctx){
     if(ctx.hairPreview)return ctx.notify('Apply or leave the hairstyle preview before exporting.')
     const {main,close}=modal('Export '+ctx.s.name,{cls:'export-window'})
     const save=(name,description,ico,fn)=>main.append(action(name,description,ico,()=>{close();fn()}))
+    if(ctx.s.engine==='genesis'||ctx.s.engine==='daz'||ctx.s.engine==='glb'){
+      save('Editable project',ctx.s.engine==='genesis'?'Humanoit file with local Genesis 9 character state':ctx.s.engine==='daz'?'Humanoit file with local DAZ bridge character state':'Humanoit file with local GLB character state','FileBox',()=>ctx.downloadProject())
+      if(ctx.s.engine==='glb'||ctx.s.engine==='genesis'||ctx.s.engine==='daz'){
+        main.append(titleRow('Model'))
+        save('Rigged model',ctx.s.engine==='genesis'?'Animated GLB with the G9 meshes, skeleton, materials, morph targets and clips':ctx.s.engine==='daz'?'Animated GLB with the bridged G9 meshes, 143-bone skeleton, materials, morph targets and clips':'Animated GLB with the authored meshes, skeleton, materials, morph targets and all clips','PersonStanding',()=>ctx.task('Exporting rigged GLB.',async()=>{
+          const bytes=await ctx.stage.figure.exportRiggedGlb()
+          await download(bytes,slug(ctx.s.name)+'.glb','model/gltf-binary')
+        }))
+      }
+      main.append(titleRow('Reference'))
+      save('Viewport image','PNG of the current camera view','Camera',()=>ctx.capture())
+      return
+    }
     const send=kind=>()=>ctx.task('Preparing export…',async()=>{
       const {exportAsset}=await import('./export.js')
       await exportAsset(ctx,kind)

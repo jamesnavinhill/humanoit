@@ -92,8 +92,16 @@ export function cameraTools(stage,host){
     let size=Math.max(h/pad,width*1.21/stage.camera.aspect)
     v.set((box.max.x+box.min.x)*.32,h*(host.clientWidth<540?.477:.482),0)
     const joint=name=>body.jointNames.indexOf(name)
+    const genesisAlias={head:'head','spine_04':'spine3',c_spine2:'spine3',pelvis:'hip',c_root:'hip',thigh_l:'l_thigh',l_upleg:'l_thigh',foot_l:'l_foot',hand_l:'l_hand',l_wrist:'l_hand'}
+    const glbAlias={head:'head_091',l_eye:'lEye_0165',r_eye:'rEye_0166','spine_04':'chestLower_039',c_spine2:'chestLower_039',pelvis:'pelvis_04',c_root:'pelvis_04',thigh_l:'lThighBend_05',l_upleg:'lThighBend_05',foot_l:'lFoot_08',hand_l:'lHand_046',l_wrist:'lHand_046'}
+    function jointIndex(name,alt){
+      if(body.engine==='epic')return joint(name)
+      if(body.engine==='glb'){const mapped=glbAlias[name]??name;const i=joint(mapped);return i>=0?i:joint(alt)}
+      if(body.engine==='genesis'||body.engine==='daz'){const mapped=genesisAlias[name]??name;const i=joint(mapped);return i>=0?i:joint(alt)}
+      return joint(alt)
+    }
     function target(name,alt,y=0){
-      const i=joint(body.engine==='epic'?name:alt)
+      const i=jointIndex(name,alt)
       if(i>=0)v.fromArray(m.joints,3*i)
       v.y+=y
     }
@@ -111,6 +119,13 @@ export function cameraTools(stage,host){
       for(const id of ids)v.add(dir.fromArray(m.positions,id*3))
       v.multiplyScalar(1/ids.length);v.z+=.005
       size=side==='both'?Math.max(.066,.118/stage.camera.aspect):Math.max(.035,.045/stage.camera.aspect)
+    }else if(crop==='eyes'&&(body.engine==='genesis'||body.engine==='daz'||body.engine==='glb')){
+      const names=side==='left'?[body.engine==='glb'?'lEye_0165':'l_eye']:side==='right'?[body.engine==='glb'?'rEye_0166':'r_eye']:[body.engine==='glb'?'lEye_0165':'l_eye',body.engine==='glb'?'rEye_0166':'r_eye']
+      v.setScalar(0);let count=0
+      for(const name of names){const i=joint(name);if(i>=0){v.x+=m.joints[3*i];v.y+=m.joints[3*i+1];v.z+=m.joints[3*i+2];count++}}
+      if(count)v.multiplyScalar(1/count)
+      v.y+=.004;v.z+=.03
+      size=side==='both'?Math.max(.11,.18/stage.camera.aspect):Math.max(.062,.08/stage.camera.aspect)
     }else if(crop==='head'||crop==='eyes'||crop==='mouth'){
       target('head','c_head',.052);v.z+=.024
       size=Math.max(.38,.3/stage.camera.aspect)
@@ -133,10 +148,13 @@ export function cameraTools(stage,host){
       size=Math.max(v.y*2.47,.68/stage.camera.aspect)
     }else if(crop==='feet'||crop==='hands'||crop==='handPair'){
       const feet=crop==='feet',right=side==='right',includeBoth=side==='both'&&feet||crop==='handPair'
-      const names=feet?/^(foot|ball|bigtoe|indextoe|middletoe|ringtoe|littletoe)(_|$)/:/^(hand|thumb|index|middle|ring|pinky)(_|$)/
+      const genesis=body.engine==='genesis'||body.engine==='daz',glb=body.engine==='glb'
+      const names=glb?(feet?/^(l|r)(Foot|Toe|SmallToe|BigToe|Metatarsals)/:/^(l|r)(Hand|Thumb|Index|Mid|Ring|Pinky|Carpal)/):genesis?(feet?/^(l_|r_)?(foot|toes|bigtoe|indextoe|middletoe|ringtoe|littletoe)\d*($|_)/:/^(l_|r_)?(hand|thumb|index|middle|ring|pinky)/):
+        (feet?/^(foot|ball|bigtoe|indextoe|middletoe|ringtoe|littletoe)(_|$)/:/^(hand|thumb|index|middle|ring|pinky)(_|$)/)
       const area=new T.Box3(),p=new T.Vector3()
       for(const [i,k] of body.jointNames.entries()){
-        if(names.test(k)&&(includeBoth||k.endsWith(right?'_r':'_l')))area.expandByPoint(p.fromArray(m.joints,3*i))
+        const matchSide=glb?k.startsWith(right?'r':'l'):genesis?k.startsWith(right?'r_':'l_'):k.endsWith(right?'_r':'_l')
+        if(names.test(k)&&(includeBoth||matchSide))area.expandByPoint(p.fromArray(m.joints,3*i))
       }
       if(!area.isEmpty()){
         area.getCenter(v)
@@ -145,7 +163,7 @@ export function cameraTools(stage,host){
         size=Math.max(feet?.32:.28,reach*(feet?1.08:1.1))/Math.min(1,stage.camera.aspect)
         if(crop==='handPair')size=Math.max(span.y+.18,(span.x+.16)*1.1/stage.camera.aspect)
         if(feet){
-          const shoes=footwear(stage.figure.group,m.preview)
+          const shoes=genesis?[]:footwear(stage.figure.group,m.preview)
           if(!shoes.length)v.y+=.015
           else{
             // The foot joints exclude both the sole and the boot shaft.

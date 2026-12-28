@@ -1,4 +1,6 @@
 import {hasClothing} from '../clothing/visibility.js'
+import {web} from '../platform/host.js'
+import {ensureVoiceLoaded} from './recorded-voice.js'
 import {presetThumbnail as thumbnail} from './project-catalog.js'
 import {viewportProperties} from './viewport-properties.js'
 import {editorFrame,sections,tabs} from './frame.js'
@@ -21,8 +23,17 @@ import {crops} from '../studio/view.js'
 import {bodyParams,bodyBlend,customBody,surveyPanel} from './body-panel.js'
 import {partsPanel,posePanel,stylePanel} from './parts.js'
 import {headPanel} from './face-panel.js'
+import {genesisPanel} from '../genesis/panels.js'
+import {dazPanel} from '../daz/panels.js'
+import {DAZ_PANEL_PAGES} from '../daz/controls.js'
+import {glbPanel} from '../glb/panels.js'
+import {GLB_PANEL_PAGES} from '../glb/controls.js'
+import {GENESIS_PANEL_PAGES} from '../genesis/controls.js'
 export function pages(ctx){
   const epic=ctx.s.engine==='epic'
+  if(ctx.s.engine==='genesis')return GENESIS_PANEL_PAGES
+  if(ctx.s.engine==='daz')return DAZ_PANEL_PAGES
+  if(ctx.s.engine==='glb')return GLB_PANEL_PAGES
   return {
     Body:epic?['Params','Sculpt','Blend','Measure']:['Params','Blend'],
     Face:['Shape','Precision','Transform','Sculpt','Blend','Features','Expression','Measure'],
@@ -83,10 +94,20 @@ export function shell(ctx){
   }
   const props=tool('PanelRight','Toggle inspector',()=>ctx.drawer('inspector'),'puck right-open')
   const rack=div('stage-left floating',drawer)
-  const cloth=toggle('Show clothing',false,on=>ctx.edit(s=>{s.look.clothing=on},'commit',{panel:ctx.tab==='Clothing'}),'show-clothes')
+  const cloth=toggle('Show clothing',false,on=>{
+    if(ctx.s.engine==='genesis')ctx.edit(s=>{s.genesis.clothing.on=on},'commit',{panel:ctx.tab==='Clothing'})
+    else if(ctx.s.engine==='glb')ctx.edit(s=>{s.glb.clothing.on=on},'commit',{panel:ctx.tab==='Clothing'})
+    else if(ctx.s.engine==='daz')ctx.edit(s=>{s.daz.clothing.on=on},'commit',{panel:ctx.tab==='Clothing'})
+    else ctx.edit(s=>{s.look.clothing=on},'commit',{panel:ctx.tab==='Clothing'})
+  },'show-clothes')
   const clothBox=$('input',cloth)
   clothBox.setAttribute('aria-label','Show clothing')
-  const hair=toggle('Show hair',false,on=>ctx.edit(s=>{s.look.showHair=on}),'show-hair')
+  const hair=toggle('Show hair',false,on=>{
+    if(ctx.s.engine==='glb')ctx.edit(s=>{s.glb.hair.on=on},'commit',{panel:ctx.tab==='Hair'})
+    else if(ctx.s.engine==='genesis')ctx.edit(s=>{s.genesis.hair.on=on},'commit',{panel:ctx.tab==='Hair'})
+    else if(ctx.s.engine==='daz')ctx.edit(s=>{s.daz.hair.brows=on;s.daz.hair.lashes=on},'commit',{panel:ctx.tab==='Hair'})
+    else ctx.edit(s=>{s.look.showHair=on})
+  },'show-hair')
   const hairBox=$('input',hair)
   hairBox.setAttribute('aria-label','Show hair')
   const fullscreen=tool('Maximize','Maximize viewport (Tab)',()=>ctx.maximize(),'puck')
@@ -148,6 +169,7 @@ export function shell(ctx){
     const savePoint=button('Save',()=>ctx.files.save(),'Save','secondary small save-point','Save the project and set a new reset point (⌘S)')
     const checkpoint=div('checkpoint',destination,all,savePoint)
     let previous,previousId
+    ctx.watch(()=>{const engine=ctx.s.engine;if(engine==='glb'||engine==='genesis'||engine==='daz')ensureVoiceLoaded(ctx,engine)})
     ctx.watch(()=>{
       const point=ctx.origin
       if(previous===point.state&&previousId===point.id)return
@@ -161,8 +183,9 @@ export function shell(ctx){
     })
     const switcher=list.length>1&&choose(ctx.tab+' tools',list,ctx.sub,key=>ctx.switchSub(key),'subtabs'+(list.length>5?' dense':''))
     const fields=div('fields')
+    ctx.sculptBrushCleanup?.();ctx.sculptBrushCleanup=null
     const bodyTools={Params:bodyParams,Blend:bodyBlend,Measure:surveyPanel,Sculpt:customBody}
-    const fn={Dynamics:()=>ctx.dynamics.panel(),Animation:()=>ctx.motion.panel(),Body:bodyTools[ctx.sub],Face:headPanel,Eyes:eyePanel,Hair:stylePanel,Hands:partsPanel,Feet:partsPanel,Pose:posePanel,Style:stylePanel,Clothing:stylePanel}[ctx.tab]
+    const fn=ctx.s.engine==='glb'?()=>glbPanel(ctx):ctx.s.engine==='daz'?()=>dazPanel(ctx):ctx.s.engine==='genesis'?()=>genesisPanel(ctx):{Dynamics:()=>ctx.dynamics.panel(),Animation:()=>ctx.motion.panel(),Body:bodyTools[ctx.sub],Face:headPanel,Eyes:eyePanel,Hair:stylePanel,Hands:partsPanel,Feet:partsPanel,Pose:posePanel,Style:stylePanel,Clothing:stylePanel}[ctx.tab]
     const rigPage=ctx.tab==='Pose'&&ctx.sub==='Rigging'
     const locked=blocksRigEdit(ctx.s,ctx.tab,ctx.sub)
     reset.hidden=ctx.tab==='Animation'||rigPage||isRigged(ctx.s)&&['Body','Eyes','Face','Hands','Feet'].includes(ctx.tab)
@@ -218,6 +241,7 @@ export function shell(ctx){
           const photo=attr(h('img'),{alt:'',loading:'lazy',draggable:false})
           photo.onerror=()=>photo.remove()
           photo.src=preview
+          if(web&&!saved&&ctx.s.engine==='glb')import('../glb/assets.js').then(m=>m.glbThumbnailUrl(id)).then(url=>{if(url)photo.src=url}).catch(()=>{})
           pic.prepend(photo)
         }
         const btn=pressed(attr(h('button','preset',pic,span('preset-name',label)),{'aria-label':label,title:label}),saveList?ctx.saveId===id:ctx.s.preset===id&&!ctx.s.attachments.body)
@@ -234,19 +258,26 @@ export function shell(ctx){
         }
         grid.append(shell)
       }
-      if(!grid.childElementCount)grid.append(div('empty',icon('Folder',24),span('',ctx.query?'No matches':'No saved projects'),!ctx.query&&button('Save this project',()=>ctx.save(true),'Plus','secondary small')))
+      if(!grid.childElementCount){
+        const emptyDaz=ctx.s.engine==='daz',emptyGlb=ctx.s.engine==='glb'
+        grid.append(div('empty',icon('Folder',24),span('',ctx.query?'No matches':emptyDaz?'No characters in the DAZ character bridge':emptyGlb?'No characters in the Local GLB library':'No saved projects'),!ctx.query&&!emptyDaz&&!emptyGlb&&button('Save this project',()=>ctx.save(true),'Plus','secondary small')))
+      }
     }
     input.oninput=()=>{ctx.query=input.value;render()}
     render()
     scroll.append(grid)
     const footer=div('library-bottom')
-    const options=ctx.presetChoices()
-    if(!options.some(x=>x[0]===ctx.compareKey)){
-      if(ctx.comparing)options.unshift([ctx.compareKey,labelOf(ctx.compareKey)])
-      else ctx.compareKey=options[0]?.[0]
+    if(ctx.s.engine!=='genesis'&&ctx.s.engine!=='daz'&&ctx.s.engine!=='glb'){
+      const options=ctx.presetChoices()
+      if(!options.some(x=>x[0]===ctx.compareKey)){
+        if(ctx.comparing)options.unshift([ctx.compareKey,labelOf(ctx.compareKey)])
+        else ctx.compareKey=options[0]?.[0]
+      }
+      if(ctx.comparing)footer.append(select('Compare with',options,ctx.compareKey,v=>ctx.compare(v),'slim'))
+      if(options.length)footer.append(pressed(button(ctx.comparing?'End comparison':'Compare',()=>ctx.compare(ctx.comparing?null:ctx.compareKey),'Columns2','secondary fill'),ctx.comparing))
     }
-    if(ctx.comparing)footer.append(select('Compare with',options,ctx.compareKey,v=>ctx.compare(v),'slim'))
-    if(options.length)footer.append(pressed(button(ctx.comparing?'End comparison':'Compare',()=>ctx.compare(ctx.comparing?null:ctx.compareKey),'Columns2','secondary fill'),ctx.comparing))
+    if(ctx.s.engine==='daz')footer.append(button('Refresh bridge',()=>ctx.refreshDazBridge?.(),'RefreshCw','link fill'))
+    if(ctx.s.engine==='glb')footer.append(button('Refresh library',()=>ctx.refreshGlbLibrary?.(),'RefreshCw','link fill'))
     footer.append(button('Import',()=>ctx.importAny(),'Upload','link fill'))
     if(ctx.s.engine==='epic')footer.append(tool('Scan','Conform mesh',()=>ctx.conformMesh(),'conform-link'))
     presets.replaceChildren(choices,scroll,footer)
@@ -263,17 +294,42 @@ export function shell(ctx){
     redo.disabled=!ctx.redo.length
     ctx.eyes.quick.hidden=ctx.s.engine!=='epic'
     const {look}=ctx.s
-    hair.hidden=ctx.s.engine!=='epic'||!!ctx.hairPreview
+    hair.hidden=(ctx.s.engine!=='epic'&&ctx.s.engine!=='glb'&&ctx.s.engine!=='genesis'&&ctx.s.engine!=='daz')||!!ctx.hairPreview
     const covered=look.clothing!==false&&look.head&&look.head!=='none'
-    hairBox.disabled=look.hair==='none'||!!covered
-    hairBox.checked=!hairBox.disabled&&look.showHair!==false
-    hair.title=look.hair==='none'?'Choose a hairstyle in Hair first':covered?'Headwear covers the hair':'Show or hide the selected hairstyle'
-    clothBox.disabled=!hasClothing(ctx.s)
-    clothBox.checked=!clothBox.disabled&&look.clothing!==false
-    cloth.title=clothBox.disabled?'Add or show a garment in Clothing first':'Show or hide the current outfit'
+    if(ctx.s.engine==='glb'){
+      const fig=ctx.stage?.figure
+      const hasHair=fig?.ready?fig.hasHair:true
+      const hasCloth=fig?.ready?fig.hasClothing:true
+      hairBox.disabled=!hasHair
+      hairBox.checked=!hairBox.disabled&&ctx.s.glb?.hair?.on!==false
+      hair.title=hairBox.disabled?'No hair meshes on this character':'Show or hide the character hair'
+      clothBox.disabled=!hasCloth
+      clothBox.checked=!clothBox.disabled&&ctx.s.glb?.clothing?.on!==false
+      cloth.title=clothBox.disabled?'No garments on this character':'Show or hide the current outfit'
+    }else if(ctx.s.engine==='daz'){
+      const fig=ctx.stage?.figure
+      hairBox.disabled=false;hairBox.checked=ctx.s.daz?.hair?.brows!==false||ctx.s.daz?.hair?.lashes!==false
+      hair.title='Show or hide the bridged brows and lashes'
+      const dazGarments=Array.isArray(fig?.garments)?fig.garments:[]
+      clothBox.disabled=!dazGarments.length;clothBox.checked=!clothBox.disabled&&ctx.s.daz?.clothing?.on!==false
+      cloth.title=clothBox.disabled?'No clothing meshes on this bridged character':'Show or hide the current outfit'
+    }else if(ctx.s.engine==='genesis'){
+      hairBox.disabled=false;hairBox.checked=ctx.s.genesis?.hair?.on!==false
+      hair.title='Show or hide the G9 hair'
+      clothBox.disabled=!hasClothing(ctx.s)
+      clothBox.checked=!clothBox.disabled&&ctx.s.genesis?.clothing?.on!==false
+      cloth.title=clothBox.disabled?'Add or show a garment in Clothing first':'Show or hide the current outfit'
+    }else{
+      hairBox.disabled=look.hair==='none'||!!covered
+      hairBox.checked=!hairBox.disabled&&look.showHair!==false
+      hair.title=look.hair==='none'?'Choose a hairstyle in Hair first':covered?'Headwear covers the hair':'Show or hide the selected hairstyle'
+      clothBox.disabled=!hasClothing(ctx.s)
+      clothBox.checked=!clothBox.disabled&&look.clothing!==false
+      cloth.title=clothBox.disabled?'Add or show a garment in Clothing first':'Show or hide the current outfit'
+    }
     comparison.replaceChildren()
     if(ctx.comparing)comparison.append(span('floating',ctx.s.name),button(labelOf(ctx.compareKey),()=>ctx.compare(null),'X','floating'))
-    status.textContent=isRigged(ctx.s)?'Rigged':ctx.s.engine==='momentum'?'Momentum':ctx.fixed?'Fixed body':(ctx.s.custom||ctx.s.detail.breasts||ctx.s.detail.glutes)&&ctx.tab==='Body'?'Creator + sculpt':''
+    status.textContent=isRigged(ctx.s)?'Rigged':ctx.s.engine==='momentum'?'Momentum':ctx.s.engine==='genesis'?'Genesis 9':ctx.s.engine==='daz'?'DAZ Studio':ctx.s.engine==='glb'?'Local GLB':ctx.fixed?'Fixed body':(ctx.s.custom||ctx.s.detail.breasts||ctx.s.detail.glutes)&&ctx.tab==='Body'?'Creator + sculpt':''
     status.hidden=ctx.comparing||!status.textContent
     pressed(drawer,gallery.offsetWidth>0)
     pressed(props,inspector.root.offsetWidth>0)

@@ -2,6 +2,10 @@
 
 Start with [Run locally](../README.md#run-locally). This walkthrough uses the Petite template and a desktop mouse or trackpad.
 
+## Change the body engine
+
+The editor opens on MetaHuman. Choose **Humanoit menu → Change body engine** to switch the project to **Momentum**, **Genesis 9**, **DAZ Studio** or **Local GLB**; changing engines opens a new project and Undo returns to the previous one. Genesis 9 needs the optional local [Genesis 9 character pack](packages.md#genesis-9-characters). Its tool panel exposes Presets, Body, Face, Eyes, Hair, Style, Clothing and Pose tabs; Export offers the editable project and a viewport PNG while rigged export for Genesis 9 is being completed. The DAZ Studio engine runs characters exported through the local [DAZ character bridge](daz-bridge.md) with Presets, Body, Face and Style tabs, and the same project and PNG export. The Local GLB engine loads standalone rigged GLBs from the private [Local GLB character library](glb-library.md) with Presets, Body, Face, Style and Pose tabs, manifest-driven morph controls, embedded clip playback, and the same project and PNG export.
+
 ## First launch
 
 Choose **New Project** to load Petite. Once the character appears, you can edit the body and face. The browser caches verified files for future visits. If the character fails to load, check the local preview server and choose **Try again**.

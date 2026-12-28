@@ -18,6 +18,7 @@ const features={
   keys:['Provider settings','Companion stores your API keys on this computer. Generating with Google or Tripo can incur charges.'],
   hair:['Hair generation','SAFE-Hair processes portraits on this computer. Generating a portrait with Nano Banana sends your prompt and any reference image to Google and may incur charges.'],
   lips:['Lip texture generation','Companion uses your local settings. Generating a texture sends the chart to Google and can incur charges.'],
+  glb:['Local GLB library','Companion serves your verified local GLB character library on this computer.'],
   mcp:['AI assistant (MCP)','Companion includes the local MCP server and its guide. You choose which assistant can control this tab.']
 }
 const routes={
@@ -331,7 +332,7 @@ export function createConnection(){
   async function request(key,url,options={}){
     let path=url.replace(/^\.\//,'/')
     if(path==='/api/clothing/nedo/metal')path='/api/clothing/nedo/garment'
-    const supported=key==='packages'?supportsPackageRoute(path,services.packages):routes[key]?.includes(path)
+    const supported=key==='packages'?supportsPackageRoute(path,services.packages):key==='glb'?(typeof path==='string'&&path.startsWith('/api/humanoit/glb/')):routes[key]?.includes(path)
     if(!supported||!enabled(key))throw Error('Unavailable companion request.')
     const current=grant
     const signal=options.signal?AbortSignal.any([options.signal,session.signal]):session.signal

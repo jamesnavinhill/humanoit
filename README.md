@@ -61,6 +61,8 @@ Open [localhost:5848](http://localhost:5848/) and choose **New Project**. The br
 
 [First launch and troubleshooting](docs/editor.md#first-launch) · [System requirements](docs/packages.md#what-a-new-computer-still-needs) · [What runs locally](docs/companion.md#what-runs-where)
 
+The editor also includes a **Genesis 9** body engine for locally imported DAZ Genesis 9 character packs (River, Soline and Dylan), a **DAZ Studio** engine fed by the local DAZ character bridge and a **Local GLB** engine for private local GLB character packs, beside MetaHuman and Momentum. Build and import a pack with [the Genesis 9 guide](docs/packages.md#genesis-9-characters), export characters from Daz Studio with [the DAZ bridge guide](docs/daz-bridge.md), or install standalone rigged GLBs with [the Local GLB library guide](docs/glb-library.md).
+
 ## Your first character
 
 Start a new **Petite** project. In **Body → Params**, pin **Height** and adjust another measurement. Press <kbd>F</kbd> to frame the body, then hold <kbd>Alt</kbd> and drag to orbit. Each image below opens at full size.

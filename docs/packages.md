@@ -74,12 +74,31 @@ The [publisher manifest](../services/character-pins.json) identifies 23 inputs f
 | Legacy Momentum | [Meta MHR v1.2.2](../public/body/NOTICE.txt). `scripts/body/pack.py` creates `Addons/body/momentum.fmr` from local inputs. With the rig alone, `packages:check` reports 1/3. Studio also reads `Addons/studio/momentum.skin` for skin optics and `Addons/studio/momentum.ao` for ambient occlusion. Neither map has a public download or build script. |
 | Stocking detail | Sakura Rabbit’s Stocking Tears project. Weave, folds, tear masks and contact data are local only. Rights review pending. No automatic download. Basic tears work without this package. |
 | [Footsie 2](#footsie-2) | Standing study and fitted identity. The website reads the files each action needs. |
+| [Genesis 9 characters](#genesis-9-characters) | Optional DAZ Genesis 9 bodies (River, Soline, Dylan), GNM face, strand hair, outfits and motion for the Genesis 9 engine. Local import only. |
+| [Local GLB characters](glb-library.md) | Standalone rigged GLB characters with their own skeletons, materials, morph targets and clips, installed into the private Local GLB character library. Local install only. |
 | [After Hours textile detail v1](#after-hours-textile-detail) | Optional local maps for clothing, hats, belts and footwear. The included garment recipes work independently. |
 | Photo to 3D hair | [SAFE-Hair setup](companion.md#optional-models-and-solvers) verifies publisher files and builds its own local reference template. **Internal noncommercial research only** with the current inputs. Read the [model and dataset terms](../public/licenses/SAFE-Hair.txt). Do not distribute the USC data or derived template. |
 | Cloth, speech, optional motion | Cloth setup fetches pinned NeDO dependencies. Speech requires licensed local models and the matching mapping. Keep additional motion libraries and research rigs private. See [native setup](companion.md). |
 | Online generation | Google and Tripo requests send selected inputs to their services. Provider account and usage terms apply. These are separate from local package downloads. |
 
 The [catalog](../services/package-catalog.mjs) describes groups and managed sources. The [file inventory](../services/pack-files.json) pins every prepared path, byte count, group and digest. [Hair inputs](../services/safe-hair-assets.mjs) have their own manifest. The local services expose exact routes only. The browser never supplies a download URL, archive member, shell command or destination. The web worker forwards read requests to the active tab and verifies returned bytes. Its Companion grant stays in the tab. A paired editor is trusted with the listed files and other authorized Companion services. Only use a dedicated origin you trust.
+
+### Genesis 9 characters
+
+**Choose a body engine → Genesis 9** opens River, Soline and Dylan on the official DAZ Genesis 9 skeleton with GNM face controls, strand hair, authored skin/iris/garment maps, outfits, body morphs and retargeted Idle, Walk, Jog and Run clips. The engine reads everything from a local Genesis 9 pack; its files are never committed to Git, the web build or the installer.
+
+Build the pack from a local body-lab checkout (`out/opt/*_outfit.glb`, rig formulas, hair, iris maps, garment colours and metadata) and import it into the private folder:
+
+```sh
+cd ../body-lab
+.venv\Scripts\python.exe scripts/package_genesis_pack.py
+cd ../humanoit
+node scripts/packages.mjs import-genesis ../body-lab/out/genesis_pack
+```
+
+The pack is licensed DAZ Genesis 9 content under the DAZ EULA. Use it only locally with assets you are authorized to use; do not publish, redistribute or commit the pack folder, its manifest or derivative previews. The local-use notice travels with the pack (`NOTICE.txt`). The import verifies every file's size and SHA-256 against the pack manifest and refuses to replace an existing installation. **Settings → Integrations → Packages** shows the Genesis 9 status.
+
+In development, start the Vite backend with `npm run dev:backend` and run `npm run test:genesis`. Without `HUMANOIT_PACKAGES_ROOT` it reads the packages Companion installed in `~/Humanoit/PrivateAssets/Companion/Packages` (or a legacy `PrivateAssets/Packages` mount when one exists); set `HUMANOIT_PACKAGES_ROOT` to mount a different pack. `HUMANOIT_GENESIS_ROOT` can point the local route at a pack folder directly for testing. Restart the dev server after importing a pack.
 
 ### Footsie 2
 

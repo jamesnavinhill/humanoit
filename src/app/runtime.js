@@ -17,6 +17,9 @@ import {athleticKey,loadAthleticBody} from '../epic/definition.js'
 import {textureSlots} from '../studio/overrides.js'
 import {normalizeProject,getAsset,saveAsset,labelOf,nativeProject} from './storage.js'
 import {comparisonLook,keepFrame} from '../studio/stage.js'
+import {genesisFrame} from '../genesis/solver.js'
+import {dazFrame} from '../daz/solver.js'
+import {glbFrame} from '../glb/solver.js'
 
 const clone=structuredClone
 const slots=['outer','bottom','head']
@@ -215,6 +218,12 @@ export function bindRuntime(ctx){
   ctx.prepareBlend=prepareBlend
   ctx.openIdentity=async s=>{
     const engine=await engineFor(s.engine)
+    if(s.engine==='genesis'||s.engine==='daz'||s.engine==='glb'){
+      ctx.s=s;ctx.runtime=engine;ctx.library=null
+      ctx.file=null;ctx.body=engine.root;ctx.fixed=false;ctx.layers=null
+      engine.root.character=s.engine==='genesis'?(s.genesis?.character||s.preset||'river'):s.engine==='daz'?(s.daz?.character||null):(s.glb?.character||null)
+      return
+    }
     // Check saved dependencies before replacing the active project or its blend plan.
     if(s.engine==='epic'&&!engine.athletic&&((s.detail?.muscleDefinition&&!engine.root.definitionField)||
       s.layers?.some(layer=>layer.sources?.some(row=>row.key===athleticKey))))throw Error(missingAthletic)
@@ -231,6 +240,9 @@ export function bindRuntime(ctx){
     await prepareBlend(s)
   }
   ctx.fitIdentity=(follow=false,s=ctx.s,{inspectTeeth=false,bodyStateOnly=false,measurementPreview,posePreview,blendPreview}={})=>{
+    if(s.engine==='genesis')return genesisFrame(ctx.body||ctx.runtime?.root,s,ctx.stage?.figure)
+    if(s.engine==='daz')return dazFrame(ctx.body||ctx.runtime?.root,s,ctx.stage?.figure)
+    if(s.engine==='glb')return glbFrame(ctx.body||ctx.runtime?.root,s,ctx.stage?.figure)
     const last=s.layers?.at(-1)
     const live=blendPreview&&ctx.layers&&!last?.pair&&(blendPreview.plan===ctx.layers||last?.sources.some(x=>x.weight>0))&&
       !bodyStateOnly&&!s.solved&&!Object.keys(s.targets).length
@@ -269,6 +281,7 @@ export function bindRuntime(ctx){
     return ctx.body.native.ranges({...ctx.s.ranges,scale:ctx.activeFile.scale||1,height:(ctx.model.creatorValues||ctx.model.values)[0],target:ctx.s.targets[0]})
   }
   ctx.restoreAssets=async()=>{
+    if(ctx.s.engine==='genesis'||ctx.s.engine==='daz'||ctx.s.engine==='glb')return
     await ctx.stage.figure.surface.overrides.restore(ctx.s.attachments,getAsset,ctx.stage.renderer.capabilities.maxTextureSize)
     const hair=ctx.stage.figure.studio,item=ctx.s.attachments.groom
     if(hair&&hair.assetId!==item?.id)hair.attach(item?.id,item?await getAsset(item.id):null)
