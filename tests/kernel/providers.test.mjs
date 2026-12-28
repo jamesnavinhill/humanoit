@@ -70,7 +70,7 @@ test('default registry registers active implementations plus the U1 catalog', ()
   assert.deepEqual(registry.capabilityIndex()['look.studio'], ['humanoit-studio'])
   assert.deepEqual(catalogProviders.length, 16)
   assert.equal(registry.get('gnm-studio').manifest.status, 'active')
-  assert.ok(registry.byCapability('face.photofit').map(provider => provider.manifest.id).includes('gnm-studio'))
+  assert.ok(registry.capabilityIndex()['face.photofit'].includes('gnm-studio'))
 })
 
 test('gltf provider inspects containers and reports loss', () => {
