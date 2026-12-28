@@ -27,11 +27,11 @@ export const catalogProviders = Object.freeze([
   // Hair
   planned({
     id: 'mesh-2-hair', name: 'mesh-2-hair groom provider', kind: 'hair', version: '1.0',
-    status: 'planned', source: {project: 'mesh-2-hair (MIT)'},
+    status: 'active', source: {project: 'mesh-2-hair (MIT)'},
     licence: 'MIT', access: 'public', runtime: 'browser',
     inputs: ['watertight-head-mesh', 'guide-strokes'], outputs: ['groom', 'zones', 'lod'],
     capabilities: ['hair.groom', 'hair.brushes', 'hair.zones', 'hair.physics', 'hair.lod', 'hair.export'],
-    lossNotes: ['Model run is scheduled in U4.'],
+    lossNotes: ['Headless run proven via scripts/qa/mesh2hair-run.mjs (browser): 25,025 strands on the chroma-keyed Tripo example, .abc/.json/.obj/.glb exports. Requires a chroma-keyed textured input; untextured heads fall back to whole-surface segmentation. Physics/LOD live in the plugin studio-engine (WebGPU), not exercised headlessly.'],
   }),
   planned({
     id: 'humanoit-hair-studio', name: 'Humanoit Hair Studio', kind: 'hair', version: '1.0',

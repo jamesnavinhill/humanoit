@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>hair groom proof</title></head>
+<body style="margin:0"><canvas id="c"></canvas>
+<script type="importmap">{"imports": {"three": "__BASE__/three/build/three.module.js", "three/addons/": "__BASE__/three/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({canvas, antialias: true});
+renderer.setSize(1024, 1024);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x14161a);
+const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
+const controls = new OrbitControls(camera, renderer.domElement);
+scene.add(new THREE.AmbientLight(0xffffff, 0.55));
+const key = new THREE.DirectionalLight(0xffffff, 2.2); key.position.set(2, 3, 3); scene.add(key);
+const rim = new THREE.DirectionalLight(0x88aaff, 1.1); rim.position.set(-3, 1, -2); scene.add(rim);
+const loader = new GLTFLoader();
+const head = await loader.loadAsync('/head.glb');
+const headMesh = head.scene.children[0];
+headMesh.material = new THREE.MeshStandardMaterial({color: 0xd9b8a6, roughness: 0.65});
+const hair = await loader.loadAsync('/hair.glb');
+const hairMesh = hair.scene.children[0];
+hairMesh.material = new THREE.MeshStandardMaterial({color: 0x3a2a1c, roughness: 0.45, metalness: 0.05});
+scene.add(head.scene, hair.scene);
+const describe = (root, depth = 0) => root.children.map(c => ({name: c.name, type: c.type, depth, children: c.children.length, hasGeometry: !!c.geometry}));
+window.__debug = {head: describe(head.scene), hair: describe(hair.scene), headChildren: head.scene.children.length, hairChildren: hair.scene.children.length};
+const box = new THREE.Box3().setFromObject(scene);
+const center = box.getCenter(new THREE.Vector3());
+const size = box.getSize(new THREE.Vector3());
+window.__view = (angle) => {
+  const dist = Math.max(size.x, size.y) * 1.9;
+  const az = angle === 'side' ? Math.PI / 2 : angle === 'threeQuarter' ? Math.PI / 5 : 0;
+  camera.position.set(center.x + Math.sin(az) * dist, center.y + size.y * 0.08, center.z + Math.cos(az) * dist);
+  controls.target.copy(center);
+  controls.update();
+  renderer.render(scene, camera);
+  return canvas.toDataURL('image/png');
+};
+window.__ready = true;
+</script></body></html>
