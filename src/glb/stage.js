@@ -286,7 +286,10 @@ export async function createGlbStage(host,body,{panOnDrag=false}={}){
   function measure(){
     const w=host.clientWidth,h=host.clientHeight
     const aspect=viewport&&cropGate||w/h
-    if(!w||!h||w===lastWidth&&h===lastHeight&&aspect===camera.aspect)return false
+    // Guard against a layout feedback loop: if the host ever reports an
+    // absurd size (e.g. a row sized by the canvas itself), keep the last
+    // good size instead of feeding the canvas height back into itself.
+    if(!w||!h||w>8192||h>8192||w===lastWidth&&h===lastHeight&&aspect===camera.aspect)return false
     lastWidth=w;lastHeight=h
     renderer.setSize(w,h,!viewport);camera.aspect=aspect
     return true

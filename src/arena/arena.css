@@ -2,8 +2,9 @@
 :root { color-scheme: dark; --bg:#161412; --panel:rgba(26,24,22,.88); --line:rgba(255,255,255,.09); --text:#f1ede6; --muted:#a59e93; --accent:#e2a35c; --accent-ink:#1b1409; --on:#3a2c1a; }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 13px/1.4 "Geist", "Segoe UI", system-ui, sans-serif; overflow: hidden; }
-#arena { position: fixed; inset: 0; display: grid; grid-template-columns: minmax(0, 1fr) 364px; }
-.arena-stage { position: relative; grid-column: 1; grid-row: 1; width: 100%; height: 100%; }
+#arena { position: fixed; inset: 0; display: grid; grid-template-columns: minmax(0, 1fr) 364px; grid-template-rows: minmax(0, 1fr); }
+.arena-stage { position: relative; grid-column: 1; grid-row: 1; width: 100%; height: 100%; min-height: 0; overflow: hidden; }
+.arena-stage canvas { display: block; width: 100% !important; height: 100% !important; }
 .arena-top { grid-column: 1; grid-row: 1; align-self: start; z-index: 5; margin: 10px 12px 0; display: flex; align-items: center; gap: 12px; padding: 6px 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; backdrop-filter: blur(14px); min-width: 0; }
 .arena-foot { grid-column: 1; grid-row: 1; align-self: end; justify-self: start; z-index: 5; margin: 0 0 12px 12px; display: flex; align-items: center; gap: 4px; padding: 4px 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; backdrop-filter: blur(14px); }
 .arena-foot-label { color: var(--muted); font-size: 10px; letter-spacing: .04em; margin-right: 4px; }
