@@ -52,8 +52,8 @@ export function createDocumentForRecord(record, {id = 'character-lab', name} = {
     },
     expressions: {provider: 'gnm-v4', active: 'neutral', weights: {}, features: {}, gaze: {yaw: 0, pitch: 0}},
     rig: {
-      provider: 'gltf', skeleton: 'Liminara_Rig', jointCount: record.stats?.bones,
-      humanoidSource: 'none', humanoid: {},
+      provider: 'gltf', skeleton: record.rig?.skeleton, jointCount: record.rig?.jointCount ?? record.stats?.bones,
+      humanoidSource: record.rig?.humanoidSource ?? 'none', humanoid: record.rig?.humanoid ?? {},
       clips: (record.clips ?? []).map(clip => ({
         id: clip.name, name: clip.name, duration: clip.duration, fps: clip.fps, loop: clip.loop, inPlace: clip.in_place,
       })),
@@ -239,6 +239,7 @@ export async function createArenaRuntime({host, document, view, onTick}) {
 
   function apply({full = false} = {}) {
     if (disposed) return null
+    stage.humanoid = currentDocument?.rig?.humanoid ?? {}
     const {resolved, aliveTime, talkState} = resolve()
     const glb = buildGlbState({resolved})
     look = {...lookBase, shade: currentView.shade || 'clay'}

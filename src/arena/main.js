@@ -91,14 +91,11 @@ function loadDocument() {
   } catch {}
   const requested = params.get('preset')
   const ids = glbIds()
-  // Primary mesh-first character: the unified GNM Body v4 mesh (head+body+hands,
-  // 352 identity + 383 expression targets) on the Liminara rig. Every library
-  // character stays selectable through the switcher.
+  // Primary character: the clean GNM Body v4 (official mesh, skeleton and morph
+  // targets). Every library character stays selectable through the switcher.
   const characterId = ids.includes(requested) ? requested
-    : ids.includes('base_female_2k_gnmbody') ? 'base_female_2k_gnmbody'
-    : ids.includes('base_female_1k_gnmbody') ? 'base_female_1k_gnmbody'
-    : ids.includes('base_female_2k_gnm') ? 'base_female_2k_gnm'
-    : ids.includes('base_female_1k_gnm') ? 'base_female_1k_gnm' : ids[0]
+    : ids.includes('gnm_body_v4_clean') ? 'gnm_body_v4_clean'
+    : ids[0]
   return createDocumentForRecord(glbCharacter(characterId))
 }
 

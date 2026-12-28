@@ -124,7 +124,7 @@ export const RigSchema = z.strictObject({
   provider: ProviderIdSchema.default('none'),
   skeleton: z.string().max(120).optional(),
   jointCount: z.number().int().nonnegative().optional(),
-  humanoidSource: z.enum(['none', 'vrm-1.0', 'vrm-0.x', 'liminara', 'other']).default('none'),
+  humanoidSource: z.enum(['none', 'vrm-1.0', 'vrm-0.x', 'liminara', 'openxr', 'other']).default('none'),
   humanoid: z.record(z.string().max(60), z.string().max(120)).default({}),
   clips: z.array(ClipSchema).max(4096).default([]),
 })

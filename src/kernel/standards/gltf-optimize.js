@@ -48,7 +48,8 @@ function rawValues(json, bin, accessor) {
   const stride = view.byteStride ?? spec.bytes * per
   const start = (view.byteOffset ?? 0) + (accessor.byteOffset ?? 0)
   const view32 = dv(bin)
-  const values = new Int32Array(accessor.count * per)
+  // Float64Array keeps fractional FLOAT morph deltas; Int32Array truncated every |x| < 1 to zero.
+  const values = new Float64Array(accessor.count * per)
   for (let i = 0; i < accessor.count; i++) {
     for (let c = 0; c < per; c++) values[i * per + c] = spec.read(view32, start + i * stride + c * spec.bytes)
   }
@@ -185,10 +186,10 @@ export function optimizeGlbBytes(input, options = {}) {
             for (let c = 0; c < per; c++) {
               const raw = values[idx * per + c]
               const o = (k * per + c) * spec.bytes
-              if (spec.bytes === 1) sv.setInt8(o, raw)
+              if (accessor.componentType === 5126) sv.setFloat32(o, raw, true)
+              else if (spec.bytes === 1) sv.setInt8(o, raw)
               else if (spec.bytes === 2) sv.setInt16(o, raw, true)
-              else if (spec.bytes === 4) sv.setUint32(o, raw >>> 0, true)
-              else sv.setFloat32(o, raw, true)
+              else sv.setUint32(o, raw >>> 0, true)
             }
           })
           const key = accessor.componentType + '|' + accessor.type

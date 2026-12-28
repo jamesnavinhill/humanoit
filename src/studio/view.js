@@ -93,11 +93,13 @@ export function cameraTools(stage,host){
     let size=Math.max(h/pad,width*1.21/stage.camera.aspect)
     v.set((box.max.x+box.min.x)*.32,h*(host.clientWidth<540?.477:.482),0)
     const joint=name=>body.jointNames.indexOf(name)
+    const humanoid=stage.humanoid??{}
+    const cropVrm={head:'head',l_eye:'leftEye',r_eye:'rightEye','spine_04':'chest',c_spine2:'chest',pelvis:'hips',c_root:'hips',thigh_l:'leftUpperLeg',l_upleg:'leftUpperLeg',thigh_r:'rightUpperLeg',r_upleg:'rightUpperLeg',foot_l:'leftFoot',foot_r:'rightFoot',hand_l:'leftHand',hand_r:'rightHand',l_wrist:'leftHand',r_wrist:'rightHand'}
     const genesisAlias={head:'head','spine_04':'spine3',c_spine2:'spine3',pelvis:'hip',c_root:'hip',thigh_l:'l_thigh',l_upleg:'l_thigh',foot_l:'l_foot',hand_l:'l_hand',l_wrist:'l_hand'}
     const glbAlias={head:'head_091',l_eye:'lEye_0165',r_eye:'rEye_0166','spine_04':'chestLower_039',c_spine2:'chestLower_039',pelvis:'pelvis_04',c_root:'pelvis_04',thigh_l:'lThighBend_05',l_upleg:'lThighBend_05',foot_l:'lFoot_08',hand_l:'lHand_046',l_wrist:'lHand_046'}
     function jointIndex(name,alt){
       if(body.engine===ENGINE_EPIC)return joint(name)
-      if(body.engine===ENGINE_GLB){const mapped=glbAlias[name]??name;const i=joint(mapped);return i>=0?i:joint(alt)}
+      if(body.engine===ENGINE_GLB){const viaHumanoid=humanoid[cropVrm[name]];if(viaHumanoid){const i=joint(viaHumanoid);if(i>=0)return i}const mapped=glbAlias[name]??name;const i=joint(mapped);return i>=0?i:joint(alt)}
       if(body.engine===ENGINE_GENESIS||body.engine===ENGINE_DAZ){const mapped=genesisAlias[name]??name;const i=joint(mapped);return i>=0?i:joint(alt)}
       return joint(alt)
     }
@@ -121,7 +123,10 @@ export function cameraTools(stage,host){
       v.multiplyScalar(1/ids.length);v.z+=.005
       size=side==='both'?Math.max(.066,.118/stage.camera.aspect):Math.max(.035,.045/stage.camera.aspect)
     }else if(crop==='eyes'&&(body.engine===ENGINE_GENESIS||body.engine===ENGINE_DAZ||body.engine===ENGINE_GLB)){
-      const names=side==='left'?[body.engine===ENGINE_GLB?'lEye_0165':'l_eye']:side==='right'?[body.engine===ENGINE_GLB?'rEye_0166':'r_eye']:[body.engine===ENGINE_GLB?'lEye_0165':'l_eye',body.engine===ENGINE_GLB?'rEye_0166':'r_eye']
+      const glbEyes=body.engine===ENGINE_GLB
+      const eyeL=glbEyes?(humanoid.leftEye||'lEye_0165'):'l_eye'
+      const eyeR=glbEyes?(humanoid.rightEye||'rEye_0166'):'r_eye'
+      const names=side==='left'?[eyeL]:side==='right'?[eyeR]:[eyeL,eyeR]
       v.setScalar(0);let count=0
       for(const name of names){const i=joint(name);if(i>=0){v.x+=m.joints[3*i];v.y+=m.joints[3*i+1];v.z+=m.joints[3*i+2];count++}}
       if(count)v.multiplyScalar(1/count)

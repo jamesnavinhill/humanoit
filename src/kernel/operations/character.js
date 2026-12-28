@@ -9,6 +9,7 @@ import {createDefaultProviderRegistry} from '../providers/index.js'
 import {aliveFrame, normalizeAliveLayers} from '../standards/alive.js'
 import {textToVisemeTrack, sampleVisemeTrack} from '../standards/viseme-track.js'
 import {liminaraHumanoidFor} from '../standards/liminara-rig.js'
+import {openxrHumanoidFor} from '../standards/openxr.js'
 import {validateVrmHumanoid, VRM_REQUIRED_BONES} from '../standards/vrm.js'
 import {
   canonicalPresetName, gnmVariantFromMorphNames, isKnownGnmMorphName,
@@ -16,6 +17,13 @@ import {
 } from '../standards/gnm.js'
 import {ARKIT_52} from '../standards/arkit.js'
 import {OCULUS_VISEMES} from '../standards/visemes.js'
+
+// VRM humanoid maps are standard name tables per skeleton vocabulary; dispatch
+// on the skeleton's joint names (Liminara 188-bone rig, OpenXR joint names).
+function humanoidForBones(bones) {
+  const liminara = liminaraHumanoidFor(bones)
+  return liminara.source === 'liminara' ? liminara : openxrHumanoidFor(bones)
+}
 
 const providersOf = ctx => ctx?.providers ?? createDefaultProviderRegistry()
 const gnmOf = ctx => {
@@ -363,7 +371,7 @@ export function createCharacterOperations() {
     defineOperation({
       id: 'rig.humanoid.map',
       title: 'Map a rig to VRM humanoid bones',
-      description: 'Compute or validate the VRM 1.0 humanoid bone map for a character document and optional skeleton bone names (Liminara 188-bone rig supported).',
+      description: 'Compute or validate the VRM 1.0 humanoid bone map for a character document and optional skeleton bone names (Liminara 188-bone rig and OpenXR joint names supported).',
       capability: 'rig',
       kind: 'query',
       readOnly: true,
@@ -376,14 +384,14 @@ export function createCharacterOperations() {
           missingRequired: z.array(z.string()),
           unknown: z.array(z.string()),
         }),
-        source: z.enum(['document', 'liminara', 'none']),
+        source: z.enum(['document', 'liminara', 'openxr', 'none']),
         mappedCount: z.number().int().nonnegative(),
       }),
       handler(args) {
         const document = requireDocument(args)
         if (args.bones?.length) {
-          const mapped = liminaraHumanoidFor(args.bones)
-          if (mapped.source === 'liminara') return {humanoid: mapped.humanoid, validation: mapped.validation, source: 'liminara', mappedCount: Object.keys(mapped.humanoid).length}
+          const mapped = humanoidForBones(args.bones)
+          if (mapped.source !== 'none') return {humanoid: mapped.humanoid, validation: mapped.validation, source: mapped.source, mappedCount: Object.keys(mapped.humanoid).length}
           return {humanoid: {}, validation: {ok: false, presentCount: 0, missingRequired: [...VRM_REQUIRED_BONES], unknown: []}, source: 'none', mappedCount: 0}
         }
         const existing = document.rig?.humanoid ?? {}
@@ -410,12 +418,12 @@ export function createCharacterOperations() {
       }),
       handler(args) {
         const document = requireDocument(args)
-        const mapped = liminaraHumanoidFor(args.bones)
-        if (mapped.source !== 'liminara' || !mapped.validation.ok) {
+        const mapped = humanoidForBones(args.bones)
+        if (mapped.source === 'none' || !mapped.validation.ok) {
           throw new OperationError(OperationErrorCodes.INVALID_INPUT, 'Rig does not satisfy the VRM 1.0 humanoid contract', [{path: 'bones', message: 'missing: ' + (mapped.validation.missingRequired.join(', ') || mapped.source)}])
         }
         const next = structuredClone(document)
-        next.rig.humanoidSource = 'liminara'
+        next.rig.humanoidSource = mapped.source
         next.rig.humanoid = mapped.humanoid
         next.rig.jointCount = args.bones.length
         return {document: CharacterDocumentSchema.parse(next), humanoid: mapped.humanoid, validation: mapped.validation}

@@ -79,6 +79,67 @@ test('optimizer stripAnimations drops animations and bake applies weights', () =
   assert.equal(baked.report.baked, true)
 })
 
+// Same mesh with FLOAT morph deltas (the clean GNM Body export layout):
+// fractional deltas under 1 m must not be truncated to zero.
+function morphGlbFloat() {
+  const bin = new DataView(new ArrayBuffer(384))
+  const putV3 = (offset, v) => v.forEach((x, i) => bin.setFloat32(offset + i * 4, x, true))
+  for (let i = 0; i < 8; i++) putV3(i * 12, [i, 0, 0])
+  for (let i = 0; i < 8; i++) putV3(96 + i * 12, [0.003, 0, 0])
+  for (let i = 0; i < 8; i++) putV3(192 + i * 12, [0, 0, 0])
+  for (let i = 0; i < 8; i++) putV3(288 + i * 12, i === 0 || i === 3 ? [0.004, -0.001, 0] : [0, 0, 0])
+  const json = {
+    asset: {version: '2.0', generator: 'kernel-test'},
+    scene: 0, scenes: [{nodes: [0]}],
+    nodes: [{name: 'Head', mesh: 0}],
+    meshes: [{
+      name: 'Head',
+      primitives: [{attributes: {POSITION: 0}, indices: 1, targets: [{POSITION: 2}, {POSITION: 3}, {POSITION: 4}]}],
+      extras: {targetNames: ['GNM_dense', 'GNM_zero', 'GNM_sparse']},
+      weights: [0, 0, 0],
+    }],
+    accessors: [
+      {bufferView: 0, componentType: 5126, count: 8, type: 'VEC3', min: [0, 0, 0], max: [7, 0, 0]},
+      {bufferView: 1, componentType: 5123, count: 9, type: 'SCALAR'},
+      {bufferView: 2, componentType: 5126, count: 8, type: 'VEC3'},
+      {bufferView: 3, componentType: 5126, count: 8, type: 'VEC3'},
+      {bufferView: 4, componentType: 5126, count: 8, type: 'VEC3'},
+    ],
+    bufferViews: [
+      {buffer: 0, byteOffset: 0, byteLength: 96},
+      {buffer: 0, byteOffset: 96, byteLength: 18},
+      {buffer: 0, byteOffset: 96, byteLength: 96},
+      {buffer: 0, byteOffset: 192, byteLength: 96},
+      {buffer: 0, byteOffset: 288, byteLength: 96},
+    ],
+    buffers: [{byteLength: 384}],
+  }
+  return packGlb(json, new Uint8Array(bin.buffer))
+}
+
+function binFloat(bytes, json, viewIndex, byteOffset = 0) {
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  const binStart = 20 + dv.getUint32(12, true) + 8
+  return dv.getFloat32(binStart + (json.bufferViews[viewIndex].byteOffset ?? 0) + byteOffset, true)
+}
+
+test('optimizer keeps FLOAT morph deltas instead of truncating them to zero', () => {
+  const {bytes, report} = optimizeGlbBytes(morphGlbFloat(), {})
+  assert.equal(report.prunedTargets, 1)
+  assert.ok(report.sparseConverted >= 1, 'localized float target converted to sparse')
+  const {json} = parseGltfContainer(bytes)
+  assert.deepEqual(json.meshes[0].extras.targetNames, ['GNM_dense', 'GNM_sparse'])
+  const sparse = json.accessors[json.meshes[0].primitives[0].targets[1].POSITION]
+  assert.ok(sparse.sparse, 'sparse accessor written')
+  assert.equal(sparse.sparse.count, 2)
+  assert.equal(binFloat(bytes, json, sparse.sparse.values.bufferView, 0), Math.fround(0.004))
+  assert.equal(binFloat(bytes, json, sparse.sparse.values.bufferView, 4), Math.fround(-0.001))
+  const baked = optimizeGlbBytes(morphGlbFloat(), {bakeMorphs: {weights: {GNM_dense: 1}}})
+  const bakedJson = parseGltfContainer(baked.bytes).json
+  assert.equal(bakedJson.meshes[0].primitives[0].targets, undefined)
+  assert.equal(binFloat(baked.bytes, bakedJson, bakedJson.meshes[0].primitives[0].attributes.POSITION.bufferView !== undefined ? bakedJson.accessors[bakedJson.meshes[0].primitives[0].attributes.POSITION].bufferView : 0, 0), Math.fround(0.003))
+})
+
 test('VRM exporter injects humanoid and preset expression binds', () => {
   const json = {
     asset: {version: '2.0'}, scene: 0, scenes: [{nodes: [0]}],
