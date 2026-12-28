@@ -1,0 +1,309 @@
+{
+  "schema": "humanoit.bakeoff-tasks/1",
+  "date": "2026-12-28",
+  "criteria": [
+    {
+      "id": "realism",
+      "label": "Visual realism",
+      "weight": 25
+    },
+    {
+      "id": "editability",
+      "label": "Editability / manipulability",
+      "weight": 20
+    },
+    {
+      "id": "rigAnimation",
+      "label": "Rig / animation readiness",
+      "weight": 15
+    },
+    {
+      "id": "licence",
+      "label": "Licence / redistribution",
+      "weight": 15
+    },
+    {
+      "id": "maturity",
+      "label": "Tooling maturity & activity",
+      "weight": 10
+    },
+    {
+      "id": "cost",
+      "label": "Runtime / asset cost",
+      "weight": 10
+    },
+    {
+      "id": "ai",
+      "label": "AI / automation friendliness",
+      "weight": 5
+    }
+  ],
+  "killCriteria": [
+    "restricted licence for public outputs",
+    "no export path",
+    "worse than the incumbent on realism + editability"
+  ],
+  "layers": [
+    {
+      "id": "body_face",
+      "title": "Body, head, face & expressions",
+      "fixtures": [
+        "Liminara base/GNM head/GNM Body 1k+2k",
+        "GNM reference outputs",
+        "local G9 reference (private)"
+      ],
+      "captures": [
+        "full",
+        "threeQuarter",
+        "head",
+        "eyes",
+        "mouth"
+      ],
+      "candidates": [
+        {
+          "id": "gnm-v4-body",
+          "name": "GNM v4 Body + Liminara GNM Body (783 morphs)",
+          "licence": "Apache-2.0 (GNM) + CC-BY-4.0 (base)",
+          "source": "projects/human/_references/GNM; gnm-web; body-lab",
+          "capture": {
+            "engine": "glb",
+            "preset": "base_female_1k_gnmbody",
+            "access": "open",
+            "licence": "Base Female Character by BlackProject (CC-BY-4.0) + GNM v4 (Apache-2.0)"
+          }
+        },
+        {
+          "id": "gnm-v4-head",
+          "name": "GNM v4 Head + Liminara GNM Head (369 morphs)",
+          "licence": "Apache-2.0 + CC-BY-4.0",
+          "capture": {
+            "engine": "glb",
+            "preset": "base_female_1k_gnm",
+            "access": "open",
+            "licence": "Base Female Character by BlackProject (CC-BY-4.0) + GNM v4 (Apache-2.0)"
+          }
+        },
+        {
+          "id": "liminara-base",
+          "name": "Liminara base female (48 body morphs)",
+          "licence": "CC-BY-4.0",
+          "capture": {
+            "engine": "glb",
+            "preset": "base_female_1k",
+            "access": "open",
+            "licence": "Base Female Character by BlackProject (CC-BY-4.0)"
+          }
+        },
+        {
+          "id": "local-g9-reference",
+          "name": "Local Genesis 9 (reference only, private)",
+          "licence": "DAZ EULA — private reference only",
+          "capture": {
+            "engine": "genesis",
+            "preset": "river",
+            "access": "restricted",
+            "licence": "DAZ EULA — private reference only"
+          }
+        }
+      ]
+    },
+    {
+      "id": "hair",
+      "title": "Hair groom & physics",
+      "fixtures": [
+        "Liminara hair parts on GNM Body",
+        "mesh-2-hair sample meshes"
+      ],
+      "candidates": [
+        {
+          "id": "mesh-2-hair",
+          "name": "mesh-2-hair (watertight head, 5 zones, 7 brushes, 60 Hz XPBD)",
+          "licence": "MIT",
+          "source": "TOOLS/asset-pipeline/mesh-2-hair"
+        },
+        {
+          "id": "humanoit-hair-studio",
+          "name": "Humanoit Hair Studio (brushes, locks, dye, physics, Alembic)",
+          "licence": "MIT",
+          "source": "src/hair-studio"
+        }
+      ]
+    },
+    {
+      "id": "cloth",
+      "title": "Garment pattern, sew, drape & fit",
+      "fixtures": [
+        "Humanoit garment catalog on Liminara GNM Body",
+        "pattern drape task"
+      ],
+      "candidates": [
+        {
+          "id": "fashioncraft",
+          "name": "Fashioncraft (2D patterns, sew, GPU cloth drape)",
+          "licence": "MIT",
+          "source": "github opopina/fashioncraft"
+        },
+        {
+          "id": "rapier-soft",
+          "name": "Rapier soft bodies (threejs-physics skill path)",
+          "licence": "Apache-2.0/MIT",
+          "source": "rapier"
+        },
+        {
+          "id": "xrtailor",
+          "name": "XRTailor GPU cloth",
+          "licence": "Apache-2.0",
+          "source": "github openxrlab/xrtailor"
+        },
+        {
+          "id": "humanoit-pattern",
+          "name": "Humanoit Clothing Atelier + Companion solver",
+          "licence": "MIT (+ NeDO GPL-3.0 sidecar optional)",
+          "source": "src/clothing; services/cloth-bake.mjs"
+        },
+        {
+          "id": "ac9",
+          "name": "AC9 cloth sim (gate-first — GPL-ish)",
+          "licence": "GPL-3.0-or-later (gate)",
+          "source": "github openfashion-labs/ac9_cloth_sim"
+        }
+      ]
+    },
+    {
+      "id": "rig",
+      "title": "Rig & skinning",
+      "fixtures": [
+        "Liminara 188-bone rig (open)",
+        "arbitrary mesh auto-rig fixture (synthetic)"
+      ],
+      "candidates": [
+        {
+          "id": "make-it-animatable",
+          "name": "Make-It-Animatable (humanoid auto-rig)",
+          "licence": "check repo (projects/human/apps/make-it-animatable)",
+          "source": "projects/human/apps/make-it-animatable"
+        },
+        {
+          "id": "unirig",
+          "name": "UniRig (arbitrary-mesh auto-rig, SIGGRAPH 2025)",
+          "licence": "MIT",
+          "source": "github VAST-AI-Research/UniRig"
+        },
+        {
+          "id": "vrm-humanoid",
+          "name": "VRM 1.0 humanoid hub (three-vrm 3.6.1)",
+          "licence": "MIT",
+          "source": "TOOLS/webgpu-threej/models/characters/people/three-vrm"
+        }
+      ]
+    },
+    {
+      "id": "speech",
+      "title": "TTS, lipsync & visemes",
+      "fixtures": [
+        "speech line: synthetic transcript + reference wav"
+      ],
+      "candidates": [
+        {
+          "id": "kokoro-onnx",
+          "name": "Kokoro-ONNX (82M local TTS)",
+          "licence": "MIT (kokoro-onnx) / Apache-2.0 (kokoro)",
+          "source": "github thewh1teagle/kokoro-onnx"
+        },
+        {
+          "id": "piper",
+          "name": "Piper local neural TTS",
+          "licence": "MIT",
+          "source": "github rhasspy/piper"
+        },
+        {
+          "id": "sherpa-onnx",
+          "name": "sherpa-onnx (TTS/ASR/VAD)",
+          "licence": "Apache-2.0",
+          "source": "github k2-fsa/sherpa-onnx"
+        },
+        {
+          "id": "openfacefx",
+          "name": "OpenFaceFX (audio+transcript → viseme curves)",
+          "licence": "MIT",
+          "source": "github OpenFaceFX/OpenFaceFX"
+        },
+        {
+          "id": "headaudio",
+          "name": "HeadAudio (realtime AudioWorklet visemes, 15 Oculus)",
+          "licence": "MIT",
+          "source": "github met4citizen/HeadAudio"
+        },
+        {
+          "id": "glassvoice",
+          "name": "Glassvoice (6 voices, 5 styles, 48 kHz, WASM)",
+          "licence": "MIT",
+          "source": "projects/human/apps/glassvoice"
+        },
+        {
+          "id": "rhubarb",
+          "name": "Rhubarb Lip Sync (gate-first)",
+          "licence": "NOASSERTION (gate)",
+          "source": "github DanielSWolf/rhubarb-lip-sync"
+        }
+      ]
+    },
+    {
+      "id": "animation",
+      "title": "Animation, retarget & motion generation",
+      "fixtures": [
+        "Spark 182 clips",
+        "Handcraft 64 takes",
+        "Mixamo local",
+        "Liminara 27 clips"
+      ],
+      "candidates": [
+        {
+          "id": "three-mixer-clips",
+          "name": "three AnimationMixer + Spark/Handcraft/Mixamo/Liminara clips",
+          "licence": "MIT + fixture licences",
+          "source": "src/motion; _ops/spark-character-export"
+        },
+        {
+          "id": "kimodo",
+          "name": "Kimodo motion generator",
+          "licence": "check repo",
+          "source": "projects/human/apps/kimodo"
+        },
+        {
+          "id": "motionbricks",
+          "name": "MotionBricks motion generator",
+          "licence": "check repo",
+          "source": "projects/human/apps/motionbricks"
+        },
+        {
+          "id": "ardy",
+          "name": "ARDY motion generator",
+          "licence": "check repo",
+          "source": "projects/human/apps/ardy"
+        }
+      ]
+    },
+    {
+      "id": "look",
+      "title": "Materials, lighting & studio look",
+      "fixtures": [
+        "Liminara GNM Body studio plates 1k/2k"
+      ],
+      "candidates": [
+        {
+          "id": "humanoit-studio",
+          "name": "Humanoit studio look (three 0.181.2 WebGL baseline)",
+          "licence": "MIT",
+          "source": "src/studio; src/glb"
+        },
+        {
+          "id": "three-vrm-mtoon",
+          "name": "three-vrm MToon mapping (U2/U3 adapter)",
+          "licence": "MIT",
+          "source": "TOOLS/webgpu-threej/models/characters/people/three-vrm"
+        }
+      ]
+    }
+  ]
+}
