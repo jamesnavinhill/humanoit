@@ -45,12 +45,14 @@ test('provider registry rejects duplicates and resolves by kind and capability d
   assert.throws(() => registry.list({kind: 'nope'}), /Unknown provider kind/)
 })
 
-test('default registry registers three active implementations plus the U1 catalog', () => {
+test('default registry registers active implementations plus the U1 catalog', () => {
   const registry = createDefaultProviderRegistry()
-  assert.equal(registry.size(), 19)
-  assert.deepEqual(registry.implementations().map(provider => provider.manifest.id), ['gltf', 'humanoit-studio', 'vrm'])
-  assert.equal(registry.get('gnm-v4').manifest.status, 'planned')
-  assert.equal(registry.get('gnm-v4').implemented, false)
+  assert.equal(registry.size(), 20)
+  assert.deepEqual(registry.implementations().map(provider => provider.manifest.id), ['gltf', 'gnm-v4', 'humanoit-alive', 'humanoit-studio', 'vrm'])
+  assert.equal(registry.get('gnm-v4').manifest.status, 'active')
+  assert.equal(registry.get('gnm-v4').implemented, true)
+  assert.equal(registry.get('humanoit-alive').manifest.status, 'active')
+  assert.equal(registry.get('humanoit-alive').implemented, true)
   assert.equal(registry.get('fashioncraft').manifest.status, 'fallback')
   assert.equal(registry.get('mesh-2-hair').manifest.kind, 'hair')
   assert.equal(registry.get('kokoro-onnx').manifest.kind, 'speech')
@@ -61,11 +63,12 @@ test('default registry registers three active implementations plus the U1 catalo
   assert.deepEqual(offered['body.identity.gnm'], ['gnm-v4'])
   assert.deepEqual(offered['hair.groom'], ['humanoit-hair-studio', 'mesh-2-hair'])
   const available = registry.capabilityIndex({implementedOnly: true})
-  assert.equal(available['body.identity.gnm'], undefined)
+  assert.deepEqual(available['body.identity.gnm'], ['gnm-v4'])
   assert.deepEqual(available['import.glb'], ['gltf'])
+  assert.deepEqual(available['alive.breathing'], ['humanoit-alive'])
   assert.equal(registry.capabilityIndex().constructor, Object)
   assert.deepEqual(registry.capabilityIndex()['look.studio'], ['humanoit-studio'])
-  assert.deepEqual(catalogProviders.length, 16)
+  assert.deepEqual(catalogProviders.length, 15)
 })
 
 test('gltf provider inspects containers and reports loss', () => {

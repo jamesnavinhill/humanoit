@@ -12,11 +12,11 @@ The Character Kernel is the portable core of the Humanoit unification buildout (
 | Module | Path | Content |
 | --- | --- | --- |
 | document | `src/kernel/document/` | `CharacterDocument` v1 (zod), JSON Schema emission, canonical JSON + SHA-256, versioned document migrations, capability derivation |
-| providers | `src/kernel/providers/` | Provider manifest schema, capability registry, active providers (`gltf`, `vrm`, `humanoit-studio`) and the U1 winner/fallback catalog (16 planned/fallback manifests) |
-| operations | `src/kernel/operations/` | `defineOperation`, typed operation registry, structured `OperationError`, 8 core operations |
+| providers | `src/kernel/providers/` | Provider manifest schema, capability registry, active providers (`gltf`, `vrm`, `humanoit-studio`, `gnm-v4`, `humanoit-alive`) and the U1 winner/fallback catalog (15 planned/fallback manifests; 20 providers total) |
+| operations | `src/kernel/operations/` | `defineOperation`, typed operation registry, structured `OperationError`, 8 core + 10 character operations (`character.js`) |
 | assets | `src/kernel/assets/` | `AssetRef` records, content-addressed `ContentStore`, restricted-asset publish gate |
 | jobs | `src/kernel/jobs/` | `human.job/1` manifests + content-addressed job keys, LRU job cache, Companion request/reply envelope, `human.loss/1` and `human.budget/1` reports, telemetry names |
-| standards | `src/kernel/standards/` | glTF 2.0/GLB reader, VRM 1.0/0.x humanoid + expression vocabulary, ARKit 52, Oculus 15 / VRM 5 visemes, Spark contract validator, delivery profile descriptors |
+| standards | `src/kernel/standards/` | glTF 2.0/GLB reader, VRM 1.0/0.x humanoid + expression vocabulary, ARKit 52, Oculus 15 / VRM 5 visemes, Spark contract validator, delivery profiles, GNM v4 provider data (`gnm.js`, `gnm-body-presets.js`, `gnm-body-face-shape.js`, `gnm-face-shape.js`), Liminara 55-bone VRM humanoid map (`liminara-rig.js`), deterministic alive layers (`alive.js`), preview viseme tracks (`viseme-track.js`) |
 | runtime | `src/kernel/runtime/` | Pure `StageAdapter` port contract and deterministic `characterParts(document)` tree (the three.js implementation lives outside the kernel) |
 | legacy adapter | `src/legacy/` | `.humanoit` v3 project state ↔ `CharacterDocument` dual-run adapter with lossless round-trip |
 
@@ -81,14 +81,15 @@ const provider = defineProvider({
 
 Manifest fields: `id`, `name`, `kind` (`body`, `face`, `rig`, `hair`, `cloth`, `animation`, `retarget`, `speech`, `look`, `deliver`), `version`, `status` (`active`, `fallback`, `planned`, `deprecated`, `excluded`), `source` (project, commit, url), `licence`, `access` (`public`, `local-only`, `restricted`), `weightsSha256[]`, `runtime` (`browser`, `worker`, `hybrid`, `offline`), `inputs[]`, `outputs[]`, `capabilities[]`, `lossNotes[]`.
 
-`createProviderRegistry()` resolves by id, kind or capability; lists are sorted by status rank (active → fallback → planned → …) then id. `capabilityIndex({implementedOnly})` maps capability names to provider ids. The default registry (`createDefaultProviderRegistry()`) has **19 providers**, 3 implemented:
+`createProviderRegistry()` resolves by id, kind or capability; lists are sorted by status rank (active → fallback → planned → …) then id. `capabilityIndex({implementedOnly})` maps capability names to provider ids. The default registry (`createDefaultProviderRegistry()`) has **20 providers**, 5 implemented:
 
 | Provider | Kind | Status | Licence | Access | Implemented capabilities |
 | --- | --- | --- | --- | --- | --- |
 | `gltf` | body | active | Apache-2.0 (Khronos glTF 2.0 spec) | public | `import.gltf`, `import.glb`, `body.morphs`, `rig.skin`, `anim.clips`, `deliver.glb` |
 | `vrm` | rig | active | MIT (VRM 1.0 + three-vrm types) | public | `import.vrm`, `rig.humanoid.vrm`, `face.expressions.vrm`, `lookat.vrm`, `springbones.vrm`, `deliver.vrm` |
 | `humanoit-studio` | look | active | MIT | public | `look.studio`, `look.skin`, `look.eyes`, `look.lashes`, `look.brows`, `look.nails`, `look.lighting`, `look.camera` |
-| `gnm-v4` | body | planned (U3) | Apache-2.0 + CC-BY-4.0 | public | `body.identity.gnm`, `body.morphs`, `face.expressions`, `face.gaze`, `face.tongue`, `face.photofit` |
+| `gnm-v4` | body | active (U3) | Apache-2.0 + CC-BY-4.0 | public | `body.identity.gnm`, `body.morphs`, `body.proportions`, `face.identity.gnm`, `face.expressions`, `face.gaze`, `face.tongue`, `face.facs`, `face.arkit`, `face.vrm`, `face.photofit` |
+| `humanoit-alive` | animation | active (U3) | MIT | public | `alive.breathe`, `alive.blink`, `alive.sway`, `alive.layers`, `alive.deterministic` |
 | `anny` | body | fallback | Apache-2.0 | public | `body.morphs`, `rig.humanoid` |
 | `mesh-2-hair`, `humanoit-hair-studio` | hair | planned (U4) | MIT | public | groom, brushes, locks, dye, physics, LOD, export |
 | `humanoit-clothing-atelier`, `fashioncraft` | cloth | planned / fallback (U4) | MIT | public | pattern, sewing, sim, fit, fabric, accessories, export |
@@ -104,6 +105,21 @@ Manifest fields: `id`, `name`, `kind` (`body`, `face`, `rig`, `hair`, `cloth`, `
 `await gltfProvider.importDocument(bytes, {name, id, access, licence})` builds a canonical document draft: morph weights zeroed from the discovered target names, asset recorded by content hash, clips mapped to `rig.clips`, budgets filled, and — when a VRM extension is present — the VRM humanoid map (`rig.humanoid`, `humanoidSource`), `identity.provider = 'vrm'` and `expressions.provider = 'vrm'`.
 
 `vrmProvider.inspect(jsonOrBytes)` parses `VRMC_vrm` (VRM 1.0) and `VRM` (VRM 0.x; thumb bones renamed to the VRM 1.0 metacarpal/proximal names) into one 55-bone vocabulary, lists preset/custom expressions and visemes, look-at and spring-bone flags, the VRM meta/licence block, and missing required bones.
+
+### GNM v4 provider (U3)
+
+`gnmProvider` (`gnm-v4`) resolves GNM v4 morph weights across the two Liminara GNM variants. Table data lives in `src/kernel/standards/gnm*.js` (also re-exported by the legacy `src/glb/` modules, one source) and the legacy engine delegates body proportion weights to it.
+
+| Variant | Targets | Contents |
+| --- | --- | --- |
+| `gnm-body` | 783 | 48 `Body_*` morphs (+ `BodyX_*` / `BodyH_*` cross and higher-order terms), 352 `GNM_Identity_*` (skel 61, body 100, face 100, teeth 80, hand 8, eyes 3), 383-dim PCA expression space (left/right eye region 100+100, lower face 150, tongue 31 + `tongue_mean`, pupils 1), 11 PCA expression presets |
+| `gnm-head` | 369 | 48 `Body_*`, 170 `GNM_Identity_head` identity morphs, 3 eye, 80 teeth, 63 FACS + 5 tongue morphs, 11 FACS presets |
+
+Provider methods: `variant(morphNames)` (autodetect from a GLB's target names), `dictionary(variant)`, `presetWeights(variant, preset, intensity)`, `resolveMorphs(document, {variant, morphNames, aliveTime})` (body proportions -> `gnmBodyMorphWeights`; face shape -> `gnmFaceShapeWeights`; expressions -> `resolveGnmExpression`; ARKit 52 and VRM presets map to the 63 GNM FACS controls on `gnm-head`; Oculus 15 visemes map directly on `gnm-head` and blend the 11 PCA presets on `gnm-body` as a documented loss), `isKnownMorph(variant, name)`, `canonicalPreset(variant, name)`.
+
+`resolveGnmExpression` composes preset + intensity + ARKit + VRM preset + GNM features + tongue + gaze + alive blink. `gnmBlinkWeights` drives eyelids. On `gnm-body` the 63 FACS controls collapse to the PCA expression basis (preview approximation; `gnm-head` carries the exact 63 + 5 controls). `liminaraHumanoidFor(jointNames)` returns the validated 55-bone VRM 1.0 humanoid map for the Liminara rig (hips `hip_03`, spine `abdomenLower_037`, head `head_091`, jaw `lowerJaw_093`, full finger chains through the middle joints that drive the weighted distal bones).
+
+`aliveFrame(document, time)` is deterministic (seeded, no clock): breathing (spine/chest scale/rotation), blinks (morph weights), sway (yaw/pitch/roll); `normalizeAliveLayers` clamps layer records and `ALIVE_DEFAULT_LAYERS` holds defaults. `textToVisemeTrack(text, options)` and `sampleVisemeTrack(track, time)` are an explicit **preview** heuristic (grapheme-to-viseme, 15 Oculus visemes, no audio); real TTS + forced alignment arrives in U5.
 
 ## Operations
 
@@ -132,15 +148,33 @@ Core operations:
 | `providers.describe` | query | `{id}` | manifest + implemented flag |
 | `character.capabilities` | query | `{document}` | document capabilities + offered/available provider index |
 
+Character operations (`src/kernel/operations/character.js`):
+
+| Operation | Kind | Input | Purpose |
+| --- | --- | --- | --- |
+| `character.morphs.resolve` | query | `{document, variant?, morphNames?, aliveTime?}` | Resolve GLB morph weights for the document through the GNM/alive providers (returns `{variant, weights, count, alive}`) |
+| `character.shape.set` | command | `{document, proportions?, faceShape?, morphs?, replaceProportions?, replaceMorphs?}` | Set body proportions / face shape dials / raw GNM morphs |
+| `character.expression.set` | command | `{document, preset?, intensity?, arkit?, vrm?, features?, tongue?, gaze?, reset?}` | Set expression preset, ARKit 52, VRM preset, GNM features, tongue, gaze |
+| `character.pose.set` | command | `{document, fingers?, toes?, handVolume?, ...}` | Hand/foot pose controls |
+| `character.alive.set` | command | `{document, seed?, layers?}` | Configure deterministic alive layers |
+| `character.alive.frame` | command | `{document, time}` | Sample breathing/blink/sway at `time` |
+| `character.speech.viseme.track` | query | `{text, options?}` | Build a preview viseme track (Oculus 15) |
+| `character.speech.viseme.sample` | query | `{track, time}` | Blend viseme weights at `time` |
+| `rig.humanoid.map` | query | `{jointNames}` | Validate/produce the 55-bone VRM humanoid map for a rig |
+| `rig.humanoid.apply` | command | `{document, bones?}` | Write the humanoid map + source onto `document.rig` |
+
 ### MCP / automation exposure
 
-Three read-only kernel operations are registered as automation commands (and therefore MCP tools through `toolCatalog()`) in `src/automation/kernel-protocol.js`. They require only `inspect` access and project the active editor state with the legacy adapter:
+Six read-only kernel operations are registered as automation commands (and therefore MCP tools through `toolCatalog()`) in `src/automation/kernel-protocol.js`. They require only `inspect` access and project the active editor state with the legacy adapter:
 
 | Automation / MCP tool | Operation |
 | --- | --- |
 | `humanoit_character_inspect` | `document.inspect` |
 | `humanoit_character_providers` | `providers.list` |
 | `humanoit_character_capabilities` | `character.capabilities` |
+| `humanoit_character_morphs` | `character.morphs.resolve` (injects the active document and figure morph names) |
+| `humanoit_character_rig_humanoid` | `rig.humanoid.map` (injects live joint names when available) |
+| `humanoit_character_alive` | `character.alive.frame` (injects the active document and optional time) |
 
 `src/automation/kernel.js` runs them through the operation registry with the default provider registry and the legacy adapter; `src/automation/editor.js` routes `handler: 'kernel'` commands to it.
 
@@ -168,6 +202,10 @@ Three read-only kernel operations are registered as automation commands (and the
 | Visemes | `OCULUS_VISEMES` (15), `VRM_VISEMES` (5), `convertVisemeWeights` with reported drops |
 | Spark | `SPARK_CONTRACT` (30 fps, LINEAR, in-place), `checkSparkClip`, `validateSparkManifest` |
 | Delivery | `DELIVERY_PROFILES`: `glb`, `vrm`, `usd` (UsdSkel + MaterialX/OpenPBR), `otio`, `fbx`, `bvh`, `spark` with standards, capabilities and loss notes |
+| GNM v4 | `GNM_BODY_DIALS` (28), `GNM_FACE_SHAPE` (10), `gnmBodyMorphWeights`, `gnmFaceShapeWeights`, `GNM_BODY_EXPRESSION_PRESETS`, 63 FACS + 5 tongue, `GNM_HEAD_EXPRESSION_PRESETS`, `ARKIT_TO_GNM`, `VRM_PRESET_TO_GNM`, `OCULUS_VISEME_TO_GNM` / `OCULUS_VISEME_TO_BODY_PRESET`, `gnmVariantFromMorphNames`, `resolveGnmExpression`, `gnmBlinkWeights`, `isKnownGnmMorphName` |
+| Liminara rig | `LIMINARA_HUMANOID` (55 bones), `liminaraHumanoidFor(jointNames)` |
+| Alive | `ALIVE_DEFAULT_LAYERS`, `normalizeAliveLayers`, `aliveFrame` (seeded deterministic breath/blink/sway) |
+| Preview speech | `textToVisemeTrack`, `sampleVisemeTrack` (grapheme-to-viseme preview, no audio) |
 
 ## Runtime port
 
@@ -189,6 +227,12 @@ Three read-only kernel operations are registered as automation commands (and the
 - `toLegacyState(document)` → clones the snapshot and overlays canonical edits (name, morph weights, pose, expression active/features/gaze, look settings). Untouched fields stay byte-for-byte identical, so `state → document → state` is lossless for every engine.
 - `migrateLegacyProject(state)` → `{document, loss, steps}`; the loss report records `preservedIn: 'extensions.legacy.state'` and notes that garment ids and clip summaries are read-only mirrors until the clothing (U4) and animation (U5) providers move onto the document.
 - The adapter is not imported by `src/kernel/`; callers inject it (for example `document.migrate` receives `ctx.legacy`). The architecture test allows legacy engine ids only outside `src/kernel/`.
+
+## Character Lab arena (U3)
+
+`arena.html` + `src/arena/` is the mesh-first Character Lab: a vanilla-JS, kernel-driven page (no React) with a full-viewport Local GLB stage (clay look, hair/clothing off, nails and eye-moisture attachments hidden until the fixture is repaired) and a 364 px rail with six tabs in user order: **Shape** (28 body dials, 10 face-shape dials, raw identity morphs), **Expression** (presets, intensity, gaze, ARKit 52, tongue, VRM presets on the GNM head variant), **Speech** (preview viseme track with highlighted viseme), **Alive** (breathing, blink, sway toggles + live readout), **Hands** (finger/toe curl, hand volume, wave), **Motion** (27-clip library grouped idle/locomotion/gesture/action/transition/pose, play/pause/loop/speed/time scrub). Each edit calls the same typed kernel operations exposed to MCP/automation; the runtime resolves morphs synchronously through `gnm-v4` and drives clip playback with its own clock (freeze API for QA). `?qa=1` exposes `window.arena`; the `human.character/1` document and view persist in localStorage (`humanoit.arena.document.v1`, `humanoit.arena.view.v1`) and reload to the same canonical hash.
+
+`node scripts/qa/arena.mjs --preset base_female_1k_gnmbody --tag arena-u3-liminara` drives every layer in headless Chrome: 32 checks (library + rig humanoid map, shape/face/identity, expression/intensity/gaze, preview visemes, alive blink/breath/sway/toggle, hands, motion library/play/pause/seek/non-loop finish, document persistence + canonical hash, GLB export structure/integrity/morph edits), 17 captured plates (15 clay plates + 2 UI captures), and records findings. `--scale 2 --no-export` produces the 2k hero set; `--curate <dir>` copies the curated subset. Export finding at U3: 699.1 MiB GLB (733,054,164 bytes) for the 1k character because each of the 8 GNM body meshes carries all 783 morph targets and the 16 attachment meshes carry 48 `Body_*` targets, plus 54 embedded textures, 24 skins and 27 animations; morph edits (identity 1.5) and 188-joint skins survive in the export. No VRM 1.0 exporter exists in the repo yet (three-vrm is import-only); both go to U6 delivery. Proof lives in `_ops/proof/u3/arena/` and `_ops/proof/u3/arena-hero/`.
 
 ## Architecture tests and evidence
 

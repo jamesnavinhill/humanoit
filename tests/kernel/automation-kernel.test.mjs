@@ -5,7 +5,10 @@ import {toolCatalog} from '../../src/automation/tool-catalog.js'
 import {runEditorCommand} from '../../src/automation/editor.js'
 import {legacyGlbState, legacyEpicState} from './fixtures.mjs'
 
-const KERNEL_COMMANDS = ['humanoit_character_inspect', 'humanoit_character_providers', 'humanoit_character_capabilities']
+const KERNEL_COMMANDS = [
+  'humanoit_character_inspect', 'humanoit_character_providers', 'humanoit_character_capabilities',
+  'humanoit_character_morphs', 'humanoit_character_rig_humanoid', 'humanoit_character_alive',
+]
 
 test('kernel commands are exposed through the automation protocol and MCP tool catalog', () => {
   for (const name of KERNEL_COMMANDS) {
@@ -55,5 +58,11 @@ test('runEditorCommand routes kernel commands through the operation registry', a
   assert.equal(epic.providers.identity, 'metahuman-local')
   assert.equal(epic.counts.garments, 1)
   // The commands stay read-only: inspect access is enough, never control.
-  assert.equal((await runEditorCommand(ctx, 'inspect', 'humanoit_character_providers', {})).total, 19)
+  assert.equal((await runEditorCommand(ctx, 'inspect', 'humanoit_character_providers', {})).total, 20)
+  const morphs = await runEditorCommand(ctx, 'inspect', 'humanoit_character_morphs', {variant: 'gnm-head'})
+  assert.equal(morphs.variant, 'gnm-head')
+  assert.equal(typeof morphs.count, 'number')
+  const alive = await runEditorCommand(ctx, 'inspect', 'humanoit_character_alive', {time: 1.25})
+  assert.equal(alive.time, 1.25)
+  assert.ok(alive.breath >= -1.01 && alive.breath <= 1.01)
 })

@@ -107,7 +107,7 @@ test('core provider and capability operations read the registry', async () => {
   const registry = core()
   const ctx = {providers: createDefaultProviderRegistry()}
   const all = await registry.call('providers.list', {}, ctx)
-  assert.equal(all.total, 19)
+  assert.equal(all.total, 20)
   const hair = await registry.call('providers.list', {kind: 'hair'}, ctx)
   assert.deepEqual(hair.providers.map(provider => provider.id), ['humanoit-hair-studio', 'mesh-2-hair'])
   const fallback = await registry.call('providers.list', {status: 'fallback'}, ctx)
@@ -122,13 +122,13 @@ test('core provider and capability operations read the registry', async () => {
   const doc = createCharacterDocument({id: 'caps', name: 'Caps', body: {morphs: {Smile: 0.5}}})
   const caps = await registry.call('character.capabilities', {document: doc}, ctx)
   assert.ok(caps.capabilities.includes('body.morphs'))
-  assert.deepEqual(caps.available['body.morphs'], ['gltf'])
+  assert.deepEqual(caps.available['body.morphs'], ['gltf', 'gnm-v4'])
   assert.deepEqual(caps.offered['body.morphs'].includes('gnm-v4'), true)
   const fallbackRegistry = await registry.call('providers.list', {}, {providers: createDefaultProviderRegistry()})
-  assert.equal(fallbackRegistry.total, 19)
+  assert.equal(fallbackRegistry.total, 20)
   const viaDefault = await registry.call('providers.list', {kind: 'look'})
   assert.equal(viaDefault.providers[0].id, 'humanoit-studio')
-  assert.ok(defaultProviderRegistry().size() === 19)
+  assert.ok(defaultProviderRegistry().size() === 20)
 })
 
 test('characterParts derives a deterministic part tree and validates StageAdapter contract', () => {

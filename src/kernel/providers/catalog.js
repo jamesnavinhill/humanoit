@@ -6,15 +6,7 @@ import {defineProvider} from './manifest.js'
 const planned = (manifest) => defineProvider(manifest)
 
 export const catalogProviders = Object.freeze([
-  // Body, head, face and expressions
-  planned({
-    id: 'gnm-v4', name: 'GNM v4 Head + Body (Liminara)', kind: 'body', version: '4.0',
-    status: 'planned', source: {project: 'Google GNM v4 (Apache-2.0) on BlackProject Liminara base (CC-BY-4.0)'},
-    licence: 'Apache-2.0 + CC-BY-4.0', access: 'public', runtime: 'browser',
-    inputs: ['identity', 'expression', 'body-morphs'], outputs: ['mesh', 'morph-targets', 'gaze'],
-    capabilities: ['body.identity.gnm', 'body.morphs', 'face.expressions', 'face.gaze', 'face.tongue', 'face.photofit'],
-    lossNotes: ['GNM Body exposes the 383-dim PCA expression space; the 63-morph FACS variant is provided by the GNM Head base.'],
-  }),
+  // Body, head, face and expressions (gnm-v4 is active in gnm-provider.js)
   planned({
     id: 'anny', name: 'Anny parametric body', kind: 'body', version: '1.0',
     status: 'fallback', source: {project: 'Anny (Apache-2.0)'},

@@ -1,0 +1,411 @@
+// GNM v4 Head + Body morph dictionary and semantic crosswalks.
+// Pure data and functions: no DOM, no three.js, no engine ids. GNM v4
+// (Apache-2.0) on the Liminara base (CC-BY-4.0) exposes two morph layouts:
+// - gnm-body (783 targets): 48 Body_* + 352 GNM_Identity_* + a 383-dim PCA
+//   expression space (left/right eye, lower face, tongue, pupils).
+// - gnm-head (369 targets): 48 Body_* + 253 GNM_Identity_head/eyes/teeth +
+//   63 FACS-style expression morphs + 5 tongue morphs.
+import {GNM_BODY_EXPRESSION_PRESETS} from './gnm-body-presets.js'
+import {GNM_BODY_FACE_SHAPE_COEFF} from './gnm-body-face-shape.js'
+import {GNM_FACE_SHAPE_COEFF} from './gnm-face-shape.js'
+import {ARKIT_52} from './arkit.js'
+import {OCULUS_VISEMES, VRM_VISEMES} from './visemes.js'
+import {VRM_EXPRESSION_PRESETS} from './vrm.js'
+
+// Body proportion dials (Body_* morph targets). Mirrors the GLB editor's
+// Body Params groups; ids are the durable keys stored in document.body.proportions.
+export const GNM_BODY_DIAL_SPECS = Object.freeze([
+  {id: 'height', label: 'Height', group: 'Proportions', min: -1, max: 1, step: 0.01},
+  {id: 'legs', label: 'Legs length', group: 'Proportions', min: -1, max: 1, step: 0.01},
+  {id: 'arms', label: 'Arms length', group: 'Proportions', min: -1, max: 1, step: 0.01},
+  {id: 'torso', label: 'Torso length', group: 'Proportions', min: -1, max: 1, step: 0.01},
+  {id: 'neck', label: 'Neck length', group: 'Proportions', min: -1, max: 1, step: 0.01},
+  {id: 'shoulders', label: 'Shoulder width', group: 'Proportions', min: -1, max: 1, step: 0.01},
+  {id: 'chestWidth', label: 'Chest width', group: 'Proportions', min: -1, max: 1, step: 0.01},
+  {id: 'chestDepth', label: 'Chest depth', group: 'Proportions', min: -1, max: 1, step: 0.01},
+  {id: 'waistWidth', label: 'Waist width', group: 'Proportions', min: -1, max: 1, step: 0.01},
+  {id: 'waistDepth', label: 'Waist depth', group: 'Proportions', min: -1, max: 1, step: 0.01},
+  {id: 'hipsWidth', label: 'Hip width', group: 'Proportions', min: -1, max: 1, step: 0.01},
+  {id: 'hipsDepth', label: 'Hip depth', group: 'Proportions', min: -1, max: 1, step: 0.01},
+  {id: 'headSize', label: 'Head size', group: 'Proportions', min: -1, max: 1, step: 0.01},
+])
+export const GNM_BODY_VOLUME_SPECS = Object.freeze([
+  {id: 'bust', label: 'Bust volume', group: 'Volumes', min: 0, max: 1, step: 0.01},
+  {id: 'glutes', label: 'Glute volume', group: 'Volumes', min: 0, max: 1, step: 0.01},
+  {id: 'thighs', label: 'Thigh volume', group: 'Volumes', min: 0, max: 1, step: 0.01},
+  {id: 'calves', label: 'Calf volume', group: 'Volumes', min: 0, max: 1, step: 0.01},
+  {id: 'armVolume', label: 'Arm volume', group: 'Volumes', min: 0, max: 1, step: 0.01},
+])
+export const GNM_BODY_SCULPT_SPECS = Object.freeze([
+  {id: 'posture', label: 'Posture', group: 'Upper body', min: -1, max: 1, step: 0.01},
+  {id: 'deltoid', label: 'Deltoid', group: 'Upper body', min: -1, max: 1, step: 0.01},
+  {id: 'armProfile', label: 'Arm profile', group: 'Upper body', min: -1, max: 1, step: 0.01},
+  {id: 'forearmProfile', label: 'Forearm profile', group: 'Upper body', min: -1, max: 1, step: 0.01},
+  {id: 'hands', label: 'Hands', group: 'Upper body', min: -1, max: 1, step: 0.01},
+  {id: 'abdomen', label: 'Abdomen', group: 'Torso', min: -1, max: 1, step: 0.01},
+  {id: 'taper', label: 'Taper', group: 'Torso', min: -1, max: 1, step: 0.01},
+  {id: 'shinDefinition', label: 'Shin definition', group: 'Lower body', min: -1, max: 1, step: 0.01},
+  {id: 'ankles', label: 'Ankles', group: 'Lower body', min: -1, max: 1, step: 0.01},
+  {id: 'feet', label: 'Feet', group: 'Lower body', min: -1, max: 1, step: 0.01},
+])
+export const GNM_BODY_DIAL_IDS = Object.freeze(GNM_BODY_DIAL_SPECS.map(spec => spec.id))
+export const GNM_BODY_VOLUME_IDS = Object.freeze(GNM_BODY_VOLUME_SPECS.map(spec => spec.id))
+export const GNM_BODY_SCULPT_IDS = Object.freeze(GNM_BODY_SCULPT_SPECS.map(spec => spec.id))
+export const GNM_BODY_ALL_IDS = Object.freeze([...GNM_BODY_DIAL_IDS, ...GNM_BODY_VOLUME_IDS, ...GNM_BODY_SCULPT_IDS])
+
+export const GNM_BODY_CROSS_PAIRS = Object.freeze([
+  ['bust', 'torso'], ['bust', 'shoulders'], ['bust', 'chestWidth'], ['bust', 'chestDepth'], ['bust', 'taper'],
+  ['arms', 'deltoid'], ['arms', 'armProfile'], ['arms', 'forearmProfile'],
+  ['armVolume', 'deltoid'], ['armVolume', 'armProfile'], ['armVolume', 'forearmProfile'],
+  ['deltoid', 'armProfile'], ['feet', 'ankles'], ['calves', 'shinDefinition'],
+])
+export const GNM_BODY_HIGHER_GROUPS = Object.freeze([
+  ['arms', 'armVolume', 'deltoid', 'armProfile'],
+  ['arms', 'armVolume', 'forearmProfile'],
+])
+export const GNM_BODY_PRESETS = Object.freeze({
+  Neutral: {label: 'Neutral', proportions: {}},
+  Athletic: {label: 'Athletic', proportions: {height: 0.15, shoulders: 0.45, chestWidth: 0.35, waistWidth: -0.15, hipsWidth: 0.05, bust: 0.05, glutes: 0.1, thighs: 0.15, calves: 0.2, armVolume: 0.25, deltoid: 0.35, abdomen: 0.25, shinDefinition: 0.25}},
+  Slim: {label: 'Slim', proportions: {height: 0.05, shoulders: -0.2, chestWidth: -0.25, chestDepth: -0.15, waistWidth: -0.3, waistDepth: -0.2, hipsWidth: -0.15, legs: 0.2, abdomen: -0.25, armProfile: -0.15}},
+  Curvy: {label: 'Curvy', proportions: {height: -0.05, shoulders: -0.05, chestWidth: 0.1, waistWidth: -0.25, waistDepth: -0.15, hipsWidth: 0.5, hipsDepth: 0.35, legs: -0.1, bust: 0.6, glutes: 0.6, thighs: 0.45, calves: 0.1, armVolume: 0.05, abdomen: -0.1, taper: 0.2}},
+  Tall: {label: 'Tall', proportions: {height: 0.55, legs: 0.55, torso: 0.2, arms: 0.25, neck: 0.15, shoulders: 0.1}},
+  Petite: {label: 'Petite', proportions: {height: -0.45, legs: -0.35, torso: -0.15, arms: -0.12, neck: -0.08, shoulders: -0.12, headSize: 0.15, glutes: 0.05}},
+})
+
+// Semantic face-shape dials (identity face PCs, shared names across variants).
+export const GNM_FACE_SHAPE_SPECS = Object.freeze([
+  {id: 'jawWidth', label: 'Jaw width', group: 'Jaw & chin', min: -1, max: 1, step: 0.01},
+  {id: 'jawForward', label: 'Jaw forward', group: 'Jaw & chin', min: -1, max: 1, step: 0.01},
+  {id: 'chinLength', label: 'Chin length', group: 'Jaw & chin', min: -1, max: 1, step: 0.01},
+  {id: 'cheekVolume', label: 'Cheek volume', group: 'Cheeks', min: -1, max: 1, step: 0.01},
+  {id: 'faceWidth', label: 'Face width', group: 'Cheeks', min: -1, max: 1, step: 0.01},
+  {id: 'browLift', label: 'Brow lift', group: 'Brow', min: -1, max: 1, step: 0.01},
+  {id: 'noseWidth', label: 'Nose width', group: 'Nose', min: -1, max: 1, step: 0.01},
+  {id: 'lipFullness', label: 'Lip fullness', group: 'Lips & eyes', min: -1, max: 1, step: 0.01},
+  {id: 'eyeOpening', label: 'Eye opening', group: 'Lips & eyes', min: -1, max: 1, step: 0.01},
+  {id: 'earScale', label: 'Ear size', group: 'Ears', min: -1, max: 1, step: 0.01},
+])
+export const GNM_FACE_SHAPE_IDS = Object.freeze(GNM_FACE_SHAPE_SPECS.map(spec => spec.id))
+
+export function gnmBodyMorphWeights(proportions = {}, {blend = 1} = {}) {
+  const b = Math.min(1, Math.max(0, Number.isFinite(Number(blend)) ? Number(blend) : 1))
+  const raw = {}
+  for (const id of GNM_BODY_ALL_IDS) {
+    const value = Number(proportions?.[id])
+    raw[id] = b * (Number.isFinite(value) ? value : 0)
+  }
+  const weights = {}
+  const h = raw.height || 0
+  const hv = 1 + 0.07 * h
+  const a = raw.arms || 0
+  const av = raw.armVolume || 0
+  for (const id of GNM_BODY_ALL_IDS) {
+    if (id === 'posture') continue
+    let v = raw[id]
+    if (id === 'height') {
+      if (Math.abs(v) > 1e-5) weights['Body_' + id] = v
+      continue
+    }
+    if (id === 'arms') v += 0.14 * a * av
+    v *= hv
+    if (Math.abs(v) > 1e-5) weights['Body_' + id] = v
+  }
+  for (const [a2, b2] of GNM_BODY_CROSS_PAIRS) {
+    const v = (raw[a2] || 0) * (raw[b2] || 0) * hv
+    if (Math.abs(v) > 1e-5) weights['BodyX_' + a2 + '__' + b2] = v
+  }
+  for (const group of GNM_BODY_HIGHER_GROUPS) {
+    const subsets = []
+    const walk = (start, cur) => {
+      if (cur.length >= 3) subsets.push(cur.slice())
+      for (let i = start; i < group.length; i++) { cur.push(group[i]); walk(i + 1, cur); cur.pop() }
+    }
+    walk(0, [])
+    for (const sub of subsets) {
+      let v = hv
+      for (const id of sub) v *= raw[id] || 0
+      if (Math.abs(v) > 1e-5) weights['BodyH_' + sub.join('__')] = v
+    }
+  }
+  return {weights, posture: raw.posture}
+}
+
+export function gnmFaceShapeWeights(variant, shape = {}, {blend = 1} = {}) {
+  const table = variant === 'gnm-body' ? GNM_BODY_FACE_SHAPE_COEFF : GNM_FACE_SHAPE_COEFF
+  const b = Math.min(1, Math.max(0, Number.isFinite(Number(blend)) ? Number(blend) : 1))
+  const weights = {}
+  for (const [key, terms] of Object.entries(table)) {
+    const value = b * (Number.isFinite(Number(shape?.[key])) ? Number(shape[key]) : 0)
+    if (Math.abs(value) < 1e-5) continue
+    for (const [name, coef] of terms) weights[name] = (weights[name] || 0) + value * coef
+  }
+  return weights
+}
+
+// 63 FACS-style expression morphs + 5 tongue morphs (GNM Head variant).
+export const GNM_TONGUE_5 = Object.freeze(['GNM_tongue_out', 'GNM_tongue_left', 'GNM_tongue_right', 'GNM_tongue_up', 'GNM_tongue_down'])
+export const GNM_FACS_63 = Object.freeze([
+  'GNM_brow_lowerer_l', 'GNM_brow_lowerer_r', 'GNM_cheek_puff_l', 'GNM_cheek_puff_r',
+  'GNM_cheek_raiser_l', 'GNM_cheek_raiser_r', 'GNM_cheek_suck_l', 'GNM_cheek_suck_r',
+  'GNM_chin_raiser_b', 'GNM_chin_raiser_t', 'GNM_dimpler_l', 'GNM_dimpler_r',
+  'GNM_eyes_closed_l', 'GNM_eyes_closed_r', 'GNM_eyes_look_down_l', 'GNM_eyes_look_down_r',
+  'GNM_eyes_look_left_l', 'GNM_eyes_look_left_r', 'GNM_eyes_look_right_l', 'GNM_eyes_look_right_r',
+  'GNM_eyes_look_up_l', 'GNM_eyes_look_up_r', 'GNM_inner_brow_raiser_l', 'GNM_inner_brow_raiser_r',
+  'GNM_jaw_drop', 'GNM_jaw_sideways_left', 'GNM_jaw_sideways_right', 'GNM_jaw_thrust',
+  'GNM_lid_tightener_l', 'GNM_lid_tightener_r', 'GNM_lip_corner_depressor_l', 'GNM_lip_corner_depressor_r',
+  'GNM_lip_corner_puller_l', 'GNM_lip_corner_puller_r', 'GNM_lip_funneler_lb', 'GNM_lip_funneler_lt',
+  'GNM_lip_funneler_rb', 'GNM_lip_funneler_rt', 'GNM_lip_pressor_l', 'GNM_lip_pressor_r',
+  'GNM_lip_pucker_l', 'GNM_lip_pucker_r', 'GNM_lip_stretcher_l', 'GNM_lip_stretcher_r',
+  'GNM_lip_suck_lb', 'GNM_lip_suck_lt', 'GNM_lip_suck_rb', 'GNM_lip_suck_rt',
+  'GNM_lip_tightener_l', 'GNM_lip_tightener_r', 'GNM_lips_toward', 'GNM_lower_lip_depressor_l',
+  'GNM_lower_lip_depressor_r', 'GNM_mouth_left', 'GNM_mouth_right', 'GNM_nose_wrinkler_l',
+  'GNM_nose_wrinkler_r', 'GNM_outer_brow_raiser_l', 'GNM_outer_brow_raiser_r', 'GNM_upper_lid_raiser_l',
+  'GNM_upper_lid_raiser_r', 'GNM_upper_lip_raiser_l', 'GNM_upper_lip_raiser_r',
+])
+export const GNM_FACS_ALL = Object.freeze([...GNM_FACS_63, ...GNM_TONGUE_5])
+export const GNM_FACS_SET = new Set(GNM_FACS_ALL)
+
+// FACS-style presets for the GNM Head variant, keyed like the GNM Body PCA
+// presets so one preset vocabulary drives both layouts.
+export const GNM_HEAD_EXPRESSION_PRESETS = Object.freeze({
+  Neutral: {},
+  Smile: {GNM_lip_corner_puller_l: 0.8, GNM_lip_corner_puller_r: 0.8, GNM_cheek_raiser_l: 0.45, GNM_cheek_raiser_r: 0.45, GNM_lid_tightener_l: 0.2, GNM_lid_tightener_r: 0.2},
+  Laugh: {GNM_lip_corner_puller_l: 1.1, GNM_lip_corner_puller_r: 1.1, GNM_cheek_raiser_l: 0.7, GNM_cheek_raiser_r: 0.7, GNM_jaw_drop: 0.55, GNM_lid_tightener_l: 0.45, GNM_lid_tightener_r: 0.45},
+  Surprised: {GNM_jaw_drop: 0.9, GNM_inner_brow_raiser_l: 0.8, GNM_inner_brow_raiser_r: 0.8, GNM_outer_brow_raiser_l: 0.7, GNM_outer_brow_raiser_r: 0.7, GNM_upper_lid_raiser_l: 0.7, GNM_upper_lid_raiser_r: 0.7},
+  Annoyed: {GNM_brow_lowerer_l: 0.9, GNM_brow_lowerer_r: 0.9, GNM_nose_wrinkler_l: 0.55, GNM_nose_wrinkler_r: 0.55, GNM_lip_pressor_l: 0.35, GNM_lip_pressor_r: 0.35},
+  Bored: {GNM_lid_tightener_l: 0.35, GNM_lid_tightener_r: 0.35, GNM_eyes_closed_l: 0.35, GNM_eyes_closed_r: 0.35, GNM_lip_corner_depressor_l: 0.3, GNM_lip_corner_depressor_r: 0.3},
+  Confident: {GNM_lip_corner_puller_l: 0.65, GNM_lip_corner_puller_r: 0.25, GNM_brow_lowerer_l: 0.2, GNM_brow_lowerer_r: 0.2, GNM_lid_tightener_l: 0.2, GNM_lid_tightener_r: 0.2},
+  Kiss: {GNM_lip_pucker_l: 0.95, GNM_lip_pucker_r: 0.95, GNM_lip_funneler_lb: 0.55, GNM_lip_funneler_rb: 0.55, GNM_lip_funneler_lt: 0.45, GNM_lip_funneler_rt: 0.45},
+  Lips_Part: {GNM_jaw_drop: 0.22, GNM_lower_lip_depressor_l: 0.28, GNM_lower_lip_depressor_r: 0.28},
+  EyeBlinkL: {GNM_eyes_closed_l: 1.2},
+  EyeBlinkR: {GNM_eyes_closed_r: 1.2},
+})
+export const GNM_PRESET_NAMES = Object.freeze([...Object.keys(GNM_BODY_EXPRESSION_PRESETS), 'neutral', ...VRM_EXPRESSION_PRESETS.filter(name => !(name in GNM_HEAD_EXPRESSION_PRESETS))])
+const PRESET_LOOKUP = new Map()
+for (const name of Object.keys(GNM_BODY_EXPRESSION_PRESETS)) PRESET_LOOKUP.set(name.toLowerCase(), name)
+for (const name of VRM_EXPRESSION_PRESETS) if (!PRESET_LOOKUP.has(name.toLowerCase())) PRESET_LOOKUP.set(name.toLowerCase(), name)
+export function canonicalPresetName(name) {
+  if (typeof name !== 'string' || !name.trim()) return 'neutral'
+  return PRESET_LOOKUP.get(name.trim().toLowerCase()) ?? null
+}
+
+// ARKit 52 -> GNM FACS crosswalk (GNM Head variant).
+export const ARKIT_TO_GNM = Object.freeze({
+  browDownLeft: {GNM_brow_lowerer_l: 1}, browDownRight: {GNM_brow_lowerer_r: 1},
+  browInnerUp: {GNM_inner_brow_raiser_l: 1, GNM_inner_brow_raiser_r: 1},
+  browOuterUpLeft: {GNM_outer_brow_raiser_l: 1}, browOuterUpRight: {GNM_outer_brow_raiser_r: 1},
+  cheekPuff: {GNM_cheek_puff_l: 1, GNM_cheek_puff_r: 1},
+  cheekSquintLeft: {GNM_cheek_raiser_l: 1}, cheekSquintRight: {GNM_cheek_raiser_r: 1},
+  eyeBlinkLeft: {GNM_eyes_closed_l: 1}, eyeBlinkRight: {GNM_eyes_closed_r: 1},
+  eyeLookDownLeft: {GNM_eyes_look_down_l: 1}, eyeLookDownRight: {GNM_eyes_look_down_r: 1},
+  eyeLookInLeft: {GNM_eyes_look_right_l: 1}, eyeLookInRight: {GNM_eyes_look_left_r: 1},
+  eyeLookOutLeft: {GNM_eyes_look_left_l: 1}, eyeLookOutRight: {GNM_eyes_look_right_r: 1},
+  eyeLookUpLeft: {GNM_eyes_look_up_l: 1}, eyeLookUpRight: {GNM_eyes_look_up_r: 1},
+  eyeSquintLeft: {GNM_lid_tightener_l: 1}, eyeSquintRight: {GNM_lid_tightener_r: 1},
+  eyeWideLeft: {GNM_upper_lid_raiser_l: 1}, eyeWideRight: {GNM_upper_lid_raiser_r: 1},
+  jawForward: {GNM_jaw_thrust: 1}, jawLeft: {GNM_jaw_sideways_left: 1}, jawOpen: {GNM_jaw_drop: 1}, jawRight: {GNM_jaw_sideways_right: 1},
+  mouthClose: {GNM_lips_toward: 1}, mouthDimpleLeft: {GNM_dimpler_l: 1}, mouthDimpleRight: {GNM_dimpler_r: 1},
+  mouthFrownLeft: {GNM_lip_corner_depressor_l: 1}, mouthFrownRight: {GNM_lip_corner_depressor_r: 1},
+  mouthFunnel: {GNM_lip_funneler_lb: 0.7, GNM_lip_funneler_lt: 0.7, GNM_lip_funneler_rb: 0.7, GNM_lip_funneler_rt: 0.7},
+  mouthLeft: {GNM_mouth_left: 1}, mouthLowerDownLeft: {GNM_lower_lip_depressor_l: 1}, mouthLowerDownRight: {GNM_lower_lip_depressor_r: 1},
+  mouthPressLeft: {GNM_lip_pressor_l: 1}, mouthPressRight: {GNM_lip_pressor_r: 1},
+  mouthPucker: {GNM_lip_pucker_l: 1, GNM_lip_pucker_r: 1}, mouthRight: {GNM_mouth_right: 1},
+  mouthRollLower: {GNM_lip_suck_lb: 0.6, GNM_lip_suck_rb: 0.6}, mouthRollUpper: {GNM_lip_suck_lt: 0.6, GNM_lip_suck_rt: 0.6},
+  mouthShrugLower: {GNM_chin_raiser_b: 1}, mouthShrugUpper: {GNM_upper_lip_raiser_l: 0.5, GNM_upper_lip_raiser_r: 0.5},
+  mouthSmileLeft: {GNM_lip_corner_puller_l: 1}, mouthSmileRight: {GNM_lip_corner_puller_r: 1},
+  mouthStretchLeft: {GNM_lip_stretcher_l: 1}, mouthStretchRight: {GNM_lip_stretcher_r: 1},
+  mouthUpperUpLeft: {GNM_upper_lip_raiser_l: 1}, mouthUpperUpRight: {GNM_upper_lip_raiser_r: 1},
+  noseSneerLeft: {GNM_nose_wrinkler_l: 1}, noseSneerRight: {GNM_nose_wrinkler_r: 1},
+  tongueOut: {GNM_tongue_out: 1},
+})
+
+// VRM 1.0 expression presets -> GNM FACS weights (GNM Head variant).
+export const VRM_PRESET_TO_GNM = Object.freeze({
+  neutral: {},
+  happy: GNM_HEAD_EXPRESSION_PRESETS.Smile,
+  angry: GNM_HEAD_EXPRESSION_PRESETS.Annoyed,
+  sad: {GNM_inner_brow_raiser_l: 0.75, GNM_inner_brow_raiser_r: 0.75, GNM_lip_corner_depressor_l: 0.55, GNM_lip_corner_depressor_r: 0.55},
+  relaxed: {GNM_lip_corner_puller_l: 0.35, GNM_lip_corner_puller_r: 0.35, GNM_cheek_raiser_l: 0.15, GNM_cheek_raiser_r: 0.15, GNM_eyes_closed_l: 0.12, GNM_eyes_closed_r: 0.12},
+  surprised: GNM_HEAD_EXPRESSION_PRESETS.Surprised,
+  aa: {GNM_jaw_drop: 0.7, GNM_lip_stretcher_l: 0.1, GNM_lip_stretcher_r: 0.1},
+  ih: {GNM_jaw_drop: 0.22, GNM_lip_stretcher_l: 0.35, GNM_lip_stretcher_r: 0.35, GNM_lip_tightener_l: 0.2, GNM_lip_tightener_r: 0.2},
+  ou: {GNM_lip_pucker_l: 0.8, GNM_lip_pucker_r: 0.8, GNM_jaw_drop: 0.22},
+  ee: {GNM_jaw_drop: 0.28, GNM_lip_stretcher_l: 0.5, GNM_lip_stretcher_r: 0.5, GNM_lip_tightener_l: 0.2, GNM_lip_tightener_r: 0.2},
+  oh: {GNM_jaw_drop: 0.55, GNM_lip_funneler_lb: 0.45, GNM_lip_funneler_lt: 0.45, GNM_lip_funneler_rb: 0.45, GNM_lip_funneler_rt: 0.45, GNM_lip_pucker_l: 0.3, GNM_lip_pucker_r: 0.3},
+  blink: {GNM_eyes_closed_l: 1, GNM_eyes_closed_r: 1},
+  blinkLeft: {GNM_eyes_closed_l: 1}, blinkRight: {GNM_eyes_closed_r: 1},
+  lookUp: {GNM_eyes_look_up_l: 1, GNM_eyes_look_up_r: 1}, lookDown: {GNM_eyes_look_down_l: 1, GNM_eyes_look_down_r: 1},
+  lookLeft: {GNM_eyes_look_left_l: 1, GNM_eyes_look_left_r: 1}, lookRight: {GNM_eyes_look_right_l: 1, GNM_eyes_look_right_r: 1},
+})
+
+// Oculus 15 visemes -> GNM FACS weights (GNM Head variant).
+export const VISEME_TO_GNM = Object.freeze({
+  sil: {},
+  PP: {GNM_lip_pressor_l: 0.6, GNM_lip_pressor_r: 0.6, GNM_lips_toward: 0.3},
+  FF: {GNM_lower_lip_depressor_l: 0.25, GNM_lower_lip_depressor_r: 0.25, GNM_jaw_drop: 0.08},
+  TH: {GNM_jaw_drop: 0.15, GNM_tongue_out: 0.25},
+  DD: {GNM_jaw_drop: 0.2, GNM_lip_stretcher_l: 0.15, GNM_lip_stretcher_r: 0.15},
+  kk: {GNM_jaw_drop: 0.25},
+  CH: {GNM_lip_pucker_l: 0.5, GNM_lip_pucker_r: 0.5, GNM_jaw_drop: 0.15},
+  SS: {GNM_jaw_drop: 0.08, GNM_lip_stretcher_l: 0.2, GNM_lip_stretcher_r: 0.2},
+  nn: {GNM_jaw_drop: 0.15, GNM_lips_toward: 0.2},
+  RR: {GNM_lip_pucker_l: 0.3, GNM_lip_pucker_r: 0.3, GNM_jaw_drop: 0.15},
+  aa: {GNM_jaw_drop: 0.7, GNM_lip_stretcher_l: 0.1, GNM_lip_stretcher_r: 0.1},
+  E: {GNM_jaw_drop: 0.35, GNM_lip_stretcher_l: 0.4, GNM_lip_stretcher_r: 0.4},
+  I: {GNM_jaw_drop: 0.2, GNM_lip_stretcher_l: 0.3, GNM_lip_stretcher_r: 0.3, GNM_lip_tightener_l: 0.15, GNM_lip_tightener_r: 0.15},
+  O: {GNM_jaw_drop: 0.5, GNM_lip_funneler_lb: 0.4, GNM_lip_funneler_lt: 0.4, GNM_lip_funneler_rb: 0.4, GNM_lip_funneler_rt: 0.4, GNM_lip_pucker_l: 0.3, GNM_lip_pucker_r: 0.3},
+  U: {GNM_lip_pucker_l: 0.8, GNM_lip_pucker_r: 0.8, GNM_jaw_drop: 0.2},
+})
+
+// Oculus 15 visemes -> GNM Body PCA preset scales (GNM Body variant). The
+// 383-dim PCA space has no per-morph viseme targets, so talking previews
+// blend the fitted expression presets; real audio/viseme timing arrives in U5.
+export const VISEME_TO_BODY_PRESET = Object.freeze({
+  sil: {},
+  PP: {Kiss: 0.35},
+  FF: {Lips_Part: 0.15},
+  TH: {Lips_Part: 0.25, Surprised: 0.08},
+  DD: {Lips_Part: 0.25},
+  kk: {Lips_Part: 0.3},
+  CH: {Kiss: 0.4, Lips_Part: 0.2},
+  SS: {Smile: 0.12, Lips_Part: 0.15},
+  nn: {Lips_Part: 0.2},
+  RR: {Kiss: 0.3, Lips_Part: 0.15},
+  aa: {Surprised: 0.22, Lips_Part: 1.0},
+  E: {Lips_Part: 0.65, Smile: 0.15},
+  I: {Lips_Part: 0.4, Smile: 0.2},
+  O: {Kiss: 0.55, Lips_Part: 0.35},
+  U: {Kiss: 0.9},
+})
+
+export function gnmVariantFromMorphNames(names = []) {
+  const list = Array.isArray(names) ? names : Object.keys(names ?? {})
+  const set = new Set(list)
+  if (set.has('GNM_left_eye_region_000') || list.some(name => String(name).startsWith('GNM_lower_face_region_'))) return 'gnm-body'
+  if (list.some(name => String(name).startsWith('GNM_Identity_head_')) || set.has('GNM_eyes_closed_l')) return 'gnm-head'
+  return null
+}
+
+export function gnmPresetWeights(variant, presetName) {
+  const canonical = canonicalPresetName(presetName)
+  if (!canonical) return null
+  if (canonical === 'neutral' || canonical === 'Neutral') return {}
+  if (variant === 'gnm-body') {
+    if (canonical in GNM_BODY_EXPRESSION_PRESETS) return GNM_BODY_EXPRESSION_PRESETS[canonical]
+    if (canonical in GNM_HEAD_EXPRESSION_PRESETS) return GNM_HEAD_EXPRESSION_PRESETS[canonical]
+    return null
+  }
+  if (canonical in GNM_HEAD_EXPRESSION_PRESETS) return GNM_HEAD_EXPRESSION_PRESETS[canonical]
+  if (canonical in VRM_PRESET_TO_GNM) return VRM_PRESET_TO_GNM[canonical]
+  return null
+}
+
+function addScaled(out, table, value, multiplier = 1) {
+  const scale = (Number.isFinite(Number(value)) ? Number(value) : 0) * multiplier
+  if (Math.abs(scale) < 1e-9) return
+  for (const [name, weight] of Object.entries(table ?? {})) out[name] = (out[name] || 0) + weight * scale
+}
+
+// Resolve a document's expression state to flat GNM morph weights.
+export function resolveGnmExpression(variant, expressions = {}, {visemes = null} = {}) {
+  const weights = {}
+  const loss = []
+  const features = expressions.features ?? {}
+  const intensity = Number.isFinite(Number(features.intensity)) ? Math.max(0, Number(features.intensity)) : 1
+  const active = expressions.active ?? 'neutral'
+  const presetWeights = gnmPresetWeights(variant, active)
+  if (presetWeights) addScaled(weights, presetWeights, 1, intensity)
+  else if (active && active !== 'neutral' && active !== 'Neutral') loss.push('unknown-preset:' + active)
+
+  const arkit = {}
+  const tongue = {}
+  const visemeWeights = {}
+  for (const [key, value] of Object.entries(features)) {
+    if (!Number.isFinite(Number(value))) continue
+    if (key.startsWith('arkit.')) arkit[key.slice(6)] = Number(value)
+    else if (key.startsWith('tongue.')) tongue[key.slice(7)] = Number(value)
+    else if (key.startsWith('viseme.')) visemeWeights[key.slice(7)] = Number(value)
+  }
+  if (Object.keys(arkit).length) {
+    if (variant === 'gnm-head') {
+      for (const [name, value] of Object.entries(arkit)) {
+        if (!(name in ARKIT_TO_GNM)) { loss.push('unknown-arkit:' + name); continue }
+        addScaled(weights, ARKIT_TO_GNM[name], value)
+      }
+    } else {
+      loss.push('arkit-not-supported-on-gnm-body')
+    }
+  }
+  if (Object.keys(tongue).length) {
+    if (variant === 'gnm-head') {
+      for (const [name, value] of Object.entries(tongue)) {
+        const key = name.startsWith('GNM_') ? name : 'GNM_tongue_' + name
+        if (!GNM_TONGUE_5.includes(key)) { loss.push('unknown-tongue:' + name); continue }
+        weights[key] = (weights[key] || 0) + Number(value)
+      }
+    } else {
+      loss.push('tongue-not-supported-on-gnm-body')
+    }
+  }
+  const applyVisemes = map => {
+    for (const [name, value] of Object.entries(map)) {
+      if (!Number.isFinite(Number(value)) || Number(value) <= 0) continue
+      if (!OCULUS_VISEMES.includes(name)) { loss.push('unknown-viseme:' + name); continue }
+      if (variant === 'gnm-head') {
+        addScaled(weights, VISEME_TO_GNM[name], value)
+      } else {
+        for (const [preset, scale] of Object.entries(VISEME_TO_BODY_PRESET[name] ?? {})) {
+          addScaled(weights, GNM_BODY_EXPRESSION_PRESETS[preset], value * scale)
+        }
+      }
+    }
+  }
+  if (Object.keys(visemeWeights).length) applyVisemes(visemeWeights)
+  if (visemes) applyVisemes(visemes)
+  for (const [name, value] of Object.entries(expressions.weights ?? {})) {
+    if (!Number.isFinite(Number(value))) continue
+    weights[name] = (weights[name] || 0) + Number(value)
+  }
+  return {weights, loss}
+}
+
+export function gnmBlinkWeights(variant, blinkL, blinkR) {
+  const weights = {}
+  const l = Math.max(0, Math.min(1, Number(blinkL) || 0))
+  const r = Math.max(0, Math.min(1, Number(blinkR) || 0))
+  if (l > 1e-4) addScaled(weights, variant === 'gnm-body' ? GNM_BODY_EXPRESSION_PRESETS.EyeBlinkL : GNM_HEAD_EXPRESSION_PRESETS.EyeBlinkL, l)
+  if (r > 1e-4) addScaled(weights, variant === 'gnm-body' ? GNM_BODY_EXPRESSION_PRESETS.EyeBlinkR : GNM_HEAD_EXPRESSION_PRESETS.EyeBlinkR, r)
+  return weights
+}
+
+export function gnmDictionary(variant = 'gnm-body') {
+  const isBody = variant !== 'gnm-head'
+  return {
+    variant: isBody ? 'gnm-body' : 'gnm-head',
+    bodyDials: GNM_BODY_DIAL_SPECS,
+    bodyVolumes: GNM_BODY_VOLUME_SPECS,
+    bodySculpt: GNM_BODY_SCULPT_SPECS,
+    bodyPresets: Object.fromEntries(Object.entries(GNM_BODY_PRESETS).map(([id, preset]) => [id, {label: preset.label, proportions: preset.proportions}])),
+    faceShape: GNM_FACE_SHAPE_SPECS,
+    identityGroups: isBody
+      ? ['GNM_Identity_skel_', 'GNM_Identity_body_', 'GNM_Identity_face_', 'GNM_Identity_teeth_', 'GNM_Identity_hand_', 'GNM_Identity_eyes_']
+      : ['GNM_Identity_head_', 'GNM_Identity_eyes_', 'GNM_Identity_teeth_'],
+    presets: isBody ? Object.keys(GNM_BODY_EXPRESSION_PRESETS) : Object.keys(GNM_HEAD_EXPRESSION_PRESETS),
+    vrmPresets: [...VRM_EXPRESSION_PRESETS],
+    arkit: isBody ? [] : [...ARKIT_52],
+    tongue: isBody ? [] : [...GNM_TONGUE_5],
+    visemes: [...OCULUS_VISEMES],
+    vrmVisemes: [...VRM_VISEMES],
+    facs: isBody ? [] : [...GNM_FACS_63],
+    lossNotes: isBody
+      ? ['GNM Body exposes the 383-dim PCA expression space: presets are the 11 fitted PCA presets; ARKit and per-morph tongue maps require the GNM Head variant; talking previews blend PCA presets per viseme.']
+      : ['GNM Head exposes 63 FACS-style morphs + 5 tongue morphs: ARKit 52, VRM presets and Oculus 15 visemes map directly; body shaping uses the shared 48 Body_* morphs.'],
+  }
+}
+
+const GNM_MORPH_PATTERN = /^(?:Body_[A-Za-z0-9]+|BodyX_[A-Za-z0-9]+__[A-Za-z0-9]+|BodyH_[A-Za-z0-9_]+|GNM_Identity_(?:skel|body|face|head|teeth|hand|eyes)_[A-Za-z0-9_]+|GNM_(?:left|right)_eye_region_\d+|GNM_lower_face_region_\d+|GNM_tongue_(?:mean|\d+)|GNM_pupils_\d+)$/
+export function isKnownGnmMorphName(name, variant = 'gnm-body') {
+  if (typeof name !== 'string') return false
+  if (variant === 'gnm-head' && GNM_FACS_SET.has(name)) return true
+  return GNM_MORPH_PATTERN.test(name)
+}

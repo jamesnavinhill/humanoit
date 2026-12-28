@@ -12,7 +12,8 @@ import {glbCharacter} from './library.js'
 import {defaultGlbState} from './state.js'
 import {GNM_FACE_SHAPE_COEFF} from './face-sculpt.js'
 import {GNM_BODY_FACE_SHAPE_COEFF} from './face-sculpt-body.js'
-import {GLB_BODY_DIALS,GLB_BODY_VOLUME,GLB_BODY_SCULPT,GLB_BODY_CROSS_PAIRS,GLB_BODY_HIGHER_GROUPS} from './controls.js'
+import {GLB_BODY_DIALS,GLB_BODY_VOLUME,GLB_BODY_SCULPT} from './controls.js'
+import {gnmBodyMorphWeights} from '../kernel/standards/gnm.js'
 import {createFreehandSculpt} from '../sculpt/freehand.js'
 
 const SKIN_MATERIAL=/^(Head|Body|Arms|Legs|Fingernails|Toenails|Mouth Cavity|Mouth|Torso|Face|Ears|Lips|Genitalia|EyeSocket|GNM Head|GNM Body)(-|$)/
@@ -65,7 +66,7 @@ export async function createGlbFigure(body){
   let loadToken=0,character=null,record=null,gltf=null,model=null,loadingChar=null
   let mixer=null,actions=new Map(),currentAction=null,currentClip='',wasPlaying=false,finished=false,lastSeek=-1
   let restBones=[],restByBone=new Map(),eyeRig=null,fingerRig=[],toeRig=[],handBones=[],footBones=[],swayTime=0
-  let rigRoles={},faceBones={},headRig=null
+  let rigRoles={},faceBones={},headRig=null,aliveBones=[]
   let restModelPos=new THREE.Vector3(),restModelScale=new THREE.Vector3(1,1,1),restFootMinY=0,baseMeasure=null,hasIdentityMorphs=false,hasFaceIdentityMorphs=false,hasBodyMorphs=false
   let customClipSignature='',customClipMeta=new Map()
   let voice={audio:null,meta:null,wasPlaying:false,lastOffset:0}
@@ -136,7 +137,7 @@ export async function createGlbFigure(body){
     materialByName=new Map()
     model=null;gltf=null;record=null;character=null;counts=null;current=null
     mixer=null;actions=new Map();currentAction=null;currentClip='';wasPlaying=false;finished=false;lastSeek=-1
-    restBones=[];restByBone=new Map();eyeRig=null;fingerRig=[];toeRig=[];handBones=[];footBones=[];swayTime=0
+    restBones=[];restByBone=new Map();eyeRig=null;fingerRig=[];toeRig=[];handBones=[];footBones=[];swayTime=0;aliveBones=[]
     rigRoles={};faceBones={};headRig=null
     restModelPos=new THREE.Vector3();restModelScale=new THREE.Vector3(1,1,1);restFootMinY=0;baseMeasure=null;hasIdentityMorphs=false;hasFaceIdentityMorphs=false;hasBodyMorphs=false
     customClipSignature='';customClipMeta=new Map()
@@ -809,51 +810,18 @@ export async function createGlbFigure(body){
     return extra
   }
 
+  // Body proportions resolve through the Character Kernel GNM standard (one
+  // source shared with the arena and the kernel operations).
   function computeBodyMorphWeights(g){
-    const extra={}
     const body=g?.body||{}
     const on=body.apply!==false
     const blend=on?Math.min(1,Math.max(0,finiteOr(body.blend,1))):0
-    if(!hasBodyMorphs||blend<=1e-5)return extra
-    // Height scales the whole model in the original skeleton path. Our
-    // additive morph targets reproduce that cross-term by scaling every
-    // non-height target weight by (1 + 0.07 * height). Arms and arm volume
-    // share the same upper-arm subtree, so their multiplicative product gets
-    // the exact 0.14 * arms * armVolume correction on the arms target.
-    const raw={}
-    for(const spec of GLB_BODY_DIALS)raw[spec.id]=blend*finiteOr(body.dials?.[spec.id],0)
-    for(const spec of GLB_BODY_VOLUME)raw[spec.id]=blend*finiteOr(body.volume?.[spec.id],0)
-    for(const spec of GLB_BODY_SCULPT)raw[spec.id]=blend*finiteOr(body.sculpt?.[spec.id],0)
-    const h=raw.height||0
-    const hv=1+0.07*h
-    const a=raw.arms||0
-    const av=raw.armVolume||0
-    for(const id of Object.keys(raw)){
-      if(id==='posture')continue // applied as exact spine/chest bone rotation so it composes with every morph via skinning
-      let v=raw[id]
-      if(id==='height'){if(Math.abs(v)>1e-5)extra['Body_'+id]=v;continue}
-      if(id==='arms')v+=0.14*a*av
-      v*=hv
-      if(Math.abs(v)>1e-5)extra['Body_'+id]=v
-    }
-    for(const [a2,b2] of GLB_BODY_CROSS_PAIRS){
-      const v=(raw[a2]||0)*(raw[b2]||0)*hv
-      if(Math.abs(v)>1e-5)extra['BodyX_'+a2+'__'+b2]=v
-    }
-    for(const group of GLB_BODY_HIGHER_GROUPS){
-      const subsets=[]
-      const walk=(start,cur)=>{
-        if(cur.length>=3)subsets.push(cur.slice())
-        for(let i=start;i<group.length;i++){cur.push(group[i]);walk(i+1,cur);cur.pop()}
-      }
-      walk(0,[])
-      for(const sub of subsets){
-        let v=hv
-        for(const id of sub)v*=raw[id]||0
-        if(Math.abs(v)>1e-5)extra['BodyH_'+sub.join('__')]=v
-      }
-    }
-    return extra
+    if(!hasBodyMorphs||blend<=1e-5)return {}
+    const proportions={}
+    for(const spec of GLB_BODY_DIALS)proportions[spec.id]=finiteOr(body.dials?.[spec.id],0)
+    for(const spec of GLB_BODY_VOLUME)proportions[spec.id]=finiteOr(body.volume?.[spec.id],0)
+    for(const spec of GLB_BODY_SCULPT)proportions[spec.id]=finiteOr(body.sculpt?.[spec.id],0)
+    return gnmBodyMorphWeights(proportions,{blend}).weights
   }
 
   function applyFace(g){
@@ -1000,6 +968,47 @@ export async function createGlbFigure(body){
     for(const slot of garmentSlots.values()){
       const visible=clothingOn&&clothing.garments?.[slot.id]!==false
       for(const mesh of slot.meshes)mesh.visible=visible
+    }
+  }
+
+  // Deterministic alive bone layer: breathing opens the ribcage slightly and
+  // micro-sway turns the neck. Morph blink arrives through the resolved morph
+  // weights. Applied after the clip/rest pose so it composes with playback.
+  function applyAlive(g){
+    if(!model)return
+    const playing=!!(currentAction&&wasPlaying&&!currentAction.paused)
+    if(!playing)for(const entry of aliveBones)entry.bone.quaternion.copy(entry.restLocal)
+    const alive=g?.alive
+    if(!alive)return
+    const breath=Math.max(-1.5,Math.min(1.5,finiteOr(alive.breath,0)))
+    const sway=alive.sway||{}
+    const yaw=finiteOr(sway.yaw,0)*Math.PI/180
+    const pitch=finiteOr(sway.pitch,0)*Math.PI/180
+    const roll=finiteOr(sway.roll,0)*Math.PI/180
+    const apply=(entry,q)=>{
+      if(!entry||!entry.parentRestWorld)return
+      _qd.copy(entry.parentRestWorld).invert().multiply(q).multiply(entry.parentRestWorld)
+      entry.bone.quaternion.premultiply(_qd)
+    }
+    if(Math.abs(breath)>1e-5){
+      _qx.setFromAxisAngle(GAZE_AXIS_X,-breath*0.014)
+      apply(rigRoles.chestUpper,_qx)
+      _qx.setFromAxisAngle(GAZE_AXIS_X,-breath*0.007)
+      apply(rigRoles.chestLower,_qx)
+      _qx.setFromAxisAngle(GAZE_AXIS_X,-breath*0.003)
+      apply(rigRoles.spineLower,_qx)
+    }
+    if(Math.abs(yaw)+Math.abs(pitch)+Math.abs(roll)>1e-6){
+      _qy.setFromAxisAngle(GAZE_AXIS_Y,yaw*0.5)
+      _qx.setFromAxisAngle(GAZE_AXIS_X,pitch*0.5)
+      _qd.setFromAxisAngle(new THREE.Vector3(0,0,1),roll*0.5)
+      _q.copy(_qy).multiply(_qx).multiply(_qd)
+      apply(rigRoles.neckLower,_q)
+      _qy.setFromAxisAngle(GAZE_AXIS_Y,yaw*0.5)
+      _qx.setFromAxisAngle(GAZE_AXIS_X,pitch*0.5)
+      _qd.setFromAxisAngle(new THREE.Vector3(0,0,1),roll*0.5)
+      _q.copy(_qy).multiply(_qx).multiply(_qd)
+      apply(rigRoles.neckUpper,_q)
     }
   }
 
@@ -1202,6 +1211,7 @@ export async function createGlbFigure(body){
     })
     applyVisibility(g)
     applyMotion(g)
+    applyAlive(g)
     applyBody(g)
     applyGaze(g)
     applyFace(g)
@@ -1279,6 +1289,13 @@ export async function createGlbFigure(body){
         restScale:(rest?.scale||bone.scale).clone(),
         parentRestWorld:rest?.parentRestWorld||new THREE.Quaternion(),
       }
+    }
+    aliveBones=[]
+    for(const entry of [rigRoles.spineLower,rigRoles.chestLower,rigRoles.chestUpper,rigRoles.neckLower,rigRoles.neckUpper]){
+      if(!entry)continue
+      const rest=restByBone.get(entry)
+      if(!rest)continue
+      aliveBones.push({bone:entry,restLocal:rest.quaternion.clone(),parentRestWorld:rest.parentRestWorld.clone()})
     }
     headRig=makeRef(rigRoles.head)
     faceBones={}
@@ -1592,6 +1609,7 @@ export async function createGlbFigure(body){
     }
     if(!advanced&&!dynamics)return false
     if(!advanced&&dynamics)restoreRestBones()
+    applyAlive(current)
     applyBody(current)
     applyGaze(current)
     applyFace(current)

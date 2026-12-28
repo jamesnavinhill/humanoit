@@ -1,0 +1,60 @@
+/* Character Lab arena: clean, compact studio surface. */
+:root { color-scheme: dark; --bg:#161412; --panel:rgba(26,24,22,.88); --line:rgba(255,255,255,.09); --text:#f1ede6; --muted:#a59e93; --accent:#e2a35c; --accent-ink:#1b1409; --on:#3a2c1a; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 13px/1.4 "Geist", "Segoe UI", system-ui, sans-serif; overflow: hidden; }
+#arena { position: fixed; inset: 0; display: grid; grid-template-columns: minmax(0, 1fr) 364px; }
+.arena-stage { position: relative; grid-column: 1; grid-row: 1; width: 100%; height: 100%; }
+.arena-top { grid-column: 1; grid-row: 1; align-self: start; z-index: 5; margin: 10px 12px 0; display: flex; align-items: center; gap: 12px; padding: 6px 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; backdrop-filter: blur(14px); min-width: 0; }
+.arena-foot { grid-column: 1; grid-row: 1; align-self: end; justify-self: start; z-index: 5; margin: 0 0 12px 12px; display: flex; align-items: center; gap: 4px; padding: 4px 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; backdrop-filter: blur(14px); }
+.arena-foot-label { color: var(--muted); font-size: 10px; letter-spacing: .04em; margin-right: 4px; }
+.arena-brand { display: flex; flex-direction: column; min-width: 0; }
+.arena-brand strong { font-size: 13px; letter-spacing: .02em; }
+.arena-sub { color: var(--muted); font-size: 11px; white-space: nowrap; }
+.arena-top-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex: 1; min-width: 0; }
+.arena-chips { display: flex; gap: 4px; align-items: center; }
+.arena-chips.wrap { flex-wrap: wrap; }
+.chip { appearance: none; border: 1px solid var(--line); background: rgba(255,255,255,.04); color: var(--text); font: inherit; font-size: 12px; padding: 4px 10px; border-radius: 999px; cursor: pointer; white-space: nowrap; }
+.chip:hover { border-color: rgba(255,255,255,.22); }
+.chip.on { background: var(--accent); color: var(--accent-ink); border-color: transparent; font-weight: 600; }
+.chip.static { cursor: default; opacity: .55; }
+.chip.static.on { opacity: 1; }
+.chip:disabled { opacity: .4; cursor: default; }
+.arena-select, .arena-input { appearance: none; border: 1px solid var(--line); background: rgba(255,255,255,.05); color: var(--text); font: inherit; font-size: 12px; padding: 5px 8px; border-radius: 8px; }
+.arena-select.grow, .arena-input { flex: 1; min-width: 0; }
+.arena-input.small { max-width: 140px; }
+.arena-rail { grid-column: 2; grid-row: 1; margin: 10px 10px 10px 0; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; min-height: 0; }
+.arena-tabs { display: flex; gap: 2px; padding: 8px 8px 0; border-bottom: 1px solid var(--line); overflow-x: auto; }
+.arena-tab { appearance: none; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 12px; font-weight: 500; padding: 8px 10px; border-radius: 8px 8px 0 0; cursor: pointer; white-space: nowrap; }
+.arena-tab:hover { color: var(--text); }
+.arena-tab.on { color: var(--text); background: rgba(255,255,255,.07); box-shadow: inset 0 -2px 0 var(--accent); }
+.arena-panel { flex: 1; overflow-y: auto; padding: 4px 0 14px; }
+.arena-stack { display: flex; flex-direction: column; }
+.arena-section { padding: 10px 14px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
+.arena-section h3 { margin: 0; font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.arena-details { padding: 0 14px; border-bottom: 1px solid var(--line); }
+.arena-details > summary { padding: 10px 0; cursor: pointer; font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); list-style: none; display: flex; align-items: center; justify-content: space-between; }
+.arena-details > summary::after { content: '+'; font-size: 14px; color: var(--muted); }
+.arena-details[open] > summary::after { content: '−'; }
+.arena-details > *:not(summary) { margin-bottom: 8px; }
+.row { display: grid; grid-template-columns: 96px 1fr 48px; align-items: center; gap: 8px; padding: 3px 0; font-size: 12px; }
+.arena-section .row { grid-template-columns: 76px 1fr 48px; }
+.row .lbl { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row .val { text-align: right; font-variant-numeric: tabular-nums; color: var(--text); font-size: 11px; }
+.row select { grid-column: 2 / 4; }
+.row input[type=range] { width: 100%; accent-color: var(--accent); height: 18px; margin: 0; }
+.arena-row-buttons { display: flex; gap: 6px; flex-wrap: wrap; }
+.arena-progress { display: flex; justify-content: space-between; gap: 10px; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.arena-meter { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.arena-clips { display: flex; flex-direction: column; gap: 2px; }
+.clip-row { appearance: none; display: flex; justify-content: space-between; align-items: center; width: 100%; border: 1px solid transparent; background: transparent; color: var(--text); font: inherit; font-size: 12px; padding: 5px 8px; border-radius: 7px; cursor: pointer; text-align: left; }
+.clip-row:hover { background: rgba(255,255,255,.05); }
+.clip-row.on { background: var(--on); border-color: rgba(226,163,92,.5); color: var(--accent); font-weight: 600; }
+.clip-row .val { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.hint { margin: 0; padding: 0 14px; color: var(--muted); font-size: 11px; }
+.arena-toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); background: #2c2117; border: 1px solid rgba(226,163,92,.5); color: var(--text); padding: 8px 14px; border-radius: 10px; font-size: 12px; z-index: 10; }
+#loading { position: fixed; inset: 0; display: grid; place-items: center; color: var(--muted); font-size: 13px; }
+@media (max-width: 900px) {
+  #arena { grid-template-columns: 1fr; grid-template-rows: 1fr 46vh; }
+  .arena-rail { grid-column: 1; grid-row: 2; margin: 0 10px 10px; }
+  .arena-foot { display: none; }
+}
