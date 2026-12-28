@@ -13,7 +13,7 @@ import configure from '../../vite.config.js'
 
 const dir=await mkdtemp(join(tmpdir(),'humanoit-apparel-'))
 const cacheDir=await mkdtemp('node_modules/.vite-apparel-')
-const config=configure({command:'serve',mode:'development'})
+const config=await configure({command:'serve',mode:'development'})
 const allowed=['dynamic-version','humanoit-private-character-data','humanoit-packages','local-cloth-bake']
 const server=await createServer({...config,configFile:false,cacheDir,
   optimizeDeps:{noDiscovery:true,include:[...config.optimizeDeps.include,
@@ -226,6 +226,14 @@ async function checkImage(page,kind,image){
       const frames=[0,1,2].map(i=>g.getImageData(i*width/3,0,width/3,height).data)
       return {distinct:frames.every((frame,i)=>frame.some((v,j)=>v!==frames[(i+1)%3][j]))}
     }
+    if(kind==='light'){
+      // Sweep composes Current / Grazing left / Grazing right side by side.
+      // Compare per-tile means (below the label bar) instead of single pixels,
+      // which land on background and differ by at most 1/255.
+      const bar=38,tw=Math.floor(width/3)
+      const mean=(x0)=>{let rr=0,gg=0,bb=0,n=0;const start=Math.floor(x0),end=Math.min(width,start+tw);for(let y=bar;y<height;y+=4)for(let x=start;x<end;x+=4){const d=g.getImageData(x,y,1,1).data;rr+=d[0];gg+=d[1];bb+=d[2];n++}return [Math.round(rr/n),Math.round(gg/n),Math.round(bb/n)]}
+      return {front:pixel(width/4,height/6),fitted:pixel(width*3/4,height/6),left:mean(tw),right:mean(2*tw),current:mean(0)}
+    }
     const tile=height/(kind==='light'?2:1)
     return {front:pixel(width/4,tile/3),fitted:pixel(width*3/4,tile/3),
       left:pixel(width/4,tile*4/3),right:pixel(width*3/4,tile*4/3)}
@@ -234,5 +242,9 @@ async function checkImage(page,kind,image){
   assert.deepEqual(result.front,[80,100,150],'Expected the approved dressed front')
   if(kind==='review-sheet')return assert.deepEqual(result.side,[90,100,150],'Expected the approved dressed side')
   assert.ok(result.fitted[2]>result.fitted[0],'Expected the revised blue fabric')
-  if(kind==='light')assert.notDeepEqual(result.left,result.right,'Grazing lights must differ')
+  if(kind==='light'){
+    console.log('light tile means',JSON.stringify(result))
+    const d=Math.max(...result.left.map((v,i)=>Math.abs(v-result.right[i])))
+    assert.ok(d>=3,'Grazing tiles must differ by >= 3 in some channel (got '+d+')')
+  }
 }

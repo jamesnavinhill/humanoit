@@ -44,11 +44,11 @@ export const catalogProviders = Object.freeze([
   // Cloth
   planned({
     id: 'humanoit-clothing-atelier', name: 'Humanoit Clothing Atelier + Companion solver', kind: 'cloth', version: '1.0',
-    status: 'planned', source: {project: 'Humanoit Clothing Atelier (MIT)'},
+    status: 'active', source: {project: 'Humanoit Clothing Atelier (MIT)'},
     licence: 'MIT', access: 'public', runtime: 'hybrid',
     inputs: ['pattern', 'fabric', 'body'], outputs: ['garment', 'drape-cache'],
     capabilities: ['cloth.pattern', 'cloth.sewing', 'cloth.sim', 'cloth.fit', 'cloth.fabric', 'cloth.accessories', 'cloth.import'],
-    lossNotes: ['Existing Atelier features are absorbed in U4.'],
+    lossNotes: ['Proven end-to-end by scripts/qa/apparel-proof.mjs (NeDO CUDA bake, motion front/left decoded). The hero nocloth fixture has no sewn garment yet; the proof garment is a synthetic apron in an isolated editor.'],
   }),
   planned({
     id: 'fashioncraft', name: 'Fashioncraft offline cloth worker', kind: 'cloth', version: '0.2.9',
