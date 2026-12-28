@@ -156,7 +156,7 @@ function setView(patch, {refocus = false, rerender = false} = {}) {
   saveView()
   runtime?.setView({shade: view.shade, hair: view.hair, clothing: view.clothing, details: view.details, aliveOn: view.aliveOn, talk: view.talk, motion: view.motion})
   if (view.rigOverlay !== undefined) runtime?.stage?.setRigOverlay?.(view.rigOverlay)
-  if (refocus) runtime?.focus(view.crop, view.angle)
+  if (refocus) runtime?.focus(view.crop, view.angle, {animated: true})
   if (rerender) { renderTop(); renderPanel() }
 }
 
@@ -176,7 +176,7 @@ function renderTop() {
       el('div', {class: 'arena-chips', role: 'group', 'aria-label': 'View'},
         VIEW_CHIPS.map(item => el('button', {
           class: 'chip' + (view.crop === item.crop && view.angle === item.angle ? ' on' : ''),
-          onClick: () => { view.crop = item.crop; view.angle = item.angle; saveView(); runtime?.focus(view.crop, view.angle); renderTop() },
+          onClick: () => { view.crop = item.crop; view.angle = item.angle; saveView(); runtime?.focus(view.crop, view.angle, {animated: true}); renderTop() },
         }, item.label)),
       ),
       el('div', {class: 'arena-chips', role: 'group', 'aria-label': 'Display'},
@@ -464,7 +464,7 @@ function handsPanel() {
   panel.append(section('Gestures',
     el('div', {class: 'arena-row-buttons'},
       el('button', {class: 'chip', onClick: () => { selectClip('Wave'); view.tab = 'motion'; saveView(); renderTabs(); renderPanel() }}, 'Wave clip'),
-      el('button', {class: 'chip', onClick: () => { view.crop = 'hands'; view.angle = 'front'; saveView(); runtime?.focus('hands', 'front'); renderTop() }}, 'Hands view'),
+      el('button', {class: 'chip', onClick: () => { view.crop = 'hands'; view.angle = 'front'; saveView(); runtime?.focus('hands', 'front', {animated: true}); renderTop() }}, 'Hands view'),
     ),
   ))
   return panel
@@ -558,7 +558,8 @@ async function boot() {
     onTick: handleTick,
   })
   if (view.rigOverlay) runtime.stage.setRigOverlay(true)
-  runtime.focus(view.crop, view.angle)
+  // createArenaRuntime already placed the camera on the saved crop; a second
+  // focus here would restart (and visibly snap) the framing.
   renderTop(); renderTabs(); renderPanel()
 }
 async function switchCharacter(characterId) {
