@@ -47,7 +47,7 @@ test('provider registry rejects duplicates and resolves by kind and capability d
 
 test('default registry registers active implementations plus the U1 catalog', () => {
   const registry = createDefaultProviderRegistry()
-  assert.equal(registry.size(), 20)
+  assert.equal(registry.size(), 21)
   assert.deepEqual(registry.implementations().map(provider => provider.manifest.id), ['gltf', 'gnm-v4', 'humanoit-alive', 'humanoit-studio', 'vrm'])
   assert.equal(registry.get('gnm-v4').manifest.status, 'active')
   assert.equal(registry.get('gnm-v4').implemented, true)
@@ -68,7 +68,9 @@ test('default registry registers active implementations plus the U1 catalog', ()
   assert.deepEqual(available['alive.breathing'], ['humanoit-alive'])
   assert.equal(registry.capabilityIndex().constructor, Object)
   assert.deepEqual(registry.capabilityIndex()['look.studio'], ['humanoit-studio'])
-  assert.deepEqual(catalogProviders.length, 15)
+  assert.deepEqual(catalogProviders.length, 16)
+  assert.equal(registry.get('gnm-studio').manifest.status, 'active')
+  assert.ok(registry.byCapability('face.photofit').map(provider => provider.manifest.id).includes('gnm-studio'))
 })
 
 test('gltf provider inspects containers and reports loss', () => {
@@ -166,3 +168,4 @@ test('look provider serves the studio and clay presets', () => {
   assert.ok(lookProvider.manifest.capabilities.includes('look.skin'))
   assert.equal(lookProvider.implemented, true)
 })
+

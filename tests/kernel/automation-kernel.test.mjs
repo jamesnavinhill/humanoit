@@ -58,7 +58,7 @@ test('runEditorCommand routes kernel commands through the operation registry', a
   assert.equal(epic.providers.identity, 'metahuman-local')
   assert.equal(epic.counts.garments, 1)
   // The commands stay read-only: inspect access is enough, never control.
-  assert.equal((await runEditorCommand(ctx, 'inspect', 'humanoit_character_providers', {})).total, 20)
+  assert.equal((await runEditorCommand(ctx, 'inspect', 'humanoit_character_providers', {})).total, 21)
   const morphs = await runEditorCommand(ctx, 'inspect', 'humanoit_character_morphs', {variant: 'gnm-head'})
   assert.equal(morphs.variant, 'gnm-head')
   assert.equal(typeof morphs.count, 'number')
@@ -66,3 +66,4 @@ test('runEditorCommand routes kernel commands through the operation registry', a
   assert.equal(alive.time, 1.25)
   assert.ok(alive.breath >= -1.01 && alive.breath <= 1.01)
 })
+

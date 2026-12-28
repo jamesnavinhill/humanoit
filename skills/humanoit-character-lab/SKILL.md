@@ -24,6 +24,7 @@ Every capability is one typed operation in `src/kernel/operations/` (zod input/o
 - `rig.humanoid.apply` - persist the 55-bone VRM humanoid map from skeleton bone names.
 - `character.look.set` - studio look preset/settings.
 - `character.fit.record` - record a GMR photo-fit (253 identity + 383 expression vectors); identity[0:170] becomes morph weights, the rest is reported baked-only.
+- Remote fit (hosted `cpuai/GNM-Studio` MCP, provider `gnm-studio`): `node scripts/workers/gnm-studio-fit.mjs --image <portrait> --out <dir> [--preset fast|balanced|official] [--refine] [--record fit.json]` - runs the hosted fit, converts `gnm_params.npz` to kernel shape, and records a `human.fit/1` record. The MCP tools (`GNM_Studio__run_single_image`, `run_multi_image`, `run_video`) are also available directly in OpenCode (`gnm-studio`) and VS Code (`.vscode/mcp.json`); local files need the `upload-files-to-gradio` tool first. Skill: `cpuai-GNM-Studio`.
 
 ## Speak (real)
 

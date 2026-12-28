@@ -15,6 +15,15 @@ export const catalogProviders = Object.freeze([
     capabilities: ['body.morphs', 'rig.humanoid'],
     lossNotes: ['Fallback only if GNM reference parity fails in U3.'],
   }),
+  // Photo-fit
+  planned({
+    id: 'gnm-studio', name: 'GNM-Studio remote photo-fit (cpuai/GNM-Studio)', kind: 'face', version: '1.30.0',
+    status: 'active', source: {project: 'cpuai/GNM-Studio (GNM v4, Apache-2.0)', url: 'https://cpuai-gnm-studio.hf.space/gradio_api/mcp/'},
+    licence: 'Apache-2.0', access: 'public', runtime: 'offline',
+    inputs: ['portrait-image', 'photos', 'video'], outputs: ['fitted-head-glb', 'gnm-params', 'openxr-blendshapes'],
+    capabilities: ['face.photofit', 'face.landmarks', 'face.blendshapes.openxr'],
+    lossNotes: ['Remote hosted fit; identity[0:170] maps to GNM_Identity_head_* morphs, the rest is baked into the fitted mesh (see character.fit.record representable report).'],
+  }),
   // Hair
   planned({
     id: 'mesh-2-hair', name: 'mesh-2-hair groom provider', kind: 'hair', version: '1.0',
