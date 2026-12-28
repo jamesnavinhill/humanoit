@@ -4,7 +4,7 @@ import {
   createDefaultOperationRegistry, createDefaultProviderRegistry, createCharacterDocument,
   gnmBodyMorphWeights, gnmFaceShapeWeights, gnmVariantFromMorphNames, gnmDictionary, gnmPresetWeights,
   resolveGnmExpression, GNM_BODY_ALL_IDS, GNM_FACE_SHAPE_IDS, GNM_TONGUE_5, GNM_FACS_63,
-  GNM_HEAD_PCA, GNM_BODY_BASELINE_MORPHS, GNM_HEAD_DEFAULTS_MORPHS,
+  GNM_HEAD_PCA, GNM_HEAD_DEFAULTS_MORPHS,
   LIMINARA_VRM_HUMANOID, LIMINARA_VRM_BONE_NAMES, liminaraHumanoidFor,
   aliveFrame, textToVisemeTrack, sampleVisemeTrack, ARKIT_52,
 } from '../../src/kernel/index.js'
@@ -94,31 +94,27 @@ test('GNM variant detection prefers head identity; head fixtures expose 21 PCA t
   assert.equal(head.baselineMorphs, null)
   const body = gnmDictionary('gnm-body')
   assert.deepEqual(body.pcaExpression, [])
-  assert.equal(Object.keys(body.baselineMorphs).length, 99)
-  assert.equal(Object.keys(GNM_BODY_BASELINE_MORPHS).length, 99)
-  assert.equal(GNM_BODY_BASELINE_MORPHS['GNM_Identity_hand_000'], 1.6)
+  assert.equal(body.baselineMorphs, null)
   assert.equal(Object.keys(GNM_HEAD_DEFAULTS_MORPHS).length, 20)
 })
 
-test('gnm-body resolveMorphs adds the 99-weight GNM widget baseline; gnm-head rests at zero', async () => {
+test('gnm-body and gnm-head resolveMorphs rest at zero identity (clean official neutral)', async () => {
   const registry = ops()
   const bodyDoc = createCharacterDocument({
-    id: 'body-baseline', name: 'Body',
+    id: 'body-zero', name: 'Body',
     body: {mesh: {morphTargets: ['Body_height', 'GNM_Identity_skel_spine_1', 'GNM_Identity_body_000', 'GNM_left_eye_region_000']}},
   })
   const neutralBody = await registry.call('character.morphs.resolve', {document: bodyDoc}, ctx)
   assert.equal(neutralBody.variant, 'gnm-body')
-  assert.equal(Object.keys(neutralBody.weights).length, 99)
-  assert.equal(neutralBody.weights['GNM_Identity_hand_000'], 1.6)
-  assert.equal(neutralBody.weights['GNM_Identity_body_000'], -1.5)
+  assert.deepEqual(neutralBody.weights, {})
   const editedBody = createCharacterDocument({
     ...bodyDoc,
     body: {...bodyDoc.body, morphs: {'GNM_Identity_body_000': 1, Body_height: 0.4}},
   })
   const edited = await registry.call('character.morphs.resolve', {document: editedBody}, ctx)
-  assert.ok(Math.abs(edited.weights['GNM_Identity_body_000'] - (-0.5)) < 1e-9)
+  assert.equal(edited.weights['GNM_Identity_body_000'], 1)
   assert.equal(edited.weights.Body_height, 0.4)
-  assert.equal(Object.keys(edited.weights).length, 100)
+  assert.equal(Object.keys(edited.weights).length, 2)
 
   // GNM Head fixtures rest at zero: no baseline is injected.
   const headDoc = createCharacterDocument({

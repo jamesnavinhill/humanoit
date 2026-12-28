@@ -262,22 +262,30 @@ function identityGroups() {
 function shapePanel() {
   const proportions = () => doc.body.proportions ?? {}
   const activePreset = bodyPresetId()
+  // The legacy semantic body morphs (Body_*) exist only on Liminara-based GNM
+  // fixtures. The clean official GNM Body carries the model's own identity
+  // groups (skel/body/face/hand); hide controls that cannot drive it.
+  const legacyBody = (runtime?.record?.morphs ?? []).some(morph => String(morph.name).startsWith('Body_'))
   const panel = el('div', {class: 'arena-stack'})
-  panel.append(section('Body presets',
-    chipRow(Object.entries(GNM_BODY_PRESETS).map(([id, preset]) => el('button', {
-      class: 'chip' + (activePreset === id ? ' on' : ''),
-      onClick: async () => { await edit('character.shape.set', {proportions: preset.proportions, replaceProportions: true}); renderPanel() },
-    }, preset.label))),
-  ))
-  const dials = (title, specs, open) => details(title, open,
-    specs.map(spec => sliderRow({
-      label: spec.label, value: proportions()[spec.id] ?? 0, min: spec.min, max: spec.max, step: spec.step,
-      onInput: value => edit('character.shape.set', {proportions: {[spec.id]: value}}),
-    })),
-  )
-  panel.append(dials('Proportions', GNM_BODY_DIAL_SPECS, true))
-  panel.append(dials('Volumes', GNM_BODY_VOLUME_SPECS, true))
-  panel.append(dials('Sculpt', GNM_BODY_SCULPT_SPECS, false))
+  if (legacyBody) {
+    panel.append(section('Body presets',
+      chipRow(Object.entries(GNM_BODY_PRESETS).map(([id, preset]) => el('button', {
+        class: 'chip' + (activePreset === id ? ' on' : ''),
+        onClick: async () => { await edit('character.shape.set', {proportions: preset.proportions, replaceProportions: true}); renderPanel() },
+      }, preset.label))),
+    ))
+    const dials = (title, specs, open) => details(title, open,
+      specs.map(spec => sliderRow({
+        label: spec.label, value: proportions()[spec.id] ?? 0, min: spec.min, max: spec.max, step: spec.step,
+        onInput: value => edit('character.shape.set', {proportions: {[spec.id]: value}}),
+      })),
+    )
+    panel.append(dials('Proportions', GNM_BODY_DIAL_SPECS, true))
+    panel.append(dials('Volumes', GNM_BODY_VOLUME_SPECS, true))
+    panel.append(dials('Sculpt', GNM_BODY_SCULPT_SPECS, false))
+  } else {
+    panel.append(section('Official GNM identity', el('p', {class: 'hint'}, 'This clean GNM Body carries the model\'s own identity groups (skel, body, face, hand). Edit them in Identity morphs below, or use Face shape.')))
+  }
   panel.append(details('Face shape', false,
     GNM_FACE_SHAPE_SPECS.map(spec => sliderRow({
       label: spec.label, value: proportions()[spec.id] ?? 0, min: spec.min, max: spec.max, step: spec.step,
@@ -292,7 +300,7 @@ function shapePanel() {
     if (!list.some(item => item.name === ui.identityMorph)) ui.identityMorph = list[0]?.name ?? ''
     const current = list.find(item => item.name === ui.identityMorph)
     const morphs = doc.body.morphs ?? {}
-    const identity = details('Identity morphs (' + (recordMorphCount()) + ')', false,
+    const identity = details('Identity morphs (' + (recordMorphCount()) + ')', !legacyBody,
       selectRow('Group', groupNames.map(name => [name, name[0].toUpperCase() + name.slice(1)]), ui.identityGroup, value => { ui.identityGroup = value; ui.identityMorph = ''; renderPanel() }),
       selectRow('Morph', list.map(item => [item.name, item.label || item.name]), ui.identityMorph, value => { ui.identityMorph = value; renderPanel() }),
       current ? sliderRow({
@@ -698,7 +706,7 @@ if (qa) {
     providers: providerRegistry,
     edit, setView, snapshot, reset: resetDocument, switchCharacter,
     setTab: tab => { view.tab = tab; saveView(); renderTabs(); renderPanel() },
-    focus: (crop, angle) => { view.crop = crop; view.angle = angle ?? view.angle; saveView(); runtime.focus(view.crop, view.angle); renderTop() },
+    focus: (crop, angle, side) => { view.crop = crop; view.angle = angle ?? view.angle; saveView(); runtime.focus(view.crop, view.angle, {side: side ?? 'both'}); renderTop() },
     selectClip, playClip, seekClip, startTalk, stopTalk,
     talkUtterance: asset => runtime.talkUtterance(asset),
     freeze: t => runtime.setClock(t),

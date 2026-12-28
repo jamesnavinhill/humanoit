@@ -35,8 +35,8 @@ const exportBudgetMb = Number(opt('export-budget', 32)) || 32
 const proofRoot = resolve(opt('out', process.env.HUMANOIT_PROOF_ROOT || join(homedir(), 'Humanoit', 'PrivateAssets', 'Proof')))
 const curateDir = opt('curate', null)
 const curateList = String(opt('curate-files', [
-  'neutral-full', 'shape-a-full', 'shape-b-full', 'face-shape-head', 'smile-head', 'talk-head', 'blink-head',
-  'hands-rest', 'hands-curl', 'motion-idle-full', 'motion-walk-full', 'motion-turn-full', 'motion-wave-full', 'rig-full',
+  'neutral-full', 'shape-a-full', 'shape-b-full', 'head-neutral', 'face-shape-head', 'smile-head', 'talk-head', 'blink-head',
+  'hands-rest', 'hands-curl', 'hands-grid', 'motion-idle-full', 'motion-walk-full', 'motion-turn-full', 'motion-gesture-full', 'motion-crouch-full', 'motion-clips-grid', 'rig-full',
   'head-surprised', 'studio-look-full', 'studio-look-head', 'talk-utterance-head', 'ui-shape', 'ui-motion',
 ].join(','))).split(',').filter(Boolean)
 const date = new Date().toISOString().slice(0, 10)
@@ -106,15 +106,15 @@ await page.evaluate(async () => {
   await a.edit('character.shape.set', {reset: true}, {rerender: true})
 }, {})
 const baseline = await snapshot()
-check('shape.baseline', baseline.glbMorphCount === 99 && baseline.variant === 'gnm-body', {morphs: baseline.glbMorphCount})
+check('shape.neutral-zero', baseline.glbMorphCount === 0 && baseline.variant === 'gnm-body', {morphs: baseline.glbMorphCount})
 const resolvedBaseline = await page.evaluate(async () => { const a = window.arena; return a.operations.call('character.morphs.resolve', {document: a.document}, {providers: a.providers}) })
-check('shape.resolve', Math.abs(resolvedBaseline.weights.GNM_Identity_hand_000 - 1.6) < 1e-6 && Math.abs(resolvedBaseline.weights.GNM_Identity_skel_spine_1 - 0.002494) < 1e-6 && resolvedBaseline.count === 99, {count: resolvedBaseline.count, hand: resolvedBaseline.weights.GNM_Identity_hand_000})
+check('shape.resolve', resolvedBaseline.count === 0 && Object.keys(resolvedBaseline.weights).length === 0, {count: resolvedBaseline.count})
 await page.evaluate(async () => { const a = window.arena; await a.edit('character.shape.set', {morphs: {GNM_Identity_body_005: 1.5}}, {rerender: true}) })
 const bodyShape = await page.evaluate(async () => { const a = window.arena; const r = await a.operations.call('character.morphs.resolve', {document: a.document}, {providers: a.providers}); return {count: r.count, value: r.weights.GNM_Identity_body_005, glb: a.snapshot().glbMorphCount} })
-check('shape.identity-morph', bodyShape.value === 1.5 && bodyShape.count > 99 && bodyShape.glb > 99, bodyShape)
+check('shape.identity-morph', bodyShape.value === 1.5 && bodyShape.count === 1 && bodyShape.glb === 1, bodyShape)
 await page.evaluate(async () => { const a = window.arena; await a.edit('character.shape.set', {morphs: {GNM_Identity_face_010: 1.2}}, {rerender: true}) })
 const faceShape = await page.evaluate(async () => { const a = window.arena; const r = await a.operations.call('character.morphs.resolve', {document: a.document}, {providers: a.providers}); return {count: r.count, value: r.weights.GNM_Identity_face_010, glb: a.snapshot().glbMorphCount} })
-check('shape.face', faceShape.value === 1.2 && faceShape.count > 99 && faceShape.glb > 99, faceShape)
+check('shape.face', faceShape.value === 1.2 && faceShape.count === 2 && faceShape.glb === 2, faceShape)
 
 // --- 3. Expression ----------------------------------------------------------
 await page.evaluate(async () => { const a = window.arena; a.setTab('expression'); await a.edit('character.expression.set', {preset: 'Smile', intensity: 1}, {rerender: true}) })
@@ -210,6 +210,7 @@ const hashBefore = await hashDoc()
 await page.reload()
 await waitReady()
 await page.waitForTimeout(500)
+await addStyle()
 const hashAfter = await hashDoc()
 const reloaded = await snapshot()
 check('document.persist', hashBefore === hashAfter && reloaded.character === preset && reloaded.morphs.GNM_Identity_body_005 === 1.5 && reloaded.pose.fingers === 0.7, {hashBefore, hashAfter})
@@ -266,8 +267,7 @@ const delivery = await page.evaluate(async () => {
   const {optimizeGlbBytes} = await import('/src/kernel/standards/gltf-optimize.js')
   const raw = await a.stage().figure.exportRiggedGlb()
   const opt = optimizeGlbBytes(raw, {})
-  const {GNM_BODY_BASELINE_MORPHS} = await import('/src/kernel/standards/gnm.js')
-  const baked = optimizeGlbBytes(raw, {bakeMorphs: {weights: GNM_BODY_BASELINE_MORPHS}})
+  const baked = optimizeGlbBytes(raw, {bakeMorphs: {weights: {}}})
   const bakedView = new DataView(baked.bytes.buffer, baked.bytes.byteOffset, baked.bytes.byteLength)
   const bakedJson = JSON.parse(new TextDecoder().decode(new Uint8Array(baked.bytes.buffer, baked.bytes.byteOffset + 20, bakedView.getUint32(12, true))))
   const deliveryReport = await a.operations.call('character.delivery.report', {document: a.document, gltf: bakedJson, byteLength: baked.bytes.byteLength, budgetMb: 32})
@@ -337,6 +337,7 @@ await uiCapture('ui-shape', {tab: 'shape', prepare: async () => {
   a.setTab('shape')
   await a.edit('character.shape.set', {morphs: {GNM_Identity_body_004: 1.5, GNM_Identity_body_005: 1.0}, replaceMorphs: true}, {rerender: true})
   await a.edit('character.expression.set', {reset: true}, {rerender: true})
+  await a.edit('character.pose.set', {fingers: 0, toes: 0}, {rerender: true})
   a.focus('full', 'front')
 }})
 await uiCapture('ui-motion', {tab: 'motion', prepare: async () => {
@@ -360,11 +361,15 @@ await page.evaluate(async () => {
   a.refresh()
 })
 await canvasCapture('neutral-full', {crop: 'full', width: 1536, height: 1024})
-await page.evaluate(async () => { const a = window.arena; await a.edit('character.shape.set', {morphs: {GNM_Identity_body_004: 3, GNM_Identity_skel_left_arm: 1, GNM_Identity_skel_right_arm: 1}, replaceMorphs: true}, {rerender: true}) })
+const SHAPE_A = {GNM_Identity_body_000: -1.5, GNM_Identity_body_001: -0.5, GNM_Identity_body_002: -0.5, GNM_Identity_body_003: -2, GNM_Identity_body_004: 3, GNM_Identity_body_006: -0.9, GNM_Identity_body_007: -2.6, GNM_Identity_face_000: -0.8, GNM_Identity_face_001: -1.4, GNM_Identity_face_002: 0.7, GNM_Identity_face_003: -2.6, GNM_Identity_face_004: 1, GNM_Identity_face_005: -1.6, GNM_Identity_face_006: -1.6, GNM_Identity_face_007: 1.3, GNM_Identity_face_008: 0.3, GNM_Identity_face_009: -2.5}
+const FACE_SHAPE = {GNM_Identity_face_000: -1.2, GNM_Identity_face_001: -2.1, GNM_Identity_face_002: 1.05, GNM_Identity_face_003: -3.9, GNM_Identity_face_004: 1.5, GNM_Identity_face_005: -2.4, GNM_Identity_face_006: -2.4, GNM_Identity_face_007: 1.95, GNM_Identity_face_008: 0.45, GNM_Identity_face_009: -3.75}
+await page.evaluate(async morphs => { const a = window.arena; await a.edit('character.shape.set', {morphs, replaceMorphs: true}, {rerender: true}) }, SHAPE_A)
 await canvasCapture('shape-a-full', {crop: 'full', width: 1536, height: 1024})
-await page.evaluate(async () => { const a = window.arena; await a.edit('character.shape.set', {morphs: {GNM_Identity_body_000: -3, GNM_Identity_body_007: -2.6, GNM_Identity_hand_000: 2.4}, replaceMorphs: true}, {rerender: true}) })
+await page.evaluate(async () => { const a = window.arena; await a.edit('character.shape.set', {morphs: {GNM_Identity_body_000: -1.5, GNM_Identity_body_007: -1.3, GNM_Identity_hand_000: 1.2}, replaceMorphs: true}, {rerender: true}) })
 await canvasCapture('shape-b-full', {crop: 'full', width: 1536, height: 1024})
-await page.evaluate(async () => { const a = window.arena; await a.edit('character.shape.set', {morphs: {GNM_Identity_face_010: 2.5, GNM_Identity_body_005: 1.5}, replaceMorphs: true}, {rerender: true}) })
+await page.evaluate(async () => { const a = window.arena; await a.edit('character.shape.set', {reset: true}, {rerender: true}) })
+await canvasCapture('head-neutral', {crop: 'head', width: 1024, height: 1024})
+await page.evaluate(async morphs => { const a = window.arena; await a.edit('character.shape.set', {morphs, replaceMorphs: true}, {rerender: true}) }, FACE_SHAPE)
 await canvasCapture('face-shape-head', {crop: 'head', width: 1024, height: 1024})
 await page.evaluate(async () => { const a = window.arena; await a.edit('character.expression.set', {preset: 'Smile', intensity: 1}, {rerender: true}) })
 await canvasCapture('smile-head', {crop: 'head', width: 1024, height: 1024})
@@ -393,22 +398,99 @@ await page.evaluate(async () => {
   await a.edit('character.pose.set', {fingers: 0}, {rerender: true})
   a.refresh()
 })
-await canvasCapture('hands-rest', {crop: 'hands', angle: 'threeQuarter', width: 1024, height: 768})
+await canvasCapture('hands-rest', {crop: 'hands', angle: 'palm', width: 1024, height: 768})
+// 2x2 hand grid: left/right hand at rest (0) and curl (0.7), composed in-page.
+await page.setViewportSize({width: Math.round(1024 * scale), height: Math.round(768 * scale)})
+await page.waitForTimeout(180)
+const gridUrl = await page.evaluate(async () => {
+  const a = window.arena
+  document.documentElement.classList.add('plate')
+  const tiles = []
+  for (const [pose, curl] of [['rest', 0], ['curl', 0.7]]) {
+    await a.edit('character.pose.set', {fingers: curl}, {rerender: true})
+    for (const side of ['left', 'right']) {
+      a.focus('hands', 'palm', side)
+      a.refresh()
+      await new Promise(resolve => setTimeout(resolve, 60))
+      tiles.push({label: pose + ' · ' + side + ' hand', url: a.capture()})
+    }
+  }
+  const load = url => new Promise((resolve, reject) => { const im = new Image(); im.onload = () => resolve(im); im.onerror = reject; im.src = url })
+  const images = await Promise.all(tiles.map(t => load(t.url)))
+  const canvas = document.createElement('canvas'); canvas.width = 1024; canvas.height = 768
+  const g = canvas.getContext('2d')
+  const bg = g.createLinearGradient(0, 0, 0, 768); bg.addColorStop(0, '#1b1d21'); bg.addColorStop(1, '#101215')
+  g.fillStyle = bg; g.fillRect(0, 0, 1024, 768)
+  tiles.forEach((tile, i) => {
+    const x = (i % 2) * 512, y = Math.floor(i / 2) * 384
+    g.drawImage(images[i], x, y, 512, 384)
+    g.fillStyle = 'rgba(12,14,18,.72)'; g.fillRect(x + 8, y + 8, 178, 24)
+    g.fillStyle = '#e8ecf2'; g.font = '600 13px system-ui, sans-serif'; g.textBaseline = 'middle'
+    g.fillText(tile.label, x + 16, y + 20)
+  })
+  return canvas.toDataURL('image/png')
+})
+{
+  const buf = Buffer.from(gridUrl.split(',')[1], 'base64')
+  const file = tag + '-hands-grid.png'
+  await writeFile(join(out, file), buf)
+  manifest.captures.push({file, kind: 'plate', view: 'hands-grid', crop: 'hands', angle: 'threeQuarter', size: [1024, 768], bytes: buf.length, sha256: sha256(buf), snapshot: await snapshot()})
+  console.log('captured', file, '1024x768', buf.length + 'b', sha256(buf).slice(0, 12))
+}
 await page.evaluate(async () => { const a = window.arena; await a.edit('character.pose.set', {fingers: 0.7}, {rerender: true}); a.refresh() })
-await canvasCapture('hands-curl', {crop: 'hands', angle: 'threeQuarter', width: 1024, height: 768})
+await canvasCapture('hands-curl', {crop: 'hands', angle: 'palm', width: 1024, height: 768})
 await page.evaluate(async () => { const a = window.arena; a.setView({details: false}); await a.edit('character.pose.set', {fingers: 0}, {rerender: true}); a.refresh() })
-const clipPlates = [['motion-idle-full', 'kimodo_idle_breathing', 0.5], ['motion-walk-full', 'kimodo_walk_forward', 0.4], ['motion-turn-full', 'mb_stand_walk_turn_stop', 1.2], ['motion-wave-full', 'kimodo_wave_gesture', 1.2]]
+const clipPlates = [['motion-idle-full', 'kimodo_idle_breathing', 2.6], ['motion-walk-full', 'kimodo_walk_forward', 0.4], ['motion-turn-full', 'mb_stand_walk_turn_stop', 1.2], ['motion-gesture-full', 'kimodo_idle_breathing', 0.87], ['motion-crouch-full', 'mb_stand_crouch_stand', 0.97]]
 for (const [name, clip, time] of clipPlates) {
   await page.evaluate(([clip, time]) => { const a = window.arena; a.freeze(0); a.selectClip(clip); a.freeze(time); a.refresh(); a.playClip(false); a.refresh() }, [clip, time])
   await canvasCapture(name, {crop: 'full', width: 1536, height: 1024})
   await page.evaluate(() => { const a = window.arena; a.setView({motion: {clip: '', playing: false, time: 0}}); a.refresh() })
 }
-await page.evaluate(() => { const a = window.arena; a.freeze(0); a.setView({rigOverlay: true}); a.refresh() })
+// All 23 clips at mid-duration: contact sheet proving every clip loads and poses.
+await page.setViewportSize({width: Math.round(1536 * scale), height: Math.round(1024 * scale)})
+await page.waitForTimeout(180)
+const clipsGrid = await page.evaluate(async () => {
+  const a = window.arena
+  document.documentElement.classList.add('plate')
+  a.freeze(0)
+  a.setView({motion: {loop: true, playing: false, clip: '', time: 0}})
+  const sideClips = new Set(['ardy_idle_gesture', 'kimodo_wave_gesture'])
+  const tiles = []
+  for (const clip of a.record.clips) {
+    const t = Math.min(Math.max(0.03, clip.duration * 0.5), Math.max(0.03, clip.duration - 0.03))
+    const angle = sideClips.has(clip.name) ? 'left' : 'front'
+    a.freeze(0); a.setView({motion: {clip: '', playing: false, time: 0}}); a.focus('full', angle)
+    a.selectClip(clip.name); a.freeze(t); a.refresh(); a.playClip(false); a.refresh()
+    await new Promise(resolve => setTimeout(resolve, 40))
+    tiles.push({label: clip.name + (angle === 'front' ? '' : ' · side'), url: a.capture()})
+  }
+  const load = url => new Promise((resolve, reject) => { const im = new Image(); im.onload = () => resolve(im); im.onerror = reject; im.src = url })
+  const images = await Promise.all(tiles.map(t => load(t.url)))
+  const cols = 6, rows = Math.ceil(tiles.length / cols), tw = 300, th = 200
+  const canvas = document.createElement('canvas'); canvas.width = cols * tw; canvas.height = rows * th
+  const g = canvas.getContext('2d'); g.fillStyle = '#101215'; g.fillRect(0, 0, canvas.width, canvas.height)
+  tiles.forEach((tile, i) => {
+    const x = (i % cols) * tw, y = Math.floor(i / cols) * th
+    g.drawImage(images[i], x, y, tw, th)
+    g.fillStyle = 'rgba(12,14,18,.78)'; g.fillRect(x, y, tw, 20)
+    g.fillStyle = '#e8ecf2'; g.font = '600 11px system-ui, sans-serif'; g.textBaseline = 'middle'
+    g.fillText(tile.label.slice(0, 34), x + 6, y + 10)
+  })
+  return {url: canvas.toDataURL('image/png'), count: tiles.length, width: canvas.width, height: canvas.height}
+})
+{
+  const buf = Buffer.from(clipsGrid.url.split(',')[1], 'base64')
+  const file = tag + '-motion-clips-grid.png'
+  await writeFile(join(out, file), buf)
+  manifest.captures.push({file, kind: 'plate', view: 'motion-clips-grid', crop: 'full', angle: 'front', size: [clipsGrid.width, clipsGrid.height], bytes: buf.length, sha256: sha256(buf), snapshot: await snapshot()})
+  console.log('captured', file, clipsGrid.count + ' clips', buf.length + 'b', sha256(buf).slice(0, 12))
+}
+await page.evaluate(() => { const a = window.arena; a.freeze(0); a.setView({motion: {clip: '', playing: false, time: 0}, rigOverlay: true}); a.refresh() })
 await canvasCapture('rig-full', {crop: 'full', width: 1536, height: 1024})
 await page.evaluate(() => window.arena.setView({rigOverlay: false}))
 
 // GNM Body expression presets: PCA presets render; ARKit is not defined on the
-// gnm-body space and resolves to the 99-weight baseline only.
+// gnm-body space and resolves to the zero-identity neutral only.
 await page.evaluate(async () => {
   const a = window.arena
   a.freeze(0)
@@ -422,7 +504,7 @@ const arkitGap = await page.evaluate(async () => {
   const r = await a.operations.call('character.morphs.resolve', {document: a.document}, {providers: a.providers})
   return {count: r.count, jaw: r.weights.GNM_jaw_drop}
 })
-check('variant.arkit-unsupported', arkitGap.jaw === undefined && arkitGap.count === 99, arkitGap)
+check('variant.arkit-unsupported', arkitGap.jaw === undefined && arkitGap.count === 0, arkitGap)
 
 await page.waitForTimeout(500)
 await page.evaluate(async () => {
@@ -430,7 +512,8 @@ await page.evaluate(async () => {
   a.freeze(0)
   a.setView({motion: {clip: '', playing: false, time: 0}, shade: 'studio', hair: false, details: true, rigOverlay: false})
   await a.edit('character.shape.set', {reset: true}, {rerender: true})
-  await a.edit('character.expression.set', {preset: 'Smile', intensity: 1}, {rerender: true})
+  await a.edit('character.expression.set', {reset: true}, {rerender: true})
+  await a.edit('character.pose.set', {fingers: 0}, {rerender: true})
   a.focus('full', 'front')
   a.refresh()
 })

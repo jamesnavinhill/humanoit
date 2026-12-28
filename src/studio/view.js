@@ -3,7 +3,7 @@ import * as T from 'three'
 import {clamp} from '../math/mesh.js'
 import {footwear} from './floor.js'
 
-const positions={front:[0,0],threeQuarter:[.65,.072],left:[Math.PI*.5,0],back:[Math.PI,0],right:[-Math.PI*.5,0],top:[0,Math.PI/2],bottom:[0,-Math.PI/2]}
+const positions={front:[0,0],threeQuarter:[.65,.072],palm:[-.65,.072],left:[Math.PI*.5,0],back:[Math.PI,0],right:[-Math.PI*.5,0],top:[0,Math.PI/2],bottom:[0,-Math.PI/2]}
 export const views={front:'Front',threeQuarter:'Three-quarter',left:'Left',right:'Right',back:'Back',top:'Top',bottom:'Bottom'}
 export const crops={full:'Full body',far:'Far',head:'Head',eyes:'Eyes',mouth:'Mouth',torso:'Torso',hips:'Hips',handPair:'Both hands',hands:'Hand',legs:'Legs',feet:'Feet'}
 export function readViewpoint(view){
@@ -155,7 +155,7 @@ export function cameraTools(stage,host){
     }else if(crop==='feet'||crop==='hands'||crop==='handPair'){
       const feet=crop==='feet',right=side==='right',includeBoth=side==='both'&&feet||crop==='handPair'
       const genesis=body.engine===ENGINE_GENESIS||body.engine===ENGINE_DAZ,glb=body.engine===ENGINE_GLB
-      const names=glb?(feet?/^(l|r)(Foot|Toe|SmallToe|BigToe|Metatarsals)/:/^(l|r)(Hand|Thumb|Index|Mid|Ring|Pinky|Carpal)/):genesis?(feet?/^(l_|r_)?(foot|toes|bigtoe|indextoe|middletoe|ringtoe|littletoe)\d*($|_)/:/^(l_|r_)?(hand|thumb|index|middle|ring|pinky)/):
+      const names=glb?(feet?/^(l|r|left_|right_)(foot|toe|smalltoe|bigtoe|metatarsals)/i:/^(l|r|left_|right_)(hand|thumb|index|middle|ring|pinky|carpal)/i):genesis?(feet?/^(l_|r_)?(foot|toes|bigtoe|indextoe|middletoe|ringtoe|littletoe)\d*($|_)/:/^(l_|r_)?(hand|thumb|index|middle|ring|pinky)/):
         (feet?/^(foot|ball|bigtoe|indextoe|middletoe|ringtoe|littletoe)(_|$)/:/^(hand|thumb|index|middle|ring|pinky)(_|$)/)
       const area=new T.Box3(),p=new T.Vector3()
       for(const [i,k] of body.jointNames.entries()){

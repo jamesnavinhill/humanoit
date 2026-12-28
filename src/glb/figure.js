@@ -1301,9 +1301,17 @@ let activeHumanoid={}
     sculptTool.apply(points)
   }
 
+  function sameHumanoidMap(a,b){
+    if(a===b)return true
+    const ka=Object.keys(a||{}),kb=Object.keys(b||{})
+    if(ka.length!==kb.length)return false
+    for(const key of ka)if(a[key]!==b[key])return false
+    return true
+  }
+
   function applyState(g,look){
     if(!model||!g)return
-    if(g.humanoid&&g.humanoid!==activeHumanoid){activeHumanoid=g.humanoid;captureRigRefs()}
+    if(g.humanoid&&!sameHumanoidMap(g.humanoid,activeHumanoid)){activeHumanoid=g.humanoid;captureRigRefs()}
     current=g;lastLook=look
     const morphs=g.morphs||{}
     const extraMorphs=computeFaceMorphWeights(g)
@@ -1336,6 +1344,8 @@ let activeHumanoid={}
       const entry={
         node,position:node.position.clone(),quaternion:node.quaternion.clone(),scale:node.scale.clone(),
         parentRestWorld:node.parent&&node.parent.isBone?node.parent.getWorldQuaternion(new THREE.Quaternion()):new THREE.Quaternion(),
+        worldPosition:node.getWorldPosition(new THREE.Vector3()).clone(),
+        worldQuaternion:node.getWorldQuaternion(new THREE.Quaternion()).clone(),
       }
       restBones.push(entry)
       restByBone.set(node,entry)
@@ -1353,12 +1363,16 @@ let activeHumanoid={}
 
   function captureRigRefs(){
     const viaHumanoid=vrm=>{const n=activeHumanoid[vrm];const b=n?model.getObjectByName(n):null;return b&&b.isBone?b:null}
+    // Rest-pose snapshots keep the rig valid even when the map is refreshed
+    // after a document edit (the skeleton may be posed at that moment).
+    const restLocalOf=bone=>(restByBone.get(bone)?.quaternion||bone.quaternion).clone()
+    const parentRestWorldOf=bone=>((restByBone.get(bone)?.parentRestWorld)||(bone.parent?.getWorldQuaternion(new THREE.Quaternion()))||new THREE.Quaternion().identity()).clone()
     eyeRig={}
     for(const [side,vrm] of [['l','leftEye'],['r','rightEye']]){
       const bone=viaHumanoid(vrm)||findBone([new RegExp('^'+side+'Eye(_|$)'),new RegExp('^'+side+'_eye$')])
       if(bone)eyeRig[side]={
-        bone,restLocal:bone.quaternion.clone(),
-        parentRestWorld:(bone.parent?.getWorldQuaternion(new THREE.Quaternion()))||new THREE.Quaternion().identity(),
+        bone,restLocal:restLocalOf(bone),
+        parentRestWorld:parentRestWorldOf(bone),
       }
     }
     handBones=[];footBones=[]
@@ -1393,9 +1407,9 @@ let activeHumanoid={}
       if(!bone)return null
       const rest=restByBone.get(bone)
       return {
-        bone,restLocal:bone.quaternion.clone(),restPos:(rest?.position||bone.position).clone(),
+        bone,restLocal:restLocalOf(bone),restPos:(rest?.position||bone.position).clone(),
         restScale:(rest?.scale||bone.scale).clone(),
-        parentRestWorld:rest?.parentRestWorld||new THREE.Quaternion(),
+        parentRestWorld:parentRestWorldOf(bone),
       }
     }
     aliveBones=[]
@@ -1413,7 +1427,7 @@ let activeHumanoid={}
       if(bone&&bone.isBone)faceBones[name]=makeRef(bone)
     }
     fingerRig=[];toeRig=[]
-    const wp=bone=>bone.getWorldPosition(new THREE.Vector3())
+    const wp=bone=>{const rest=restByBone.get(bone);return (rest?.worldPosition?rest.worldPosition.clone():bone.getWorldPosition(new THREE.Vector3()))}
     // Finger/toe curl rigs: resolve digits through the VRM humanoid map first
     // (any mapped skeleton), then fall back to the legacy bone-name patterns.
     const fingerSpecs=[
@@ -1444,6 +1458,9 @@ let activeHumanoid={}
       const fwd=_v.copy(ip).add(kp).multiplyScalar(0.5).sub(wrist).normalize().clone()
       const sideAxis=_v2.copy(kp).sub(ip).normalize().clone()
       const palm=sideAxis.clone().cross(fwd).normalize()
+      // Mirror the palm normal for the right hand: the cross product is a
+      // pseudovector, so without the flip the right fingers curl backwards.
+      if(S==='r')palm.negate()
       for(const {name,angle,bones:chain} of chains){
         if(!chain.length)continue
         for(let i=0;i<chain.length;i++){
@@ -1455,8 +1472,8 @@ let activeHumanoid={}
           else dir=fwd.clone()
           const axis=dir.cross(palm).normalize()
           fingerRig.push({
-            bone,restLocal:bone.quaternion.clone(),
-            parentRestWorld:(bone.parent?.getWorldQuaternion(new THREE.Quaternion()))||new THREE.Quaternion().identity(),
+            bone,restLocal:restLocalOf(bone),
+            parentRestWorld:parentRestWorldOf(bone),
             axis,angle,
           })
         }
@@ -1467,8 +1484,8 @@ let activeHumanoid={}
         const dir=wp(toe).sub(wp(foot)).normalize()
         const axis=dir.cross(DOWN_AXIS).normalize()
         toeRig.push({
-          bone:toe,restLocal:toe.quaternion.clone(),
-          parentRestWorld:(toe.parent?.getWorldQuaternion(new THREE.Quaternion()))||new THREE.Quaternion().identity(),
+          bone:toe,restLocal:restLocalOf(toe),
+          parentRestWorld:parentRestWorldOf(toe),
           axis,angle:0.5,
         })
       }

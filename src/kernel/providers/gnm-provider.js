@@ -6,7 +6,7 @@ import {defineProvider} from './manifest.js'
 import {
   gnmVariantFromMorphNames, gnmDictionary, gnmBodyMorphWeights, gnmFaceShapeWeights,
   resolveGnmExpression, gnmBlinkWeights, gnmPresetWeights, canonicalPresetName,
-  GNM_BODY_ALL_IDS, GNM_FACE_SHAPE_IDS, GNM_BODY_BASELINE_MORPHS, isKnownGnmMorphName,
+  GNM_BODY_ALL_IDS, GNM_FACE_SHAPE_IDS, isKnownGnmMorphName,
 } from '../standards/gnm.js'
 import {aliveFrame} from '../standards/alive.js'
 
@@ -23,7 +23,7 @@ export const gnmProvider = defineProvider({
   lossNotes: [
     'GNM Body (783 targets) exposes the 383-dim PCA expression space: presets are the 11 fitted PCA presets; ARKit and per-morph tongue maps require the GNM Head variant (390 targets: 170 head identity, 63 FACS + 5 tongue + 21 PCA expression targets).',
     'Body proportions and semantic face shape resolve to the shared 48 Body_* and GNM_Identity_* morph targets on both variants.',
-    'gnm-body fixtures are baked relative to the GNM v4 widget defaults: the provider adds GNM_BODY_BASELINE_MORPHS (99 weights) as the neutral baseline. The GNM Body skin mesh has simplified hands; use the gnm-head variant (Liminara body + GNM head) when hands are in view.',
+    'The clean GNM Body v4 rests at zero identity and zero expression: the official model neutral, with skeleton pivots, skin weights and morph targets exported at the same identity so the rig stays aligned with the mesh.',
   ],
 }, {
   variant(morphNames) {
@@ -51,7 +51,6 @@ export const gnmProvider = defineProvider({
         if (Number.isFinite(number)) weights[key] = (weights[key] || 0) + number
       }
     }
-    if (variant === 'gnm-body') add(GNM_BODY_BASELINE_MORPHS)
     add(bodyWeights)
     add(faceWeights)
     add(body.morphs)

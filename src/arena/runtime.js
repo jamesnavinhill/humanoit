@@ -296,9 +296,9 @@ export async function createArenaRuntime({host, document, view, onTick}) {
     return result
   }
 
-  function focus(crop = 'full', angle = 'front', {animated = false} = {}) {
+  function focus(crop = 'full', angle = 'front', {animated = false, side = 'both'} = {}) {
     const map = {full: 'full', threeQuarter: 'full', head: 'head', eyes: 'eyes', hands: 'hands', feet: 'feet', torso: 'torso'}
-    camera.focus(map[crop] ?? crop, angle, animated, 'both')
+    camera.focus(map[crop] ?? crop, angle, animated, side)
     if (crop === 'full' || crop === 'threeQuarter') {
       const target = stage.orbit.target
       stage.camera.position.sub(target).multiplyScalar(1.1).add(target)

@@ -38,9 +38,8 @@ const summary = await page.evaluate(async () => {
   const {optimizeGlbBytes} = await import('/src/kernel/standards/gltf-optimize.js')
   const optimized = optimizeGlbBytes(window.__rawGlb, {})
   const stripped = optimizeGlbBytes(window.__rawGlb, {stripAnimations: true})
-  const {GNM_BODY_BASELINE_MORPHS} = await import('/src/kernel/standards/gnm.js')
-  const baked = optimizeGlbBytes(window.__rawGlb, {bakeMorphs: {weights: GNM_BODY_BASELINE_MORPHS}})
-  const bakedJpeg = await window.arena.stage().figure.exportRiggedGlb({optimize: true, bake: {weights: GNM_BODY_BASELINE_MORPHS}, imageQuality: 0.85})
+  const baked = optimizeGlbBytes(window.__rawGlb, {bakeMorphs: {weights: {}}})
+  const bakedJpeg = await window.arena.stage().figure.exportRiggedGlb({optimize: true, bake: {weights: {}}, imageQuality: 0.85})
   const load = async bytes => {
     const gltf = await window.arena.parseGlbBytes(bytes)
     const meshes = []
