@@ -109,7 +109,7 @@ test('core provider and capability operations read the registry', async () => {
   const all = await registry.call('providers.list', {}, ctx)
   assert.equal(all.total, 21)
   const hair = await registry.call('providers.list', {kind: 'hair'}, ctx)
-  assert.deepEqual(hair.providers.map(provider => provider.id), ['humanoit-hair-studio', 'mesh-2-hair'])
+  assert.deepEqual(hair.providers.map(provider => provider.id), ['mesh-2-hair', 'humanoit-hair-studio']) // active providers sort first
   const fallback = await registry.call('providers.list', {status: 'fallback'}, ctx)
   assert.ok(fallback.providers.every(provider => provider.status === 'fallback'))
   const speechAlign = await registry.call('providers.list', {capability: 'speech.align'}, ctx)
