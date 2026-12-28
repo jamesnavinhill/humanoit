@@ -68,6 +68,7 @@ export async function createGlbFigure(body){
   let restBones=[],restByBone=new Map(),eyeRig=null,fingerRig=[],toeRig=[],handBones=[],footBones=[],swayTime=0
   let rigRoles={},faceBones={},headRig=null,aliveBones=[]
   let restModelPos=new THREE.Vector3(),restModelScale=new THREE.Vector3(1,1,1),restFootMinY=0,baseMeasure=null,hasIdentityMorphs=false,hasFaceIdentityMorphs=false,hasBodyMorphs=false
+  let groundMarkers=[],restGroundY=0,groundLift=0,groundBaseY=0
   let customClipSignature='',customClipMeta=new Map()
   let voice={audio:null,meta:null,wasPlaying:false,lastOffset:0}
   let sculptTool=null,sculptSignature=''
@@ -92,6 +93,7 @@ export async function createGlbFigure(body){
     get voiceLoaded(){return !!voice.audio},get voiceMeta(){return voice.meta},
     get voicePlaying(){return !!(voice.audio&&!voice.audio.paused)},get voiceTime(){return voice.audio?.currentTime||0},
     get sculptMesh(){return sculptTool?.mesh||null},
+    get groundLift(){return groundLift},
     get actionTime(){return currentAction?currentAction.time:0},
     get clipDuration(){return currentAction?.getClip?.()?.duration||0},
     get finished(){return finished},
@@ -140,6 +142,7 @@ export async function createGlbFigure(body){
     restBones=[];restByBone=new Map();eyeRig=null;fingerRig=[];toeRig=[];handBones=[];footBones=[];swayTime=0;aliveBones=[]
     rigRoles={};faceBones={};headRig=null
     restModelPos=new THREE.Vector3();restModelScale=new THREE.Vector3(1,1,1);restFootMinY=0;baseMeasure=null;hasIdentityMorphs=false;hasFaceIdentityMorphs=false;hasBodyMorphs=false
+    groundMarkers=[];restGroundY=0;groundLift=0;groundBaseY=0
     customClipSignature='';customClipMeta=new Map()
     if(voice.audio){try{voice.audio.pause();voice.audio.src=''}catch{}}
     voice={audio:null,meta:null,wasPlaying:false,lastOffset:0}
@@ -651,6 +654,82 @@ export async function createGlbFigure(body){
     return {on,blend,dial,vol,sculpt,heightScale,legS,armS,torsoY,neckS,headS,sx,sz,wx,wz,hx,hz,bustVol,bust,thighV,calfV,armV,deltoid,armProf,foreProf,hands,shinDef,ankle,feetS,posture}
   }
 
+  // Grounding clamp: the lowest sole vertices of the bind pose are kept from
+  // cutting through the floor when a clip points the toes or rolls a foot.
+  // Markers are the lowest vertices of every visible skinned mesh in the rest
+  // pose (one per 3 cm cell per mesh), deformed by the live skeleton each frame.
+  function captureGroundData(){
+    groundMarkers=[];restGroundY=0;groundLift=0;groundBaseY=0
+    if(!model)return
+    model.updateMatrixWorld(true)
+    const meshes=[]
+    model.traverse(node=>{
+      if(node.isSkinnedMesh&&typeof node.applyBoneTransform==='function'&&node.geometry?.attributes?.position)meshes.push(node)
+    })
+    if(!meshes.length)return
+    const v=new THREE.Vector3()
+    let approxMin=Infinity
+    for(const mesh of meshes){
+      const pos=mesh.geometry.attributes.position
+      const step=Math.max(1,Math.floor(pos.count/6000))
+      for(let i=0;i<pos.count;i+=step){v.fromBufferAttribute(pos,i).applyMatrix4(mesh.matrixWorld);if(v.y<approxMin)approxMin=v.y}
+    }
+    if(!Number.isFinite(approxMin))return
+    const height=Math.max(1.5,baseMeasure?.height||1.7)
+    const band=Math.max(0.045,0.038*height)
+    const buckets=new Map()
+    for(const mesh of meshes){
+      const pos=mesh.geometry.attributes.position
+      for(let i=0;i<pos.count;i++){
+        v.fromBufferAttribute(pos,i).applyMatrix4(mesh.matrixWorld)
+        if(v.y>approxMin+band)continue
+        v.fromBufferAttribute(pos,i)
+        mesh.applyBoneTransform(i,v);v.applyMatrix4(mesh.matrixWorld)
+        const key=mesh.uuid+'|'+Math.round(v.x/0.03)+'|'+Math.round(v.z/0.03)
+        const prev=buckets.get(key)
+        if(!prev||v.y<prev.restY)buckets.set(key,{mesh,index:i,x:pos.getX(i),y:pos.getY(i),z:pos.getZ(i),restY:v.y})
+      }
+    }
+    groundMarkers=Array.from(buckets.values())
+    let minY=Infinity
+    for(const m of groundMarkers)if(m.restY<minY)minY=m.restY
+    restGroundY=Number.isFinite(minY)?minY:0
+  }
+
+  function applyGrounding(g){
+    if(!model)return
+    const enabled=g?.motion?.ground!==false
+    let lift=0
+    if(enabled&&groundMarkers.length){
+      const shown=new Map()
+      const isShown=mesh=>{
+        let state=shown.get(mesh)
+        if(state==null){
+          state=true
+          for(let node=mesh;node&&node!==model.parent;node=node.parent)if(node.visible===false){state=false;break}
+          shown.set(mesh,state)
+        }
+        return state
+      }
+      const target=restGroundY*(restModelScale.y?model.scale.y/restModelScale.y:1)
+      let minY=Infinity
+      for(const m of groundMarkers){
+        if(!isShown(m.mesh))continue
+        _v.set(m.x,m.y,m.z)
+        m.mesh.applyBoneTransform(m.index,_v)
+        _v.applyMatrix4(m.mesh.matrixWorld)
+        if(_v.y<minY)minY=_v.y
+      }
+      if(Number.isFinite(minY)&&minY<target-0.0005)lift=target-minY
+    }
+    const nextY=groundBaseY+lift
+    if(Math.abs(model.position.y-nextY)>1e-9){
+      model.position.y=nextY
+      model.updateMatrixWorld(true)
+    }
+    groundLift=lift
+  }
+
   function applyBody(g){
     if(!model)return
     const bp=bodyParams(g)
@@ -778,6 +857,8 @@ export async function createGlbFigure(body){
         model.updateMatrixWorld(true)
       }
     }
+    groundBaseY=model.position.y
+    groundLift=0
   }
 
   function faceParams(g){
@@ -1221,6 +1302,7 @@ export async function createGlbFigure(body){
     applyVoice(g)
     applySculpt(g)
     model.updateMatrixWorld(true)
+    applyGrounding(g)
   }
 
   function captureRestBones(){
@@ -1533,6 +1615,7 @@ export async function createGlbFigure(body){
     hasFaceIdentityMorphs=morphNames.some(key=>key.startsWith('GNM_Identity_face_'))
     hasBodyMorphs=morphNames.some(key=>key.startsWith('Body_'))
     captureBodyData()
+    captureGroundData()
     sculptTool=createFreehandSculpt(model);sculptSignature='[]'
     if(parsed.animations&&parsed.animations.length){
       mixer=new THREE.AnimationMixer(model)
@@ -1614,6 +1697,7 @@ export async function createGlbFigure(body){
     applyGaze(current)
     applyFace(current)
     applyPose(current)
+    if(model){model.updateMatrixWorld(true);applyGrounding(current)}
     applyVoice(current)
     return figure.animating||dynamics
   }

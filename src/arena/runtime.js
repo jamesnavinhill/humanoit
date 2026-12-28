@@ -83,16 +83,22 @@ export async function createArenaRuntime({host, document, view, onTick}) {
   let lastFrame = null
   let lastDetails = null
 
-  // Nail and eye-moisture attachments are known Liminara fixture defects under
-  // body morphs; hidden by default in the mesh-first lab until repaired.
+  // Detail attachments (nails, eye moisture) are hidden by default in the
+  // mesh-first lab. The GNM Body skin replaces the Liminara hand geometry with
+  // the GNM Body hand (no nail beds), so Liminara's nail meshes never fit that
+  // variant and stay hidden even when Details is on; eye moisture still shows.
   function syncDetails() {
     const want = currentView.details === true
-    if (lastDetails === want) return
-    lastDetails = want
+    const key = want + '|' + variant
+    if (lastDetails === key) return
+    lastDetails = key
     const model = stage.figure?.model
     if (!model) return
     model.traverse(node => {
-      if (node.isMesh && /Fingernails|Toenails|EyeMoisture/i.test(node.name || '')) node.visible = want
+      if (!node.isMesh) return
+      const name = node.name || ''
+      if (/EyeMoisture/i.test(name)) node.visible = want
+      else if (/Fingernails|Toenails/i.test(name)) node.visible = want && variant !== 'gnm-body'
     })
   }
 
@@ -212,6 +218,7 @@ export async function createArenaRuntime({host, document, view, onTick}) {
       motion: {
         clip: motionState.clip || '', playing: clip.playing, speed: Number(motionState.speed) || 1,
         loop: motionState.loop !== false, time: clip.time, customClips: [],
+        ground: motionState.ground !== false,
       },
       alive,
       look: {...base.look},

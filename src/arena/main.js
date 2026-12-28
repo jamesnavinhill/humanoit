@@ -91,7 +91,11 @@ function loadDocument() {
   } catch {}
   const requested = params.get('preset')
   const ids = glbIds()
-  const characterId = ids.includes(requested) ? requested : ids.includes('base_female_1k_gnmbody') ? 'base_female_1k_gnmbody' : ids[0]
+  // Primary mesh-first character: Liminara body (authored hands, nails, feet)
+  // with the GNM Head (170 head identity + 63 FACS + 5 tongue + 21 PCA).
+  const characterId = ids.includes(requested) ? requested
+    : ids.includes('base_female_2k_gnm') ? 'base_female_2k_gnm'
+    : ids.includes('base_female_1k_gnm') ? 'base_female_1k_gnm' : ids[0]
   return createDocumentForRecord(glbCharacter(characterId))
 }
 
@@ -658,6 +662,7 @@ function snapshot() {
       bones: runtime.stage.figure.jointNames.length,
       morphs: runtime.stage.figure.morphNames.length,
       clips: runtime.stage.figure.clips.length,
+      groundLift: +(runtime.stage.figure.groundLift || 0).toFixed(4),
     } : null,
     talkState: runtime?.talkState ? {top: runtime.talkState.top, time: runtime.talkState.time, duration: runtime.talkState.duration, done: runtime.talkState.done} : null,
   }

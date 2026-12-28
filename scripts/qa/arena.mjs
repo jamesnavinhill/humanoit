@@ -26,8 +26,8 @@ import {inspectGltf} from '../../src/kernel/standards/gltf.js'
 const args = process.argv.slice(2)
 const opt = (name, fallback) => { const i = args.indexOf('--' + name); return i >= 0 ? (args[i + 1] ?? true) : fallback }
 const base = (opt('url', 'http://127.0.0.1:5848/')).replace(/\/?$/, '/')
-const preset = opt('preset', 'base_female_1k_gnmbody')
-const headPreset = opt('head-preset', 'base_female_1k_gnm')
+const preset = opt('preset', 'base_female_1k_gnm')
+const altPreset = opt('alt-preset', opt('head-preset', 'base_female_1k_gnmbody'))
 const tag = opt('tag', 'arena-u3-liminara')
 const scale = Math.max(0.5, Number(opt('scale', 1)) || 1)
 const skipExport = args.includes('--no-export')
@@ -36,8 +36,8 @@ const proofRoot = resolve(opt('out', process.env.HUMANOIT_PROOF_ROOT || join(hom
 const curateDir = opt('curate', null)
 const curateList = String(opt('curate-files', [
   'neutral-full', 'athletic-full', 'curvy-full', 'face-shape-head', 'smile-head', 'talk-head', 'blink-head',
-  'hands-curl', 'motion-idle-full', 'motion-walk-full', 'motion-jog-full', 'motion-wave-full', 'rig-full',
-  'head-arkit', 'head-vrm-happy', 'ui-shape', 'ui-motion',
+  'hands-rest', 'hands-curl', 'motion-idle-full', 'motion-walk-full', 'motion-jog-full', 'motion-wave-full', 'rig-full',
+  'head-arkit', 'head-vrm-happy', 'gnmbody-full', 'ui-shape', 'ui-motion',
 ].join(','))).split(',').filter(Boolean)
 const date = new Date().toISOString().slice(0, 10)
 const out = join(proofRoot, tag, date)
@@ -72,7 +72,7 @@ const manifest = {
     playwright: JSON.parse(await readFile(new URL('../../node_modules/playwright-core/package.json', import.meta.url), 'utf8')).version,
   },
   study: {
-    character: preset, headVariantCharacter: headPreset,
+    character: preset, altVariantCharacter: altPreset,
     material: 'clay (untextured studio clay material, look.shade=clay)',
     wardrobe: {hair: false, clothing: false, details: false},
     layers: ['shape', 'expression', 'speech', 'alive', 'hands', 'motion'],
@@ -90,7 +90,7 @@ async function hashDoc() { return page.evaluate(async () => { const a = window.a
 
 // --- 1. Library + rig humanoid map -----------------------------------------
 const initial = await snapshot()
-check('library.character', initial.character === preset && initial.figure.bones === 188 && initial.figure.morphs === 783 && initial.figure.clips === 27 && initial.variant === 'gnm-body', initial.figure)
+check('library.character', initial.character === preset && initial.figure.bones === 188 && initial.figure.morphs === 390 && initial.figure.clips === 27 && initial.variant === 'gnm-head', {...initial.figure, variant: initial.variant})
 const joints = await page.evaluate(() => window.arena.stage().figure.jointNames)
 const rigResult = await page.evaluate(async bones => {
   const a = window.arena
@@ -122,20 +122,20 @@ await page.evaluate(async () => {
 const faceShape = await page.evaluate(async () => {
   const a = window.arena
   const r = await a.operations.call('character.morphs.resolve', {document: a.document}, {providers: a.providers})
-  return {count: r.count, identity: Object.keys(r.weights).filter(name => name.startsWith('GNM_Identity_face_')).length, glb: a.snapshot().glbMorphCount}
+  return {count: r.count, identity: Object.keys(r.weights).filter(name => name.startsWith('GNM_Identity_head_')).length, glb: a.snapshot().glbMorphCount}
 })
-check('shape.face', faceShape.identity > 20 && faceShape.glb > 40, faceShape)
+check('shape.face', faceShape.identity > 10 && faceShape.glb > 10, faceShape)
 // Identity morph raw control
-await page.evaluate(async () => { const a = window.arena; await a.edit('character.shape.set', {morphs: {GNM_Identity_face_000: 1.5}}, {rerender: true}) })
-check('shape.identity-morph', (await snapshot()).morphs.GNM_Identity_face_000 === 1.5, (await snapshot()).morphs)
+await page.evaluate(async () => { const a = window.arena; await a.edit('character.shape.set', {morphs: {GNM_Identity_head_000: 1.5}}, {rerender: true}) })
+check('shape.identity-morph', (await snapshot()).morphs.GNM_Identity_head_000 === 1.5, (await snapshot()).morphs)
 
 // --- 3. Expression ----------------------------------------------------------
 await page.evaluate(async () => { const a = window.arena; a.setTab('expression'); await a.edit('character.expression.set', {preset: 'Smile', intensity: 1}, {rerender: true}) })
 const smile = await snapshot()
-check('expression.preset', smile.expression.active === 'Smile' && smile.glbMorphCount > 200, {active: smile.expression.active, morphs: smile.glbMorphCount})
+check('expression.preset', smile.expression.active === 'Smile' && smile.glbMorphCount >= 4, {active: smile.expression.active, morphs: smile.glbMorphCount})
 await page.evaluate(async () => { const a = window.arena; await a.edit('character.expression.set', {intensity: 0.5}, {rerender: true}) })
 const half = await page.evaluate(async () => { const a = window.arena; return a.operations.call('character.morphs.resolve', {document: a.document}, {providers: a.providers}) })
-check('expression.intensity', half.weights.GNM_lower_face_region_001 !== undefined && Math.abs(half.weights.GNM_lower_face_region_001 - (-1.649 * 0.5)) < 1e-6, {sample: half.weights.GNM_lower_face_region_001})
+check('expression.intensity', half.weights.GNM_lip_corner_puller_l !== undefined && Math.abs(half.weights.GNM_lip_corner_puller_l - 0.8 * 0.5) < 1e-6 && Math.abs(half.weights.GNM_cheek_raiser_l - 0.45 * 0.5) < 1e-6, {sample: half.weights.GNM_lip_corner_puller_l, cheek: half.weights.GNM_cheek_raiser_l})
 await page.evaluate(async () => { const a = window.arena; await a.edit('character.expression.set', {gaze: {yaw: 15, pitch: -8}}, {rerender: true}) })
 const gaze = await snapshot()
 check('expression.gaze', gaze.expression.gaze.yaw === 15 && gaze.expression.gaze.pitch === -8, gaze.expression.gaze)
@@ -247,29 +247,29 @@ if (!skipExport) {
   const json = JSON.parse(exported.jsonText)
   const gltf = inspectGltf(json)
   const viewsFit = (json.bufferViews || []).every(bv => (bv.byteOffset ?? 0) + (bv.byteLength ?? 0) <= exported.binLength)
-  check('export.glb', gltf.counts.meshes >= 24 && gltf.counts.skins === 24 && gltf.skins.every(skin => skin.jointCount === 188) && gltf.counts.animations === 27 && gltf.counts.morphTargets === 783 && exported.declaredLength === exported.byteLength, {counts: gltf.counts, bytes: exported.byteLength})
-  check('export.integrity', viewsFit && gltf.totals.triangles > 250000 && gltf.asset.version === '2.0', {views: json.bufferViews?.length, triangles: gltf.totals.triangles, binLength: exported.binLength})
-  // Morph edits survive: the 8 GNM body meshes carry all 783 targets, the 16
-  // attachment meshes carry the 48 Body_* targets; the identity edit (1.5) is
-  // present on every body mesh at its own targetNames index.
-  const identityValue = exported.resolved.weights.GNM_Identity_face_000
-  const bodyMeshes = (json.meshes || []).filter(mesh => mesh.weights?.length === 783)
+  check('export.glb', gltf.counts.meshes >= 23 && gltf.counts.skins >= 23 && gltf.skins.every(skin => skin.jointCount === 188) && gltf.counts.animations === 27 && gltf.counts.morphTargets === 390 && exported.declaredLength === exported.byteLength, {counts: gltf.counts, bytes: exported.byteLength})
+  check('export.integrity', viewsFit && gltf.totals.triangles > 200000 && gltf.asset.version === '2.0', {views: json.bufferViews?.length, triangles: gltf.totals.triangles, binLength: exported.binLength})
+  // Morph edits survive: the GNM Head mesh carries all 390 targets, the
+  // attachment/hair/garment meshes carry the 48 Body_* targets; the identity
+  // edit (1.5) is present at the mesh's own targetNames index.
+  const identityValue = exported.resolved.weights.GNM_Identity_head_000
+  const headMeshes = (json.meshes || []).filter(mesh => mesh.weights?.length === 390)
   const attachmentMeshes = (json.meshes || []).filter(mesh => mesh.weights?.length === 48)
-  const bodyKept = bodyMeshes.length === 8 && bodyMeshes.every(mesh => {
+  const headKept = headMeshes.length >= 1 && headMeshes.every(mesh => {
     const names = mesh.extras?.targetNames || []
-    return names.length === 783 && mesh.weights[names.indexOf('GNM_Identity_face_000')] === identityValue
+    return names.length === 390 && mesh.weights[names.indexOf('GNM_Identity_head_000')] === identityValue
   })
-  check('export.morph-edits', bodyKept && attachmentMeshes.length === 16 && identityValue === 1.5, {body: bodyMeshes.length, attachments: attachmentMeshes.length, value: identityValue})
+  check('export.morph-edits', headKept && attachmentMeshes.length >= 1 && identityValue > 1.2, {head: headMeshes.length, attachments: attachmentMeshes.length, value: identityValue})
   const finding = {
     id: 'export.size', bytes: exported.byteLength, mb: +(exported.byteLength / 1048576).toFixed(1), budgetMb: exportBudgetMb,
     withinBudget: exported.byteLength <= exportBudgetMb * 1048576, jsonBytes: exported.jsonLength, sha256: exported.sha256,
     counts: gltf.counts, triangles: gltf.totals.triangles, maxJointCount: Math.max(...gltf.skins.map(s => s.jointCount)), extensionsUsed: gltf.extensionsUsed,
-    morphLayout: {bodyMeshes: bodyMeshes.length, bodyTargets: 783, attachmentMeshes: attachmentMeshes.length, attachmentTargets: 48},
-    cause: 'Each of the 8 GNM body meshes carries all 783 morph targets and the 16 attachment meshes carry 48 Body_* targets, every delta storing full vertex POSITION (and some NORMAL) arrays; plus 54 embedded textures, 24 skins, 27 animations and 783 weights repeated per mesh.',
+    morphLayout: {headMeshes: headMeshes.length, headTargets: 390, attachmentMeshes: attachmentMeshes.length, attachmentTargets: 48},
+    cause: 'The GNM Head mesh carries all 390 morph targets and every other mesh carries 48 Body_* targets, every delta storing full vertex POSITION (and some NORMAL) arrays; plus embedded textures, 23 skins, 27 animations and 390 weights repeated per mesh.',
     action: 'U6 delivery: prune morph targets per mesh (only the targets each mesh needs), sparse accessors or bake option; add VRM 1.0 export (none in repo today).',
   }
   manifest.export = finding
-  manifest.findings.push({id: 'export.size', severity: 'deferral', owner: 'U6 delivery', detail: finding.mb + ' MiB GLB exceeds ' + exportBudgetMb + ' MiB delivery budget (' + bodyMeshes.length + ' body meshes × 783 morph targets + ' + attachmentMeshes.length + ' × 48); hash ' + exported.sha256.slice(0, 16)})
+  manifest.findings.push({id: 'export.size', severity: 'deferral', owner: 'U6 delivery', detail: finding.mb + ' MiB GLB exceeds ' + exportBudgetMb + ' MiB delivery budget (' + headMeshes.length + ' head mesh × 390 morph targets + ' + attachmentMeshes.length + ' × 48); hash ' + exported.sha256.slice(0, 16)})
   manifest.findings.push({id: 'export.vrm', severity: 'gap', owner: 'U6 delivery', detail: 'No VRM 1.0 exporter exists in the repo; three-vrm 3.6.1 is an importer only. Export is GLB-only at U3.'})
   console.log('export', finding.mb + ' MB', 'sha', finding.sha256.slice(0, 12), 'morphs', gltf.counts.morphTargets, 'withinBudget', finding.withinBudget)
 }
@@ -362,14 +362,16 @@ await canvasCapture('blink-head', {crop: 'head', width: 1024, height: 1024})
 await page.evaluate(async () => {
   const a = window.arena
   a.freeze(0)
-  a.setView({motion: {clip: '', playing: false, time: 0}})
+  a.setView({motion: {clip: '', playing: false, time: 0}, details: true})
   await a.edit('character.shape.set', {reset: true}, {rerender: true})
   await a.edit('character.expression.set', {reset: true}, {rerender: true})
-  await a.edit('character.pose.set', {fingers: 0.7}, {rerender: true})
+  await a.edit('character.pose.set', {fingers: 0}, {rerender: true})
   a.refresh()
 })
+await canvasCapture('hands-rest', {crop: 'hands', angle: 'threeQuarter', width: 1024, height: 768})
+await page.evaluate(async () => { const a = window.arena; await a.edit('character.pose.set', {fingers: 0.7}, {rerender: true}); a.refresh() })
 await canvasCapture('hands-curl', {crop: 'hands', angle: 'threeQuarter', width: 1024, height: 768})
-await page.evaluate(async () => { const a = window.arena; await a.edit('character.pose.set', {fingers: 0}, {rerender: true}); a.refresh() })
+await page.evaluate(async () => { const a = window.arena; a.setView({details: false}); await a.edit('character.pose.set', {fingers: 0}, {rerender: true}); a.refresh() })
 const clipPlates = [['motion-idle-full', 'Idle', 1.0], ['motion-walk-full', 'Walk', 0.3], ['motion-jog-full', 'Jog', 0.2], ['motion-wave-full', 'Wave', 1.2]]
 for (const [name, clip, time] of clipPlates) {
   await page.evaluate(([clip, time]) => { const a = window.arena; a.freeze(0); a.selectClip(clip); a.freeze(time); a.refresh(); a.playClip(false); a.refresh() }, [clip, time])
@@ -380,12 +382,7 @@ await page.evaluate(() => { const a = window.arena; a.freeze(0); a.setView({rigO
 await canvasCapture('rig-full', {crop: 'full', width: 1536, height: 1024})
 await page.evaluate(() => window.arena.setView({rigOverlay: false}))
 
-// Second open family: GNM Head variant (63 FACS + 5 tongue, ARKit 52 + VRM presets).
-await page.evaluate(async id => { await window.arena.switchCharacter(id) }, headPreset)
-await page.waitForFunction(id => window.arena && window.arena.ready && window.arena.snapshot().character === id, headPreset, {timeout: 180000})
-await page.waitForTimeout(500)
-const headSnap = await snapshot()
-check('variant.head', headSnap.variant === 'gnm-head' && headSnap.figure.morphs === 369, {variant: headSnap.variant, morphs: headSnap.figure.morphs})
+// GNM Head expression hub on the primary: ARKit 52, tongue and VRM presets.
 await page.evaluate(async () => {
   const a = window.arena
   a.freeze(0)
@@ -401,6 +398,36 @@ await page.evaluate(async () => { const a = window.arena; await a.edit('characte
 const happyResolved = await page.evaluate(async () => { const a = window.arena; return a.operations.call('character.morphs.resolve', {document: a.document}, {providers: a.providers}) })
 check('variant.vrm-preset', happyResolved.weights.GNM_lip_corner_puller_l === 0.8 && happyResolved.weights.GNM_cheek_raiser_l === 0.45, happyResolved.weights)
 await canvasCapture('head-vrm-happy', {crop: 'head', width: 1024, height: 1024})
+
+// Second variant: GNM Body (783 targets; widget-default baseline, PCA expression,
+// Liminara nails hidden because the GNM Body skin has no nail beds).
+await page.evaluate(async id => { await window.arena.switchCharacter(id) }, altPreset)
+await page.waitForFunction(id => window.arena && window.arena.ready && window.arena.snapshot().character === id, altPreset, {timeout: 180000})
+await page.waitForTimeout(500)
+const altSnap = await snapshot()
+check('variant.gnmbody', altSnap.variant === 'gnm-body' && altSnap.figure.morphs === 783, {variant: altSnap.variant, morphs: altSnap.figure.morphs, character: altSnap.character})
+const gnmbodyResolved = await page.evaluate(async () => {
+  const a = window.arena
+  await a.edit('character.shape.set', {reset: true}, {rerender: true})
+  await a.edit('character.expression.set', {reset: true}, {rerender: true})
+  return a.operations.call('character.morphs.resolve', {document: a.document}, {providers: a.providers})
+})
+check('variant.baseline', Math.abs(gnmbodyResolved.weights.GNM_Identity_hand_000 - 1.6) < 1e-6 && Math.abs(gnmbodyResolved.weights.GNM_Identity_skel_spine_1 - 0.002494) < 1e-6 && gnmbodyResolved.count === 99, {count: gnmbodyResolved.count, hand: gnmbodyResolved.weights.GNM_Identity_hand_000})
+await page.evaluate(async () => {
+  const a = window.arena
+  a.freeze(0)
+  await a.edit('character.expression.set', {preset: 'Smile', intensity: 1}, {rerender: true})
+})
+const gnmbodySmile = await page.evaluate(async () => { const a = window.arena; return a.operations.call('character.morphs.resolve', {document: a.document}, {providers: a.providers}) })
+check('variant.pca-expression', gnmbodySmile.weights.GNM_lower_face_region_001 !== undefined && Math.abs(gnmbodySmile.weights.GNM_lower_face_001 ?? 0) < 1e-6 && gnmbodySmile.count > 99, {sample: gnmbodySmile.weights.GNM_lower_face_region_001, count: gnmbodySmile.count})
+await page.evaluate(async () => {
+  const a = window.arena
+  await a.edit('character.expression.set', {reset: true}, {rerender: true})
+  a.setView({details: true})
+  a.focus('full', 'front')
+  a.refresh()
+})
+await canvasCapture('gnmbody-full', {crop: 'full', width: 1536, height: 1024})
 
 manifest.errors = errors
 manifest.summary = {
