@@ -56,7 +56,16 @@ const sources=[
 // build does not use. Never ship all of node_modules or host-native addons.
 const entries=['companion/unpack.mjs','mcp/server.mjs','services/package-convert.mjs','services/character-body/index.mjs','services/character-head/archive.mjs',
   'services/character-tools/archive.mjs']
-const bundledSources=new Set([...entries,'services/anatomy-source.mjs','companion/ports.mjs','mcp/bridge.mjs','mcp/paired-editor.mjs','mcp/discovery.mjs','src/automation/protocol.js',
+const kernelSources=['src/kernel/index.js','src/automation/kernel-protocol.js',...[
+  'document/canonical.js','document/capabilities.js','document/index.js','document/json-schema.js','document/migrations.js','document/schema.js',
+  'providers/catalog.js','providers/gltf-provider.js','providers/index.js','providers/look-provider.js','providers/manifest.js','providers/registry.js','providers/vrm-provider.js',
+  'operations/core.js','operations/errors.js','operations/index.js','operations/registry.js',
+  'assets/access.js','assets/index.js','assets/store.js',
+  'jobs/cache.js','jobs/companion.js','jobs/index.js','jobs/manifest.js',
+  'standards/arkit.js','standards/delivery.js','standards/gltf.js','standards/index.js','standards/spark.js','standards/visemes.js','standards/vrm.js',
+  'runtime/index.js','runtime/stage-adapter.js',
+].map(name=>'src/kernel/'+name)]
+const bundledSources=new Set([...entries,'services/anatomy-source.mjs','companion/ports.mjs','mcp/bridge.mjs','mcp/paired-editor.mjs','mcp/discovery.mjs','src/automation/protocol.js',...kernelSources,
   'src/clothing/shader-settings.js','src/automation/garment-maps-protocol.js','src/automation/sewing-protocol.js',
   'src/automation/garment-fit-protocol.js','src/automation/garment-capture-protocol.js',
   'src/automation/garment-import-protocol.js','src/automation/garment-bake-protocol.js',

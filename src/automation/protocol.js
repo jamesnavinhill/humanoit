@@ -14,6 +14,7 @@ import {commands as garmentImport} from './garment-import-protocol.js'
 import {commands as garmentBake} from './garment-bake-protocol.js'
 import {commands as headfit} from './headfit-protocol.js'
 import {commands as fit} from './fit-protocol.js'
+import {kernelCommands as kernelOps} from './kernel-protocol.js'
 import {mcpPorts} from '../../companion/ports.mjs'
 export const port=mcpPorts[0]
 export const endpoint='/humanoit/v1'
@@ -36,6 +37,7 @@ export const commands={
   ...group('garmentImport',garmentImport),...group('garmentBake',garmentBake),
   ...group('wizard',wizard),...group('outfit',outfit),...group('groom',groom),
   ...group('design',design),
+  ...kernelOps,
   humanoit_inspect:{
     description:'Check access, active panel, hair and garment IDs and colors. No filenames or images.',
     inputSchema:z.strictObject({}),readOnly:true
@@ -55,6 +57,7 @@ export const commands={
 }
 
 export function permission(name,args){
+  if(Object.hasOwn(kernelOps,name))return 'inspect'
   if(Object.hasOwn(design,name))return 'files'
   if(name==='humanoit_inspect')return 'inspect'
   if(Object.hasOwn(sewing,name))return 'files'

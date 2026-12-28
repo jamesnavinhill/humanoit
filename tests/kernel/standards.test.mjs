@@ -1,0 +1,166 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import {
+  ARKIT_52, ARKIT_COUNT, emptyArkitWeights, isArkitBlendshape,
+  VRM1_HUMANOID_BONES, VRM0_HUMANOID_BONES, VRM_REQUIRED_BONES, VRM_EXPRESSION_PRESETS, VRM_VISEME_PRESETS,
+  VRM0_TO_VRM1, VRM0_EXPRESSION_TO_VRM1, mapHumanoidV0ToV1, parseVrmJson, validateVrmHumanoid, vrmVersionOf, vrmSummary,
+  OCULUS_VISEMES, VRM_VISEMES, visemeSetNames, isViseme, convertVisemeWeights, VISEME_SETS,
+  parseGltfContainer, inspectGltf, inspectGltfBytes, isVrmaDocument, GltfParseError,
+  SPARK_CONTRACT, checkSparkClip, validateSparkManifest, DELIVERY_PROFILES, deliveryProfile, deliveryProfileIds,
+} from '../../src/kernel/index.js'
+import {packGlb, makeGltfJson, SYNTHETIC_BONES} from './fixtures.mjs'
+
+test('ARKit 52 vocabulary has 52 unique names including tongueOut', () => {
+  assert.equal(ARKIT_COUNT, 52)
+  assert.equal(ARKIT_52.length, 52)
+  assert.equal(new Set(ARKIT_52).size, 52)
+  assert.ok(isArkitBlendshape('jawOpen'))
+  assert.ok(isArkitBlendshape('tongueOut'))
+  assert.equal(isArkitBlendshape('notABlendshape'), false)
+  assert.equal(Object.keys(emptyArkitWeights()).length, 52)
+})
+
+test('VRM humanoid and expression vocabularies match three-vrm types', () => {
+  assert.equal(VRM1_HUMANOID_BONES.length, 55)
+  assert.equal(VRM0_HUMANOID_BONES.length, 55)
+  assert.equal(new Set(VRM1_HUMANOID_BONES).size, 55)
+  assert.equal(new Set(VRM0_HUMANOID_BONES).size, 55)
+  assert.equal(VRM_REQUIRED_BONES.length, 15)
+  assert.equal(VRM_EXPRESSION_PRESETS.length, 18)
+  assert.equal(VRM_VISEME_PRESETS.length, 5)
+  for (const bone of VRM_REQUIRED_BONES) assert.ok(VRM1_HUMANOID_BONES.includes(bone))
+  assert.equal(VRM0_TO_VRM1.leftThumbProximal, 'leftThumbMetacarpal')
+  assert.equal(VRM0_TO_VRM1.leftThumbIntermediate, 'leftThumbProximal')
+  assert.equal(VRM0_TO_VRM1.leftThumbDistal, 'leftThumbDistal')
+  const mapped = Object.values(VRM0_TO_VRM1).sort()
+  assert.deepEqual(mapped, [...VRM1_HUMANOID_BONES].sort())
+  assert.equal(VRM0_EXPRESSION_TO_VRM1.joy, 'happy')
+  assert.equal(VRM0_EXPRESSION_TO_VRM1.a, 'aa')
+  const mappedV0 = mapHumanoidV0ToV1({leftThumbProximal: 'LThumb', hips: 'Hips', bogus: 'X'})
+  assert.deepEqual(mappedV0, {leftThumbMetacarpal: 'LThumb', hips: 'Hips'})
+})
+
+test('viseme vocabularies convert between Oculus 15 and VRM 5 with reported drops', () => {
+  assert.equal(OCULUS_VISEMES.length, 15)
+  assert.equal(VRM_VISEMES.length, 5)
+  assert.deepEqual(visemeSetNames('oculus15'), [...OCULUS_VISEMES])
+  assert.ok(isViseme('vrm5', 'aa'))
+  assert.equal(isViseme('oculus15', 'aa'), true)
+  assert.throws(() => visemeSetNames('nope'), /Unknown viseme set/)
+  const toOculus = convertVisemeWeights({aa: 0.5, oh: 0.25}, {from: 'vrm5', to: 'oculus15'})
+  assert.deepEqual(toOculus.weights, {aa: 0.5, O: 0.25})
+  assert.deepEqual(toOculus.dropped, [])
+  const toVrm = convertVisemeWeights({aa: 1, E: 0.5, FF: 0.3, PP: 0.2}, {from: 'oculus15', to: 'vrm5'})
+  assert.equal(toVrm.weights.aa, 1)
+  assert.equal(toVrm.weights.ee, 0.5)
+  assert.equal(toVrm.weights.ou, 0.1)
+  assert.deepEqual(toVrm.dropped, ['FF'])
+  assert.deepEqual(convertVisemeWeights({aa: 1}, {from: 'oculus15', to: 'oculus15'}).weights, {aa: 1})
+  assert.equal(Object.keys(VISEME_SETS).length, 2)
+})
+
+test('GLB container parsing and glTF inspection recover meshes, morphs, skins and clips', () => {
+  const json = makeGltfJson({morphNames: ['Smile', 'Blink', 'JawOpen'], animationName: 'Idle', animationDuration: 2.5})
+  const glb = packGlb(json, new Uint8Array([1, 2, 3, 4]))
+  const container = parseGltfContainer(glb)
+  assert.equal(container.format, 'glb')
+  assert.equal(container.binLength, 4)
+  assert.deepEqual(container.json, json)
+  const parsedFromText = parseGltfContainer(JSON.stringify(json))
+  assert.equal(parsedFromText.format, 'gltf')
+  const summary = inspectGltf(container.json)
+  assert.equal(summary.counts.meshes, 1)
+  assert.equal(summary.counts.morphTargets, 3)
+  assert.deepEqual(summary.morphTargets, ['Smile', 'Blink', 'JawOpen'])
+  assert.equal(summary.totals.vertices, 120)
+  assert.equal(summary.totals.triangles, 60)
+  assert.equal(summary.skins[0].jointCount, SYNTHETIC_BONES.length)
+  assert.equal(summary.animations[0].name, 'Idle')
+  assert.equal(summary.animations[0].duration, 2.5)
+  assert.deepEqual(summary.animations[0].interpolation, ['LINEAR'])
+  assert.equal(inspectGltfBytes(glb).format, 'glb')
+  assert.equal(isVrmaDocument({extensionsUsed: ['VRMC_vrm_animation']}), true)
+  assert.equal(isVrmaDocument(container.json), false)
+  // Meshes without extras receive index-based morph target names.
+  const unnamed = JSON.parse(JSON.stringify(json))
+  delete unnamed.meshes[0].extras
+  assert.deepEqual(inspectGltf(unnamed).morphTargets, ['Body_target_0', 'Body_target_1', 'Body_target_2'])
+})
+
+test('GLB parser rejects malformed containers with structured errors', () => {
+  const json = makeGltfJson()
+  const glb = packGlb(json)
+  const truncated = glb.slice(0, glb.length - 8)
+  assert.throws(() => parseGltfContainer(truncated), error => error instanceof GltfParseError && error.code === 'truncated')
+  const badMagic = new Uint8Array(glb)
+  badMagic[0] = 0
+  assert.throws(() => parseGltfContainer(badMagic), error => error.code === 'not_gltf')
+  const badVersion = new Uint8Array(glb)
+  new DataView(badVersion.buffer).setUint32(4, 1, true)
+  assert.throws(() => parseGltfContainer(badVersion), error => error.code === 'unsupported_version')
+  assert.throws(() => parseGltfContainer('{not json'), error => error.code === 'invalid_json')
+  assert.throws(() => parseGltfContainer({asset: {version: '1.0'}}) && inspectGltf({asset: {version: '1.0'}}), error => error.code === 'unsupported_version')
+})
+
+test('VRM 1.0 and VRM 0.x extensions map to one humanoid vocabulary', () => {
+  const v1 = makeGltfJson({vrm: '1.0'})
+  assert.equal(vrmVersionOf(v1), '1.0')
+  const parsed1 = parseVrmJson(v1)
+  assert.equal(parsed1.version, '1.0')
+  assert.equal(parsed1.humanoid.hips, 'Hips')
+  assert.equal(parsed1.humanoid.leftHand, 'LeftHand')
+  assert.equal(parsed1.humanoidCheck.ok, true)
+  assert.equal(parsed1.meta.name, 'Test VRM One')
+  assert.deepEqual(parsed1.meta.authors, ['Kernel Test'])
+  assert.deepEqual(parsed1.expressions.preset, ['aa', 'blink', 'happy'])
+  assert.deepEqual(parsed1.expressions.custom, ['smirk'])
+  assert.deepEqual(parsed1.expressions.visemes, ['aa'])
+  assert.equal(parsed1.lookAt, true)
+  assert.equal(parsed1.springBones, true)
+
+  const v0 = makeGltfJson({vrm: '0.x'})
+  assert.equal(vrmVersionOf(v0), '0.x')
+  const parsed0 = parseVrmJson(v0)
+  assert.equal(parsed0.version, '0.x')
+  assert.equal(parsed0.humanoid.hips, 'Hips')
+  assert.equal(parsed0.meta.name, 'Test VRM Zero')
+  assert.deepEqual(parsed0.meta.authors, ['Kernel Test'])
+  assert.equal(parsed0.meta.licence.name, 'CC0')
+  assert.deepEqual(parsed0.expressions.preset, ['aa', 'happy'])
+  assert.deepEqual(parsed0.expressions.visemes, ['aa'])
+  assert.deepEqual(parsed0.expressions.custom, ['Smirk'])
+  assert.equal(parsed0.springBones, true)
+  assert.equal(parsed0.lookAt, false)
+
+  const partial = makeGltfJson({vrm: '1.0', bones: SYNTHETIC_BONES.slice(0, 3)})
+  const partialParsed = parseVrmJson(partial)
+  assert.equal(partialParsed.humanoidCheck.ok, false)
+  assert.ok(partialParsed.humanoidCheck.missingRequired.includes('leftHand'))
+  assert.equal(validateVrmHumanoid({hips: 'H', spine: 'S', head: 'Head', leftUpperLeg: 'a', leftLowerLeg: 'b', leftFoot: 'c', rightUpperLeg: 'd', rightLowerLeg: 'e', rightFoot: 'f', leftUpperArm: 'g', leftLowerArm: 'h', leftHand: 'i', rightUpperArm: 'j', rightLowerArm: 'k', rightHand: 'l'}).ok, true)
+  assert.equal(vrmSummary(v0).humanoidCount, SYNTHETIC_BONES.length)
+  assert.equal(parseVrmJson(makeGltfJson()), null)
+})
+
+test('Spark contract validates 30 fps LINEAR in-place clips', () => {
+  assert.deepEqual({...SPARK_CONTRACT}, {fps: 30, interpolation: 'LINEAR', inPlace: true})
+  assert.deepEqual(checkSparkClip({name: 'Idle', fps: 30, interpolation: 'LINEAR', inPlace: true, loop: true, grounded: true, duration: 2}), [])
+  assert.ok(checkSparkClip({name: 'Bad', fps: 60, interpolation: 'STEP', inPlace: false}).length === 3)
+  assert.ok(checkSparkClip({name: ''}).length >= 1)
+  const report = validateSparkManifest({fps: 30, interpolation: 'LINEAR', clips: [{name: 'Idle', loop: true, grounded: true}]}, {expectedClips: 1})
+  assert.equal(report.ok, true)
+  assert.equal(report.clipCount, 1)
+  const bad = validateSparkManifest({fps: 24, clips: [{name: 'Bad', fps: 24}]}, {expectedClips: 2})
+  assert.equal(bad.ok, false)
+  assert.ok(bad.issues.length >= 2)
+  assert.ok(bad.clipIssues.length === 1)
+})
+
+test('delivery profiles declare ids, standards and loss notes', () => {
+  assert.deepEqual(deliveryProfileIds(), ['glb', 'vrm', 'usd', 'otio', 'fbx', 'bvh', 'spark'])
+  assert.equal(DELIVERY_PROFILES.length, 7)
+  const usd = deliveryProfile('usd')
+  assert.ok(usd.standard.includes('UsdSkel'))
+  assert.ok(usd.capabilities.includes('materialx'))
+  assert.ok(usd.lossNotes.length >= 1)
+  assert.throws(() => deliveryProfile('unknown'), /Unknown delivery profile/)
+})
