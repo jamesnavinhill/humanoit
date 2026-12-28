@@ -3,6 +3,7 @@ import {ENGINE_GLB} from '../legacy/engine-ids.js'
 // the Local GLB stage. Durable character state lives in a human.character/1
 // document; view and playback state stay separate.
 import {getEngine, lookFor} from '../app/models.js'
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {createGlbStage} from '../glb/stage.js'
 import {defaultGlbState} from '../glb/state.js'
 import {glbCharacter} from '../glb/library.js'
@@ -15,6 +16,14 @@ import {
 export const operationRegistry = createDefaultOperationRegistry()
 export const providerRegistry = createDefaultProviderRegistry()
 export const runOperation = (id, args) => operationRegistry.call(id, args, {providers: providerRegistry})
+
+// Parse raw GLB bytes with the same GLTFLoader the stage uses (QA round-trip
+// for optimized/VRM delivery files; textures are not loaded for this check).
+const gltfLoader = new GLTFLoader()
+export function parseGlbBytes(bytes) {
+  const view = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes)
+  return gltfLoader.parseAsync(view.buffer.slice(view.byteOffset, view.byteOffset + view.byteLength), '')
+}
 
 export function variantOfDocument(document, record) {
   const names = document?.body?.mesh?.morphTargets?.length
@@ -195,6 +204,9 @@ export async function createArenaRuntime({host, document, view, onTick}) {
       clipBase = clip.time
       motionState = {...motionState, playing: false, time: clip.time}
     }
+    const aliveGaze = resolved.alive
+      ? {yaw: (resolved.alive.gaze?.yaw ?? 0) + (resolved.alive.lookAt?.yaw ?? 0), pitch: (resolved.alive.gaze?.pitch ?? 0) + (resolved.alive.lookAt?.pitch ?? 0)}
+      : null
     return {
       ...base,
       character: characterId,
@@ -202,7 +214,7 @@ export async function createArenaRuntime({host, document, view, onTick}) {
       body: {dials: {}, volume: {}, sculpt: resolved.posture ? {posture: resolved.posture} : {}, blend: 1, apply: true},
       face: {
         ...base.face,
-        gaze: currentDocument.expressions.gaze ?? {yaw: 0, pitch: 0},
+        gaze: aliveGaze ?? currentDocument.expressions.gaze ?? {yaw: 0, pitch: 0},
         expressionChip: currentDocument.expressions.active ?? 'Neutral',
         shape: {}, sculpt: {}, transform: {}, blend: 0, apply: false,
       },
@@ -298,7 +310,20 @@ export async function createArenaRuntime({host, document, view, onTick}) {
     talkText = value
     talkTrack = textToVisemeTrack(value)
     talkStartClock = clockNow()
-    currentView = {...currentView, talk: {on: true, text: value}}
+    currentView = {...currentView, talk: {on: true, text: value, source: 'preview'}}
+    const result = apply()
+    syncLoop()
+    return {duration: talkTrack.duration, frames: talkTrack.frames.length, result}
+  }
+
+  // Play a real utterance asset (TTS + OpenFaceFX alignment) instead of the
+  // preview grapheme heuristic: the asset track drives visemes + expression.
+  function talkUtterance(asset) {
+    if (!asset?.track?.frames?.length) throw new Error('Utterance asset has no viseme track')
+    talkText = asset.text ?? ''
+    talkTrack = asset.track
+    talkStartClock = clockNow()
+    currentView = {...currentView, talk: {on: true, text: talkText, source: 'utterance', voice: asset.voice ?? null}}
     const result = apply()
     syncLoop()
     return {duration: talkTrack.duration, frames: talkTrack.frames.length, result}
@@ -339,7 +364,7 @@ export async function createArenaRuntime({host, document, view, onTick}) {
     get aliveTime() { return lastFrame?.aliveTime ?? null },
     get motionTime() { return lastFrame?.motionTime ?? 0 },
     get view() { return currentView },
-    update, setView, focus, talk, stopTalk, setClock, capture, dispose,
+    update, setView, focus, talk, talkUtterance, stopTalk, setClock, capture, dispose,
     clockNow,
   }
 }

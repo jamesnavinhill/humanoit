@@ -28,6 +28,7 @@ const opt = (name, fallback) => { const i = args.indexOf('--' + name); return i 
 const base = (opt('url', 'http://127.0.0.1:5848/')).replace(/\/?$/, '/')
 const preset = opt('preset', 'base_female_1k_gnm')
 const altPreset = opt('alt-preset', opt('head-preset', 'base_female_1k_gnmbody'))
+const utteranceDir = opt('utterance', null) // speech proof dir with <voice>.utterance.json
 const tag = opt('tag', 'arena-u3-liminara')
 const scale = Math.max(0.5, Number(opt('scale', 1)) || 1)
 const skipExport = args.includes('--no-export')
@@ -37,7 +38,7 @@ const curateDir = opt('curate', null)
 const curateList = String(opt('curate-files', [
   'neutral-full', 'athletic-full', 'curvy-full', 'face-shape-head', 'smile-head', 'talk-head', 'blink-head',
   'hands-rest', 'hands-curl', 'motion-idle-full', 'motion-walk-full', 'motion-jog-full', 'motion-wave-full', 'rig-full',
-  'head-arkit', 'head-vrm-happy', 'gnmbody-full', 'ui-shape', 'ui-motion',
+  'head-arkit', 'head-vrm-happy', 'gnmbody-full', 'studio-hair-full', 'studio-head', 'talk-utterance-head', 'ui-shape', 'ui-motion',
 ].join(','))).split(',').filter(Boolean)
 const date = new Date().toISOString().slice(0, 10)
 const out = join(proofRoot, tag, date)
@@ -274,6 +275,39 @@ if (!skipExport) {
   console.log('export', finding.mb + ' MB', 'sha', finding.sha256.slice(0, 12), 'morphs', gltf.counts.morphTargets, 'withinBudget', finding.withinBudget)
 }
 
+// --- 10. Delivery (U6): optimize + VRM + OTIO + Spark + look + alive layers ---
+const delivery = await page.evaluate(async () => {
+  const a = window.arena
+  const {optimizeGlbBytes} = await import('/src/kernel/standards/gltf-optimize.js')
+  const raw = await a.stage().figure.exportRiggedGlb()
+  const opt = optimizeGlbBytes(raw, {})
+  const baked = optimizeGlbBytes(raw, {bakeMorphs: {weights: {GNM_Identity_head_000: 1.5}}})
+  const view = new DataView(raw)
+  const jsonLength = view.getUint32(12, true)
+  const json = JSON.parse(new TextDecoder().decode(new Uint8Array(raw, 20, jsonLength)))
+  const vrm = await a.operations.call('character.delivery.vrm', {document: a.document, gltf: json})
+  const otio = await a.operations.call('character.delivery.otio', {document: a.document})
+  const spark = await a.operations.call('character.delivery.spark', {document: a.document})
+  const alive = await a.operations.call('character.alive.frame', {document: a.document, time: 1.5})
+  return {
+    rawBytes: raw.byteLength,
+    optimizedBytes: opt.bytes.byteLength,
+    bakedBytes: baked.bytes.byteLength,
+    optReport: opt.report,
+    vrm: {humanoidCount: vrm.humanoidCount, missing: vrm.missingBones, dropped: vrm.droppedExpressions, valid: vrm.valid},
+    otioValid: otio.valid,
+    sparkValid: spark.valid, sparkClips: spark.manifest.clips.length,
+    alive: {active: alive.active, gaze: alive.gaze, micro: alive.microExpression, lookAt: alive.lookAt},
+  }
+})
+check('delivery.optimize', delivery.optimizedBytes < delivery.rawBytes * 0.6 && delivery.optReport.prunedTargets > 1000, {raw: delivery.rawBytes, optimized: delivery.optimizedBytes, pruned: delivery.optReport.prunedTargets, sparse: delivery.optReport.sparseConverted})
+check('delivery.baked', delivery.bakedBytes < delivery.optimizedBytes, {baked: delivery.bakedBytes, optimized: delivery.optimizedBytes})
+check('delivery.vrm', delivery.vrm.valid && delivery.vrm.humanoidCount === 55 && delivery.vrm.dropped.length === 0, delivery.vrm)
+check('delivery.otio', delivery.otioValid === true, null)
+check('delivery.spark', delivery.sparkValid === true && delivery.sparkClips >= 26, {clips: delivery.sparkClips})
+check('delivery.alive-layers', delivery.alive.active.saccade && delivery.alive.active.microExpression && delivery.alive.active.lookAt && delivery.alive.active.idle && Number.isFinite(delivery.alive.gaze.yaw), delivery.alive)
+manifest.delivery = delivery
+
 // ============================================================================
 // Captures
 // ============================================================================
@@ -428,6 +462,44 @@ await page.evaluate(async () => {
   a.refresh()
 })
 await canvasCapture('gnmbody-full', {crop: 'full', width: 1536, height: 1024})
+
+// Back to the primary: studio look with hair + detail attachments, and a real
+// TTS+OpenFaceFX utterance when --utterance points at a speech proof dir.
+await page.evaluate(async id => { await window.arena.switchCharacter(id) }, preset)
+await page.waitForFunction(id => window.arena && window.arena.ready && window.arena.snapshot().character === id, preset, {timeout: 180000})
+await page.waitForTimeout(500)
+await page.evaluate(async () => {
+  const a = window.arena
+  a.freeze(0)
+  a.setView({motion: {clip: '', playing: false, time: 0}, shade: 'studio', hair: true, details: true, rigOverlay: false})
+  await a.edit('character.shape.set', {reset: true}, {rerender: true})
+  await a.edit('character.expression.set', {preset: 'Smile', intensity: 1}, {rerender: true})
+  a.focus('full', 'front')
+  a.refresh()
+})
+await canvasCapture('studio-hair-full', {crop: 'full', width: 1536, height: 1024})
+await page.evaluate(async () => {
+  const a = window.arena
+  a.focus('head', 'front')
+  a.refresh()
+})
+await canvasCapture('studio-head', {crop: 'head', width: 1024, height: 1024})
+if (utteranceDir) {
+  const {readFile} = await import('node:fs/promises')
+  const asset = JSON.parse(await readFile(join(utteranceDir, 'af_sarah.utterance.json'), 'utf8'))
+  const talkInfo = await page.evaluate(async asset => {
+    const a = window.arena
+    a.freeze(1.0)
+    const info = a.talkUtterance(asset)
+    a.freeze(1.0 + Math.min(1.0, info.duration * 0.4))
+    a.setView({talk: {on: true, text: asset.text, source: 'utterance', voice: asset.voice}})
+    a.refresh()
+    return {duration: info.duration, frames: info.frames, top: a.snapshot().talkState?.top, on: a.snapshot().talk?.on}
+  }, asset)
+  check('speech.utterance', talkInfo.duration > 1 && talkInfo.frames > 60 && talkInfo.top !== undefined, talkInfo)
+  await canvasCapture('talk-utterance-head', {crop: 'head', width: 1024, height: 1024})
+  await page.evaluate(() => { const a = window.arena; a.stopTalk(); a.setView({shade: 'clay', hair: false, details: false}); a.refresh() })
+}
 
 manifest.errors = errors
 manifest.summary = {

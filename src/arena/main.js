@@ -10,7 +10,7 @@ import {
   GNM_FACE_SHAPE_SPECS, GNM_BODY_PRESETS, OCULUS_VISEMES, ALIVE_DEFAULT_LAYERS,
 } from '../kernel/index.js'
 import {
-  createArenaRuntime, createDocumentForRecord, runOperation, operationRegistry, providerRegistry, variantOfDocument,
+  createArenaRuntime, createDocumentForRecord, parseGlbBytes, runOperation, operationRegistry, providerRegistry, variantOfDocument,
 } from './runtime.js'
 
 const params = new URLSearchParams(location.search)
@@ -411,11 +411,12 @@ function alivePanel() {
   const setLayer = (name, patch) => edit('character.alive.set', {layers: {[name]: patch}}, {rerender: true})
   const panel = el('div', {class: 'arena-stack'})
   const breath = layer('breath'), blink = layer('blink'), sway = layer('sway')
+  const saccade = layer('saccade'), micro = layer('microExpression'), lookAt = layer('lookAt'), idle = layer('idle'), speech = layer('speech')
   panel.append(section('Layers',
-    chipRow(['breath', 'blink', 'sway'].map(name => el('button', {
+    chipRow(['breath', 'blink', 'sway', 'saccade', 'microExpression', 'lookAt', 'idle', 'speech'].map(name => el('button', {
       class: 'chip' + (layer(name).enabled ? ' on' : ''),
       onClick: () => setLayer(name, {enabled: !layer(name).enabled}),
-    }, name[0].toUpperCase() + name.slice(1)))),
+    }, name)) ),
     el('div', {class: 'arena-meter', id: 'alive-readout'}, 'breath 0.00 · blink 0.00 · sway 0.0°'),
   ))
   panel.append(details('Breathing', true,
@@ -427,6 +428,21 @@ function alivePanel() {
   ))
   panel.append(details('Micro-sway', true,
     sliderRow({label: 'Amount', value: sway.weight, min: 0, max: 1, step: 0.05, onInput: value => edit('character.alive.set', {layers: {sway: {weight: value}}})}),
+  ))
+  panel.append(details('Saccades', false,
+    sliderRow({label: 'Interval', value: saccade.settings.intervalSec, min: 0.8, max: 5, step: 0.1, unit: ' s', onInput: value => edit('character.alive.set', {layers: {saccade: {settings: {intervalSec: value}}}})}),
+    sliderRow({label: 'Max yaw', value: saccade.settings.maxYawDeg, min: 5, max: 35, step: 1, unit: '°', onInput: value => edit('character.alive.set', {layers: {saccade: {settings: {maxYawDeg: value}}}})}),
+  ))
+  panel.append(details('Micro-expressions', false,
+    sliderRow({label: 'Interval', value: micro.settings.intervalSec, min: 2, max: 12, step: 0.5, unit: ' s', onInput: value => edit('character.alive.set', {layers: {microExpression: {settings: {intervalSec: value}}}})}),
+    sliderRow({label: 'Amount', value: micro.weight, min: 0, max: 1, step: 0.05, onInput: value => edit('character.alive.set', {layers: {microExpression: {weight: value}}})}),
+  ))
+  panel.append(details('Look-at', false,
+    sliderRow({label: 'Drift', value: lookAt.settings.yawDeg, min: 0, max: 20, step: 1, unit: '°', onInput: value => edit('character.alive.set', {layers: {lookAt: {settings: {yawDeg: value}}}})}),
+  ))
+  panel.append(details('Idle & speech', false,
+    sliderRow({label: 'Idle amount', value: idle.weight, min: 0, max: 1, step: 0.05, onInput: value => edit('character.alive.set', {layers: {idle: {weight: value}}})}),
+    sliderRow({label: 'Speech nod', value: speech.settings.nodDeg, min: 0, max: 3, step: 0.1, unit: '°', onInput: value => edit('character.alive.set', {layers: {speech: {settings: {nodDeg: value}}}})}),
   ))
   const seed = el('input', {class: 'arena-input small', type: 'number', min: 0, max: 4294967295, step: 1, value: doc.alive.seed ?? 0, 'aria-label': 'Alive seed'})
   seed.addEventListener('change', () => edit('character.alive.set', {seed: Math.max(0, Math.trunc(Number(seed.value) || 0))}))
@@ -683,7 +699,9 @@ if (qa) {
     setTab: tab => { view.tab = tab; saveView(); renderTabs(); renderPanel() },
     focus: (crop, angle) => { view.crop = crop; view.angle = angle ?? view.angle; saveView(); runtime.focus(view.crop, view.angle); renderTop() },
     selectClip, playClip, seekClip, startTalk, stopTalk,
+    talkUtterance: asset => runtime.talkUtterance(asset),
     freeze: t => runtime.setClock(t),
+    parseGlbBytes,
     refresh: () => runtime.update(doc, view, {full: true}),
     capture: () => runtime.capture(),
     stage: () => runtime.stage,

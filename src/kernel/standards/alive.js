@@ -5,6 +5,11 @@ export const ALIVE_DEFAULT_LAYERS = Object.freeze({
   breath: {enabled: true, weight: 1, settings: {rateHz: 0.25, depth: 1}},
   blink: {enabled: true, weight: 1, settings: {ratePerMin: 15, durationSec: 0.16}},
   sway: {enabled: true, weight: 1, settings: {rateHz: 0.12, yawDeg: 1.5, pitchDeg: 0.8, rollDeg: 0.6}},
+  saccade: {enabled: true, weight: 1, settings: {intervalSec: 2.2, maxYawDeg: 25, maxPitchDeg: 15, settleSec: 0.12}},
+  microExpression: {enabled: true, weight: 0.6, settings: {intervalSec: 6, durationSec: 0.6}},
+  lookAt: {enabled: true, weight: 1, settings: {yawDeg: 8, pitchDeg: 4, driftHz: 0.07}},
+  idle: {enabled: true, weight: 1, settings: {rateHz: 0.09, yawDeg: 2.2, pitchDeg: 1.1, rollDeg: 0.8}},
+  speech: {enabled: false, weight: 1, settings: {nodHz: 3.6, nodDeg: 1.2}},
 })
 
 const TAU = Math.PI * 2
@@ -24,7 +29,7 @@ function layer(document, name) {
   const custom = document?.alive?.layers?.[name] ?? {}
   const base = ALIVE_DEFAULT_LAYERS[name]
   return {
-    enabled: custom.enabled !== false,
+    enabled: custom.enabled ?? base.enabled,
     weight: clamp01(custom.weight ?? base.weight),
     settings: {...base.settings, ...(custom.settings ?? {})},
   }
@@ -52,12 +57,53 @@ function blinkPulse(seed, time, ratePerMin, durationSec) {
   return 0
 }
 
+// Seeded event schedule: events at jittered intervals, used for saccades
+// and micro-expressions. Returns the index of the event containing t and
+// the local time inside it.
+function eventAt(seed, salt, time, intervalSec) {
+  let index = 0
+  let start = aliveHash(seed, salt) * intervalSec
+  while (index < 100000) {
+    const next = start + intervalSec * (0.7 + 0.6 * aliveHash(seed, salt * 7919 + index + 1))
+    if (next > time) break
+    start = next
+    index += 1
+  }
+  return {index, start, local: Math.max(0, time - start)}
+}
+
+const MICRO_NAMES = ['browRaise', 'browLower', 'cheekRaise', 'lipPress', 'jawSet']
+
+function saccadeTarget(seed, settings, eventStart) {
+  const key = Math.round(eventStart * 1000)
+  return {
+    yaw: (aliveHash(seed, 201 + key) * 2 - 1) * finite(settings.maxYawDeg, 25),
+    pitch: (aliveHash(seed, 301 + key) * 2 - 1) * finite(settings.maxPitchDeg, 15),
+  }
+}
+
+function saccadeGaze(seed, time, settings) {
+  const interval = Math.max(0.4, finite(settings.intervalSec, 2.2))
+  const settle = Math.max(0.04, finite(settings.settleSec, 0.12))
+  const {start, local} = eventAt(seed, 101, time, interval)
+  const current = saccadeTarget(seed, settings, start)
+  const previous = saccadeTarget(seed, settings, start - interval)
+  const alpha = Math.min(1, local / settle)
+  const smooth = alpha * alpha * (3 - 2 * alpha)
+  return {yaw: previous.yaw + (current.yaw - previous.yaw) * smooth, pitch: previous.pitch + (current.pitch - previous.pitch) * smooth}
+}
+
 export function aliveFrame(document, time) {
   const t = Number.isFinite(Number(time)) ? Math.max(0, Number(time)) : 0
   const seed = (Number(document?.alive?.seed) || 0) >>> 0
   const breathLayer = layer(document, 'breath')
   const blinkLayer = layer(document, 'blink')
   const swayLayer = layer(document, 'sway')
+  const saccadeLayer = layer(document, 'saccade')
+  const microLayer = layer(document, 'microExpression')
+  const lookAtLayer = layer(document, 'lookAt')
+  const idleLayer = layer(document, 'idle')
+  const speechLayer = layer(document, 'speech')
   const phase = aliveHash(seed, 7) * TAU
   let breath = 0
   if (breathLayer.enabled && breathLayer.weight > 0) {
@@ -87,13 +133,70 @@ export function aliveFrame(document, time) {
     const roll = finite(swayLayer.settings.rollDeg, 0.6) * swayLayer.weight * (0.7 * Math.sin(TAU * rate * 0.8 * t + p3) + 0.3 * Math.sin(TAU * rate * 2.1 * t + phase))
     sway = {yaw, pitch, roll}
   }
+  // Saccades: seeded gaze-target jumps with a smooth settle.
+  let gaze = {yaw: 0, pitch: 0}
+  if (saccadeLayer.enabled && saccadeLayer.weight > 0) {
+    const raw = saccadeGaze(seed, t, saccadeLayer.settings)
+    gaze = {yaw: raw.yaw * saccadeLayer.weight, pitch: raw.pitch * saccadeLayer.weight}
+  }
+  // Micro-expressions: brief seeded blends, held at low intensity.
+  let microExpression = {name: 'none', intensity: 0}
+  if (microLayer.enabled && microLayer.weight > 0) {
+    const interval = Math.max(1, finite(microLayer.settings.intervalSec, 6))
+    const duration = Math.max(0.1, finite(microLayer.settings.durationSec, 0.6))
+    const {index, local} = eventAt(seed, 401, t, interval)
+    if (local <= duration) {
+      const name = MICRO_NAMES[Math.floor(aliveHash(seed, 501 + index) * MICRO_NAMES.length) % MICRO_NAMES.length]
+      const intensity = (0.15 + 0.25 * aliveHash(seed, 601 + index)) * microLayer.weight * Math.sin(Math.PI * Math.min(1, local / duration))
+      microExpression = {name, intensity: Math.max(0, intensity)}
+    }
+  }
+  // Look-at: a slowly drifting viewer point relative to the head.
+  let lookAt = {yaw: 0, pitch: 0}
+  if (lookAtLayer.enabled && lookAtLayer.weight > 0) {
+    const rate = Math.max(0.01, finite(lookAtLayer.settings.driftHz, 0.07))
+    lookAt = {
+      yaw: finite(lookAtLayer.settings.yawDeg, 8) * lookAtLayer.weight * Math.sin(TAU * rate * t + phase),
+      pitch: finite(lookAtLayer.settings.pitchDeg, 4) * lookAtLayer.weight * Math.sin(TAU * rate * 1.7 * t + phase * 0.5),
+    }
+  }
+  // Idle: slow postural drift, distinct from the faster sway.
+  let idle = {yaw: 0, pitch: 0, roll: 0}
+  if (idleLayer.enabled && idleLayer.weight > 0) {
+    const rate = Math.max(0.01, finite(idleLayer.settings.rateHz, 0.09))
+    idle = {
+      yaw: finite(idleLayer.settings.yawDeg, 2.2) * idleLayer.weight * Math.sin(TAU * rate * t + phase * 0.25),
+      pitch: finite(idleLayer.settings.pitchDeg, 1.1) * idleLayer.weight * (0.7 * Math.sin(TAU * rate * 1.3 * t + phase) + 0.3 * Math.sin(TAU * rate * 2.1 * t)),
+      roll: finite(idleLayer.settings.rollDeg, 0.8) * idleLayer.weight * Math.sin(TAU * rate * 0.6 * t + phase * 0.75),
+    }
+  }
+  // Speech: a nod beat while an utterance plays.
+  let speech = {nod: 0}
+  if (speechLayer.enabled && speechLayer.weight > 0) {
+    const rate = Math.max(0.5, finite(speechLayer.settings.nodHz, 3.6))
+    speech = {nod: finite(speechLayer.settings.nodDeg, 1.2) * speechLayer.weight * Math.max(0, Math.sin(TAU * rate * t + phase * 0.3))}
+  }
   return {
     time: t,
-    active: {breath: breathLayer.enabled && breathLayer.weight > 0, blink: blinkLayer.enabled && blinkLayer.weight > 0, sway: swayLayer.enabled && swayLayer.weight > 0},
+    active: {
+      breath: breathLayer.enabled && breathLayer.weight > 0,
+      blink: blinkLayer.enabled && blinkLayer.weight > 0,
+      sway: swayLayer.enabled && swayLayer.weight > 0,
+      saccade: saccadeLayer.enabled && saccadeLayer.weight > 0,
+      microExpression: microLayer.enabled && microLayer.weight > 0,
+      lookAt: lookAtLayer.enabled && lookAtLayer.weight > 0,
+      idle: idleLayer.enabled && idleLayer.weight > 0,
+      speech: speechLayer.enabled && speechLayer.weight > 0,
+    },
     breath,
     blinkL,
     blinkR,
     sway,
+    gaze,
+    microExpression,
+    lookAt,
+    idle,
+    speech,
   }
 }
 
@@ -103,7 +206,7 @@ export function normalizeAliveLayers(input = {}) {
     const base = ALIVE_DEFAULT_LAYERS[name]
     const value = input?.[name] ?? {}
     out[name] = {
-      enabled: value.enabled !== false,
+      enabled: value.enabled ?? base.enabled,
       weight: Math.min(1, Math.max(0, finite(value.weight, base.weight))),
       settings: {...base.settings, ...(value.settings && typeof value.settings === 'object' ? value.settings : {})},
     }

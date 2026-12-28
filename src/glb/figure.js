@@ -14,6 +14,8 @@ import {GNM_FACE_SHAPE_COEFF} from './face-sculpt.js'
 import {GNM_BODY_FACE_SHAPE_COEFF} from './face-sculpt-body.js'
 import {GLB_BODY_DIALS,GLB_BODY_VOLUME,GLB_BODY_SCULPT} from './controls.js'
 import {gnmBodyMorphWeights} from '../kernel/standards/gnm.js'
+import {optimizeGlbBytes} from '../kernel/standards/gltf-optimize.js'
+import {reencodeGlbImages} from './image-reencode.js'
 import {createFreehandSculpt} from '../sculpt/freehand.js'
 
 const SKIN_MATERIAL=/^(Head|Body|Arms|Legs|Fingernails|Toenails|Mouth Cavity|Mouth|Torso|Face|Ears|Lips|Genitalia|EyeSocket|GNM Head|GNM Body)(-|$)/
@@ -588,17 +590,36 @@ export async function createGlbFigure(body){
     }
   }
 
-  async function exportRiggedGlb(){
+  // Delivery export: raw (default), or optimized (prune + sparse morphs),
+  // with optional JPEG texture re-encode and morph baking. Returns the GLB
+  // bytes; delivery reports live on the result via .deliveryReport.
+  async function exportRiggedGlb(options={}){
     if(!model)throw Error('No Local GLB character is loaded.')
     const exporter=new GLTFExporter()
     const clips=Array.from(actions.values()).map(action=>action.getClip())
     const previousLook=lastLook
+    let bytes
     try{
       if(lastLook&&lastLook.shade&&lastLook.shade!=='studio')applyViewport({...lastLook,shade:'studio'})
-      return await exporter.parseAsync(model,{binary:true,animations:clips,onlyVisible:false})
+      bytes=await exporter.parseAsync(model,{binary:true,animations:clips,onlyVisible:false})
     }finally{
       if(previousLook)applyViewport(previousLook)
     }
+    const deliveryReport={rawBytes:bytes.byteLength, steps:[]}
+    if(options.optimize){
+      const bakedWeights=options.bake?.weights??null
+      const {bytes:optBytes,report}=optimizeGlbBytes(bytes,{sparseThreshold:options.sparseThreshold??0.9,pruneZeroTargets:options.pruneZeroTargets??true,stripAnimations:options.stripAnimations??false,bakeMorphs:bakedWeights?{weights:bakedWeights}:null})
+      deliveryReport.steps.push({step:'optimize',...report})
+      bytes=optBytes
+    }
+    if(options.imageQuality!=null){
+      const {bytes:imgBytes,report}=await reencodeGlbImages(bytes,{quality:options.imageQuality})
+      deliveryReport.steps.push({step:'images',...report})
+      bytes=imgBytes
+    }
+    deliveryReport.bytes=bytes.byteLength
+    bytes.deliveryReport=deliveryReport
+    return bytes
   }
 
   function applyGaze(g){

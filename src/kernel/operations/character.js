@@ -52,11 +52,16 @@ const cleanNumbers = (input, {min = -Infinity, max = Infinity, dropZero = true} 
 const GazeSchema = z.strictObject({yaw: z.number().finite().min(-35).max(35), pitch: z.number().finite().min(-30).max(30)})
 const AliveFrameSchema = z.strictObject({
   time: z.number().finite().nonnegative(),
-  active: z.strictObject({breath: z.boolean(), blink: z.boolean(), sway: z.boolean()}),
+  active: z.strictObject({breath: z.boolean(), blink: z.boolean(), sway: z.boolean(), saccade: z.boolean(), microExpression: z.boolean(), lookAt: z.boolean(), idle: z.boolean(), speech: z.boolean()}),
   breath: z.number().finite(),
   blinkL: z.number().finite(),
   blinkR: z.number().finite(),
   sway: z.strictObject({yaw: z.number().finite(), pitch: z.number().finite(), roll: z.number().finite()}),
+  gaze: z.strictObject({yaw: z.number().finite(), pitch: z.number().finite()}),
+  microExpression: z.strictObject({name: z.string(), intensity: z.number().finite()}),
+  lookAt: z.strictObject({yaw: z.number().finite(), pitch: z.number().finite()}),
+  idle: z.strictObject({yaw: z.number().finite(), pitch: z.number().finite(), roll: z.number().finite()}),
+  speech: z.strictObject({nod: z.number().finite()}),
 })
 
 export function createCharacterOperations() {

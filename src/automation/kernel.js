@@ -14,12 +14,14 @@ export async function run(ctx, name, data) {
   const context = {providers: defaultProviderRegistry(), legacy: {fromLegacyProject, migrateLegacyProject}}
   try {
     if (id === 'providers.list') return await operations.call(id, data ?? {}, context)
-    const document = fromLegacyProject(ctx.s)
+    const op = operations.require(id)
+    const takesDocument = !!op.input.shape?.document
+    const document = takesDocument ? fromLegacyProject(ctx.s) : null
     const figure = ctx.stage?.figure
-    if (figure?.morphNames?.length && !document.body.mesh?.morphTargets?.length) {
+    if (document && figure?.morphNames?.length && !document.body.mesh?.morphTargets?.length) {
       document.body.mesh = {...(document.body.mesh ?? {}), morphTargets: figure.morphNames}
     }
-    const input = {...(data ?? {}), document}
+    const input = takesDocument ? {...(data ?? {}), document} : {...(data ?? {})}
     if (id === 'rig.humanoid.map' && !input.bones?.length) {
       const joints = figure?.jointNames ?? []
       if (joints.length) input.bones = [...joints]

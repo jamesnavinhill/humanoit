@@ -59,10 +59,10 @@ const entries=['companion/unpack.mjs','mcp/server.mjs','services/package-convert
 const kernelSources=['src/kernel/index.js','src/automation/kernel-protocol.js',...[
   'document/canonical.js','document/capabilities.js','document/index.js','document/json-schema.js','document/migrations.js','document/schema.js',
   'providers/catalog.js','providers/gltf-provider.js','providers/gnm-provider.js','providers/alive-provider.js','providers/index.js','providers/look-provider.js','providers/manifest.js','providers/registry.js','providers/vrm-provider.js',
-  'operations/character.js','operations/core.js','operations/errors.js','operations/index.js','operations/registry.js',
+  'operations/character.js','operations/core.js','operations/delivery.js','operations/errors.js','operations/index.js','operations/registry.js',
   'assets/access.js','assets/index.js','assets/store.js',
   'jobs/cache.js','jobs/companion.js','jobs/index.js','jobs/manifest.js',
-  'standards/alive.js','standards/arkit.js','standards/delivery.js','standards/gltf.js','standards/gnm.js','standards/gnm-body-presets.js','standards/gnm-body-face-shape.js','standards/gnm-face-shape.js','standards/index.js','standards/liminara-rig.js','standards/spark.js','standards/viseme-track.js','standards/visemes.js','standards/vrm.js',
+  'standards/alive.js','standards/arkit.js','standards/bvh.js','standards/delivery.js','standards/gltf.js','standards/gltf-optimize.js','standards/gnm.js','standards/gnm-body-presets.js','standards/gnm-body-face-shape.js','standards/gnm-face-shape.js','standards/gmr-fit.js','standards/index.js','standards/liminara-rig.js','standards/otio.js','standards/spark.js','standards/spark-export.js','standards/utterance.js','standards/viseme-track.js','standards/visemes.js','standards/vrm.js','standards/vrm-export.js',
   'runtime/index.js','runtime/stage-adapter.js',
 ].map(name=>'src/kernel/'+name)]
 const bundledSources=new Set([...entries,'services/anatomy-source.mjs','companion/ports.mjs','mcp/bridge.mjs','mcp/paired-editor.mjs','mcp/discovery.mjs','src/automation/protocol.js',...kernelSources,

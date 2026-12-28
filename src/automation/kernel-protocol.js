@@ -15,6 +15,9 @@ export const KERNEL_OPERATIONS = Object.freeze({
   humanoit_character_morphs: 'character.morphs.resolve',
   humanoit_character_rig_humanoid: 'rig.humanoid.map',
   humanoit_character_alive: 'character.alive.frame',
+  humanoit_character_delivery_spark: 'character.delivery.spark',
+  humanoit_character_delivery_otio: 'character.delivery.otio',
+  humanoit_character_utterance_sample: 'character.speech.utterance.sample',
 })
 
 function command(name, {description, inputSchema}) {
@@ -50,6 +53,18 @@ export const kernelCommands = {
   humanoit_character_alive: command('humanoit_character_alive', {
     description: 'Sample the deterministic alive layers (breathing, blink, micro-sway) of the active character at a time in seconds. Read-only.',
     inputSchema: z.strictObject({time: z.number().finite().nonnegative()}),
+  }),
+  humanoit_character_delivery_spark: command('humanoit_character_delivery_spark', {
+    description: 'Build the Spark contract manifest (30 fps LINEAR in-place) from the active character clip library. Read-only.',
+    inputSchema: z.strictObject({}),
+  }),
+  humanoit_character_delivery_otio: command('humanoit_character_delivery_otio', {
+    description: 'Build an OpenTimelineIO timeline from the active character clips and speech utterances. Read-only.',
+    inputSchema: z.strictObject({fps: z.number().int().min(1).max(240).optional()}),
+  }),
+  humanoit_character_utterance_sample: command('humanoit_character_utterance_sample', {
+    description: 'Sample the viseme weights of a human.utterance/1 asset at a time. Read-only.',
+    inputSchema: op('character.speech.utterance.sample').input,
   }),
 }
 
