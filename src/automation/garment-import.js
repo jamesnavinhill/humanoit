@@ -1,3 +1,4 @@
+import {ENGINE_EPIC} from '../legacy/engine-ids.js'
 import {addGarment,createWardrobe,normalizeWardrobe,packWardrobe} from '../clothing/wardrobe.js'
 import {checkWardrobeSize} from '../clothing/wardrobe-size.js'
 import {garmentSlot} from '../clothing/definitions.js'
@@ -87,7 +88,7 @@ async function readGarment(bytes,signal){
 }
 
 export function ready(ctx,version){
-  if(ctx.s.engine!=='epic')throw new CommandError('Choose a MetaHuman character to edit the outfit.')
+  if(ctx.s.engine!==ENGINE_EPIC)throw new CommandError('Choose a MetaHuman character to edit the outfit.')
   if(versionOf(ctx)!==version)throw new CommandError('Outfit changed. Read humanoit_list_outfit again.')
   if(ctx.motion?.active||ctx.motion?.dynamic||ctx.motion?.baking||ctx.clothing?.pattern)
     throw new CommandError('Stop motion and exit Pattern before editing the outfit.')

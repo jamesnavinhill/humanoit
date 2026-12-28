@@ -1,3 +1,4 @@
+import {ENGINE_EPIC} from '../legacy/engine-ids.js'
 import {motionOutfit,beforePatternSolve} from './preview-outfit.js'
 import {bodySurface} from '../head/body-surface.js'
 import {motionSettings} from './preview-rest-settings.js'
@@ -24,7 +25,7 @@ async function digest(bytes){
 // Hash the fitted buffers too. Two imported assets can have the same settings.
 export async function previewBodyKey({body,model,state,items=[],cuff,template,bakeVersion,bodyVersion},routine,legacy=false){
   const {head,...physics}=state
-  const separate=!legacy&&body.engine==='epic'&&body.anchor&&
+  const separate=!legacy&&body.engine===ENGINE_EPIC&&body.anchor&&
     !items.some(item=>['custom','sunveil','glasses','beanie'].includes(item.type))
   const surface=p=>separate?bodySurface(p,body.anchor):p
   const signature=[revision,template,routine,body.engine,separate?physics:state,motionOutfit(items,template),cuff,

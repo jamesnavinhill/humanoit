@@ -1,3 +1,4 @@
+import {ENGINE_EPIC} from '../legacy/engine-ids.js'
 import {localLights} from '../studio/rig-light.js'
 import {keyFlagControls} from '../studio/key-flag.js'
 import {eyeKeys} from '../portrait/eye-settings.js'
@@ -43,7 +44,7 @@ export function setFaceIdentity(s,id,recommendedFill=faceCards[id]?.recommendedF
 }
 
 export function captureFace(s){
-  if(s.engine!=='epic'||!s.head)throw Error('Choose an editable Creator face.')
+  if(s.engine!==ENGINE_EPIC||!s.head)throw Error('Choose an editable Creator face.')
   if(s.attachments?.face)throw Error('This face depends on an imported DNA or face asset. Keep it in its original project.')
   const head=structuredClone(s.head)
   delete head.expression

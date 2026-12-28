@@ -1,3 +1,4 @@
+import {ENGINE_EPIC} from '../legacy/engine-ids.js'
 import {inspectSewing} from './sewing.js'
 import {preparePattern,readPattern} from './pattern.js'
 import {addGarmentPreset,garmentPresets} from '../clothing/atelier.js'
@@ -118,7 +119,7 @@ function validate(item,{region,shader,changes,index,visible,baseCoverage},count)
 
 export function run(ctx,name,args){
   const {s,clothing}=ctx
-  if(s.engine!=='epic')throw new CommandError('Choose a MetaHuman character to edit the outfit.')
+  if(s.engine!==ENGINE_EPIC)throw new CommandError('Choose a MetaHuman character to edit the outfit.')
   const items=s.wardrobe?.items??[]
   const item=items.find(i=>i.id===args.id)
   if(args.id&&!item)throw new CommandError('Unknown worn layer. Read humanoit_list_outfit again.')

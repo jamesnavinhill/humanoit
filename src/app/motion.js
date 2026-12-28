@@ -1,3 +1,4 @@
+import {ENGINE_EPIC} from '../legacy/engine-ids.js'
 import {displayFootFrame} from '../motion/foot-material.js'
 import {clips as builtins,loadClip,labelOfClip,clipGroups} from '../motion/clip.js'
 import {footsie,loadFootsie} from '../motion/footsie.js'
@@ -236,7 +237,7 @@ export function motionPlayback(ctx){
     player=null;enabled=false;time=0;loading=false;rendered=-1
     if(changed&&redraw&&!suspended&&ctx.model)ctx.stage.update(ctx.dynamics.update(ctx.model,0,true),ctx.s.look)
     if(restoreHead&&redraw&&ctx.model)ctx.focus('head',false)
-    if(priorEyes!=='off'&&ctx.s.engine==='epic')ctx.eyes.set(priorEyes)
+    if(priorEyes!=='off'&&ctx.s.engine===ENGINE_EPIC)ctx.eyes.set(priorEyes)
     priorEyes='off'
     if(updateBody&&redraw&&ctx.tab==='Body'){ctx.refresh();ctx.updateView()}
     if(wasClothing&&redraw){ctx.clothing.sync();ctx.refresh();ctx.updateView()}
@@ -264,7 +265,7 @@ export function motionPlayback(ctx){
     if(direction)raf=requestAnimationFrame(tick)
   }
   async function start(id=selected,dir=1,seconds=null){
-    if((id==='Voice'?!voicePage()||!voice.item:id===paired?!sequences.available():!Object.hasOwn(clips,id))||ctx.s.engine!=='epic'||ctx.loading)return
+    if((id==='Voice'?!voicePage()||!voice.item:id===paired?!sequences.available():!Object.hasOwn(clips,id))||ctx.s.engine!==ENGINE_EPIC||ctx.loading)return
     if(dynamic||selected==='Voice'&&id!==selected)stop()
     if(clips[id]?.footsie||clips[id]?.footTest)ctx.footLift?.cancel()
     const same=selected===id
@@ -731,7 +732,7 @@ export function motionPlayback(ctx){
     startRoutine(0,{automatic:true})
   }
   function startRoutine(at=0,{rebuild=false,garmentTest=false,automatic=false}={}){
-    if(ctx.s.engine!=='epic'||ctx.tab!==(garmentTest?'Clothing':'Body')||ctx.comparing||ctx.dom.references.active)return
+    if(ctx.s.engine!==ENGINE_EPIC||ctx.tab!==(garmentTest?'Clothing':'Body')||ctx.comparing||ctx.dom.references.active)return
     if(!dynamic){
       if(enabled||loading)stop()
       clothing=garmentTest

@@ -1,6 +1,7 @@
+import {ENGINE_EPIC} from '../legacy/engine-ids.js'
 const V=54412,B=342
 export function packModel(b){
-  if(b?.engine!=='epic'||b.vertexCount!==V||b.jointNames.length!==B||b.rawNames.length!==429||
+  if(b?.engine!==ENGINE_EPIC||b.vertexCount!==V||b.jointNames.length!==B||b.rawNames.length!==429||
      b.globalCount!==15||b.shapeCount!==379||b.triangles.length!==326460)
     throw Error('Template fitting requires the matching 5.9 body archive.')
   // Copy only the rig fields used by this worker. Typed array views into

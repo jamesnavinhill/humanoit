@@ -1,3 +1,4 @@
+import {ENGINE_EPIC} from '../legacy/engine-ids.js'
 import {launcher,saveAs,unsavedChanges} from './nixie/project-dialogs.js'
 import {bundle,readProject,needsPrivateCopy,listProjects,rememberSavedProject,normalizeProject,saveOutfit,forkProjectHistory} from './storage.js'
 import {engineFor,openPreset} from './runtime.js'
@@ -247,7 +248,7 @@ export function projectWorkspace(ctx){
     if(external)return ctx.importAny(external)
     return ctx.task(fresh?'Creating project…':'Opening '+(file||row.name)+'…',async()=>{
       if(file){
-        const parked=await readWorkspaceProject(file,(await engineFor('epic')).library,folderId)
+        const parked=await readWorkspaceProject(file,(await engineFor(ENGINE_EPIC)).library,folderId)
         return switchSession({parked},false,assistantSignal)
       }
       if(id){

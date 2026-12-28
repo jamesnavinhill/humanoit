@@ -1,3 +1,4 @@
+import {ENGINE_EPIC} from '../legacy/engine-ids.js'
 import {sculptOffsets} from '../app/sculpt-offsets.js'
 import {proportions,editProportions} from '../epic/proportions.js'
 import {contourControls} from '../epic/contour.js'
@@ -113,7 +114,7 @@ export function controlCatalog(ctx,changes=[]){
     add('body',c.group,{...c,...bounds[id],unit:c.metric?'cm':''},
       s.targets[id]??(m.creatorValues||m.values)[id],v=>s.targets[id]=v,!!(locked||ctx.fixed||c.diagnostic))
   }
-  if(s.engine==='epic'){
+  if(s.engine===ENGINE_EPIC){
     if(!ctx.fixed){
       for(const [prefix,key,items] of [['proportion','proportions',proportions],['contour','localContours',contourControls]]){
         for(const c of items)add(prefix,c.group??'Proportions',c,s.detail[key]?.[c.id]??0,v=>{
@@ -191,7 +192,7 @@ export function controlCatalog(ctx,changes=[]){
     const h=s.head
     fields('head','Head parameters',headFields,h)
     // Same local Z rotations as Posture. These travel with the body pose.
-    if(s.engine==='epic')for(const [id,label] of [['neck_01','Lower neck'],['neck_02','Upper neck'],['head','Head pitch']]){
+    if(s.engine===ENGINE_EPIC)for(const [id,label] of [['neck_01','Lower neck'],['neck_02','Upper neck'],['head','Head pitch']]){
       const value=s.angles?.[id]?.[2]??0
       add('posture','Neck and head pitch',{id,label,min:Math.min(-25,value),max:Math.max(25,value),unit:'°',step:.1},value,v=>{
         const angles=s.angles??={},[x,y]=angles[id]??[0,0]
@@ -238,7 +239,7 @@ export function controlCatalog(ctx,changes=[]){
   }
   for(const {name,controls} of skinGroups)fields('skin',name,controls,s.look,false)
   fields('appearance','',appearanceControls.filter(c=>c.type==='range'&&c.group!=='Skin'),s.look,false)
-  materialColors(add,s.look,s.engine==='epic'&&b.head)
+  materialColors(add,s.look,s.engine===ENGINE_EPIC&&b.head)
   return entries
 }
 

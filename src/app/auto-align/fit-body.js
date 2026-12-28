@@ -1,3 +1,4 @@
+import {ENGINE_EPIC} from '../../legacy/engine-ids.js'
 import {fitProfile} from './fit-profile.js'
 import {fitGlutes} from './fit-glutes.js'
 import {fitNeck} from './fit-neck.js'
@@ -78,15 +79,15 @@ export async function fitBody(ctx,original,views,modes,progress){
     if(best)state=best.state
   }
   const side=views.find(v=>v.angle==='Side')
-  if(side?.profileFrame&&ctx.body.engine==='epic'&&!glutesOnly){
+  if(side?.profileFrame&&ctx.body.engine===ENGINE_EPIC&&!glutesOnly){
     const fit=await fitNeck(ctx.body,state,modes,side,model,scores,support,baseline,progress)
     if(fit){state=fit.state;results.push(fit.info)}
   }
-  if(side?.hipFrame&&ctx.body.engine==='epic'&&(modes.includes('body')||glutesOnly)){
+  if(side?.hipFrame&&ctx.body.engine===ENGINE_EPIC&&(modes.includes('body')||glutesOnly)){
     const fit=await fitGlutes(state,ctx.body,side,model,scores,baseline,progress)
     if(fit){state=fit.state;results.push(fit.info)}
   }
-  if(ctx.body.engine==='epic'&&modes.includes('body')&&state.custom){
+  if(ctx.body.engine===ENGINE_EPIC&&modes.includes('body')&&state.custom){
     await progress('Checking the full profile',true)
     const fit=await fitProfile(ctx,state,views,baseline,support,progress)
     if(fit){state=fit.state;results.push(fit.info)}

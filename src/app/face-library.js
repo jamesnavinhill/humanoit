@@ -1,3 +1,4 @@
+import {ENGINE_EPIC} from '../legacy/engine-ids.js'
 import {directLibrary,readLibraryObject} from '../platform/library-cache.js'
 import {attr,button,choose,div,h,icon,info,pressed,span,titleRow,toggle,tool} from './ui.js'
 import {stateFor} from './runtime.js'
@@ -63,7 +64,7 @@ export function faceLibrary(ctx){
   const list=div('saved-face-grid')
   const rows=ctx.s.faceLibrary||[]
   // Use the same starter appearance that supplies the Neutral portrait.
-  const defaults=stateFor('asian','epic')
+  const defaults=stateFor('asian',ENGINE_EPIC)
   const builtins=Object.entries(faceCards).map(([id,face])=>{
     const s={...defaults,look:{...defaults.look}}
     setFaceIdentity(s,id)

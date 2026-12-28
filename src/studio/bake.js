@@ -1,3 +1,4 @@
+import {ENGINE_EPIC} from '../legacy/engine-ids.js'
 import * as T from 'three'
 import {fabricGLSL} from './fabric.js'
 
@@ -20,7 +21,7 @@ export function exportGeometry(figure){
   out.setAttribute('normal',expandAttribute(figure.exportNormals(),map))
   const uv=Float32Array.from(b.nativeOnly?b.uv:b.tileUV??b.uv)
   if(b.tileUV)out.setAttribute('uv1',new T.BufferAttribute(b.uv.slice(),2))
-  if(!b.tileUV&&b.engine==='epic')for(let i=0;i<uv.length;i+=2)uv[i]*=.5
+  if(!b.tileUV&&b.engine===ENGINE_EPIC)for(let i=0;i<uv.length;i+=2)uv[i]*=.5
   out.setAttribute('uv',new T.BufferAttribute(uv,2))
   return out
 }
@@ -62,7 +63,7 @@ function materialMap(pixels,w,h,name,srgb=false){
 export function bakeOutfit(stage,geometry,resolution=2048,{tile=null}={}){
   const {figure,renderer}=stage,{surface,body}=figure
   const mode=stage.look.shade
-  const tiles=body.engine==='epic'?2:1
+  const tiles=body.engine===ENGINE_EPIC?2:1
   const single=tile!==null
   const h=Math.min(resolution,Math.floor(renderer.capabilities.maxTextureSize/tiles)),w=single?h:h*tiles
   const uvMesh=geometry.clone()

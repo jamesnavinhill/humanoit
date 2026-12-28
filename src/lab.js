@@ -1,9 +1,10 @@
+import {ENGINE_EPIC} from './legacy/engine-ids.js'
 import './style.css'
 import {getEngine,project,calculate} from './app/models.js'
 import {createStage} from './studio/stage.js'
 const root=document.querySelector('#app')
 root.innerHTML='<div id="stage" style="grid-row:1/-1;grid-column:1/-1"><div id="view"></div></div>'
-const engine=new URLSearchParams(location.search).get('engine')||'epic'
+const engine=new URLSearchParams(location.search).get('engine')||ENGINE_EPIC
 const b=await getEngine(engine)
 const v=await createStage(document.querySelector('#view'),b)
 function show(key,opts={},look={}) {

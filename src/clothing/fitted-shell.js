@@ -1,3 +1,4 @@
+import {ENGINE_EPIC} from '../legacy/engine-ids.js'
 import {Box3,Vector3,Triangle,BufferGeometry,BufferAttribute,DynamicDrawUsage,StaticDrawUsage} from 'three'
 import {ConvexHull} from 'three/examples/jsm/math/ConvexHull.js'
 import {MeshBVH} from 'three-mesh-bvh'
@@ -117,7 +118,7 @@ export function buildShell(body,patch,settings){
   const groups={band:[],leg:[],heel:[],toe:[]}
   const map=new Int32Array(anchor.length/3).fill(-1)
   const left=side!=='right',right=side!=='left'
-  const caps=(!ribbon&&body.engine==='epic')?{1:left&&cap(body,1),'-1':right&&cap(body,-1)}:{}
+  const caps=(!ribbon&&body.engine===ENGINE_EPIC)?{1:left&&cap(body,1),'-1':right&&cap(body,-1)}:{}
   const rim={1:new Set(),'-1':new Set()}
   // A weighted point attaches to either the refined body, a pair of earlier
   // shell points, or three supports from the original surface at the toe cap.

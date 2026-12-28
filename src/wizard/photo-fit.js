@@ -1,3 +1,4 @@
+import {ENGINE_EPIC} from '../legacy/engine-ids.js'
 import {facePlacement,slot} from '../app/reference-data.js'
 
 export async function fitPhotos({ctx,state,nodeId,imageUrl,signal,onProgress}){
@@ -7,7 +8,7 @@ export async function fitPhotos({ctx,state,nodeId,imageUrl,signal,onProgress}){
     !['working','ready','error'].includes(state.nodes[nodeId].status)||
     !['done','approved'].includes(previews.status))throw Error('Finish the previews and resume fitting first.')
   const {s,origin}=ctx
-  if(s.engine!=='epic'||s.rig||!face&&ctx.fixed)throw Error('Open an editable, unrigged character project.')
+  if(s.engine!==ENGINE_EPIC||s.rig||!face&&ctx.fixed)throw Error('Open an editable, unrigged character project.')
   if(ctx.pending||ctx.loading||ctx.motion.active||ctx.motion.dynamic)throw Error('Stop motion and finish the current edit before fitting.')
   const baseline=JSON.stringify(s)
   function guard(){

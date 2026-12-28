@@ -1,3 +1,4 @@
+import {ENGINE_EPIC} from '../legacy/engine-ids.js'
 import {updateAnimeUniforms} from './anime-lighting.js'
 import {updateSkinHighlights} from '../skin/material.js'
 import {resolvePipeline} from './preview-pipelines.js'
@@ -76,11 +77,11 @@ export async function createFigure(body) {
   mesh.name='Fitted body'
   const group=new T.Group()
   group.add(mesh)
-  const portrait=body.engine==='epic'?createPortrait(body,surface.uniforms.eyeClosure.value):null
+  const portrait=body.engine===ENGINE_EPIC?createPortrait(body,surface.uniforms.eyeClosure.value):null
   const studio=portrait?hairStudio(body,portrait.group):null
   const strandShadows=studio&&createStrandShadows(group,studio,surface)
-  const skirt=body.engine==='epic'?createSkirt(body):null
-  const wardrobe=body.engine==='epic'?createWardrobe(body):null
+  const skirt=body.engine===ENGINE_EPIC?createSkirt(body):null
+  const wardrobe=body.engine===ENGINE_EPIC?createWardrobe(body):null
   if(wardrobe)group.add(wardrobe.group)
   if(portrait)group.add(portrait.group)
   if(skirt)group.add(skirt.group)
@@ -96,7 +97,7 @@ export async function createFigure(body) {
   function syncMapped(){
     surface.animeNormals(geometry.attributes.normal,geometry.attributes.position)
     const bodyUVs=surface.uniforms.bodyDetailMap.value&&mesh.material===surface.material&&surface.uniforms.clayMode.value===0
-    if(!(bodyUVs||surface.overrides.enabled||surface.makeup.enabled||slotUVs)||body.engine!=='epic'){return show(geometry)}
+    if(!(bodyUVs||surface.overrides.enabled||surface.makeup.enabled||slotUVs)||body.engine!==ENGINE_EPIC){return show(geometry)}
     const indices=body.baseIndex
     if(!split){
       split=new T.BufferGeometry()
@@ -140,7 +141,7 @@ export async function createFigure(body) {
   }
   function fittedNormals(source,tailored){
     const normals=smoothKnit(source)
-    if(!tailored||body.engine!=='epic')return normals
+    if(!tailored||body.engine!==ENGINE_EPIC)return normals
     seatNormals??=knitNormals(body,true)
     return seatNormals(normals)
   }
@@ -191,7 +192,7 @@ export async function createFigure(body) {
   let hands,handKey,handRest
   function update(m,look=studioLook,contactOnly=false){
     surface.uniforms.shinDefinition.value=m.shinDefinition??0
-    const settings=body.engine==='epic'&&coveredFootDetail(look.footDetail,m.digits)
+    const settings=body.engine===ENGINE_EPIC&&coveredFootDetail(look.footDetail,m.digits)
     if(settings&&settings!==look.footDetail)look={...look,footDetail:settings}
     const key=settings&&Object.keys(settings).length?JSON.stringify(settings):''
     if(key!==detailKey||key&&detailRest!==m.restPositions&&!detail.sameRest(m.restPositions)){
@@ -200,7 +201,7 @@ export async function createFigure(body) {
       detail=key?createFootDetail({body,mesh:{geometry},rest:m.restPositions,settings}):null
     }
     detailRest=m.restPositions
-    const skin=body.engine==='epic'&&look.handDetail
+    const skin=body.engine===ENGINE_EPIC&&look.handDetail
     const handSettings=skin&&Object.keys(skin).length?JSON.stringify([
       skin,raisedFingernails(m.digits,'left'),raisedFingernails(m.digits,'right')
     ]):''
@@ -258,7 +259,7 @@ export async function createFigure(body) {
     mesh.material=sculpt?clay:surface.material
     if(sculpt)plainClay(look)
     const mode=look.shade==='rig'?'clay':look.shade
-    const frame=body.engine==='epic'?-m.values[28]*.5:m.values.frame*.01
+    const frame=body.engine===ENGINE_EPIC?-m.values[28]*.5:m.values.frame*.01
     const covered=look.showHair===false||dressed&&look.head&&look.head!=='none'
     const options=portrait&&{...look,mode,frame,hair:covered?'none':look.hair,skin:new T.Color(look.skin),hairColor:new T.Color(look.hairColor)}
     const dirty=portrait?.update(m,options)

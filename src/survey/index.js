@@ -1,3 +1,4 @@
+import {ENGINE_EPIC} from '../legacy/engine-ids.js'
 import { survey, surveyTargets } from './targets.js'
 import { sections, frame, point, sub, mid, mul, dot, unit, dist, extremum } from './slices.js'
 import { measureFoot } from './foot.js'
@@ -7,7 +8,7 @@ export function measureSurvey(b, m, { space = 'posed', diagnostics } = {}) {
   if (space === 'bind') m = { positions: m.restPositions ?? m.positions, joints: m.restJoints ?? m.joints }
   else if (space !== 'posed') throw new RangeError('Use posed or bind space')
   if (
-    b.engine !== 'epic' ||
+    b.engine !== ENGINE_EPIC ||
     m.positions.length !== b.anchor.length ||
     m.joints.length !== 3 * b.jointNames.length
   )

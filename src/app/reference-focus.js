@@ -1,3 +1,4 @@
+import {ENGINE_EPIC} from '../legacy/engine-ids.js'
 import {Box3,Vector3} from 'three'
 import {clamp} from './ui.js'
 
@@ -20,7 +21,7 @@ export function referenceCrop(ctx,p,{id,side},anchor,midHeight,w,h,base){
   const joint=(name,y,z)=>include(m.joints,body.jointNames.indexOf(name),y,z)
   let width,height,padding=0
   if(id==='head'){
-    joint(body.engine==='epic'?'head':'c_head',.052,.024)
+    joint(body.engine===ENGINE_EPIC?'head':'c_head',.052,.024)
     width=.30;height=.37
   }else if(id==='eyes'||id==='mouth'){
     const mouth=id==='mouth',both=side==='both'

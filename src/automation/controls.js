@@ -1,3 +1,4 @@
+import {ENGINE_EPIC} from '../legacy/engine-ids.js'
 import {Vector2} from 'three'
 import {photo} from '../app/photo.js'
 import {pickFaceVertex} from '../app/face-brush.js'
@@ -51,7 +52,7 @@ export async function checkGarmentMotion(ctx,{version,angle},guard,progress){
   guard()
   const {s,origin,model,motion}=ctx
   const items=s.wardrobe?.items.filter(item=>item.visible&&item.pattern)??[]
-  if(s.engine!=='epic'||s.look.clothing===false||!items.length)throw new CommandError('Show a sewn garment before testing motion.')
+  if(s.engine!==ENGINE_EPIC||s.look.clothing===false||!items.length)throw new CommandError('Show a sewn garment before testing motion.')
   if(ctx.clothing.pattern||ctx.footLift?.active||ctx.dom.references.active||motion.active||motion.dynamic||
     motion.loading||motion.baking||!['Body','Clothing'].includes(ctx.tab))
     throw new CommandError('Stop playback, leave Pattern and References, then open Body or Clothing.')
@@ -118,7 +119,7 @@ export function capture(ctx,args,verify){
 // Share the Measure panel's neutral sections without exposing attachments,
 // vertex indices or the cached geometry to the client.
 function extremityReport({s,body,model},{area,side}){
-  if(s.engine!=='epic'||!model?.restPositions||!model.restJoints||!model.restRotations)
+  if(s.engine!==ENGINE_EPIC||!model?.restPositions||!model.restJoints||!model.restRotations)
     throw new CommandError('Hand and foot measurements require a loaded MetaHuman body.')
   const report=measureExtremity(body,model,area==='hands'?'Hands':'Feet',side)
   return {
@@ -134,7 +135,7 @@ function extremityReport({s,body,model},{area,side}){
 }
 
 function checkFace(ctx){
-  if(ctx.s.engine!=='epic'||!ctx.body?.head||!ctx.model?.head)throw new CommandError('Choose a character with a fitted face.')
+  if(ctx.s.engine!==ENGINE_EPIC||!ctx.body?.head||!ctx.model?.head)throw new CommandError('Choose a character with a fitted face.')
   if(ctx.s.rig)throw new CommandError('Remove the animation rig before smoothing the face.')
   if(ctx.motion?.active)throw new CommandError('Stop motion playback before smoothing the face.')
   if(ctx.dom?.references?.active||ctx.fullImage)throw new CommandError('Return to the character view before smoothing the face.')

@@ -1,3 +1,4 @@
+import {ENGINE_MOMENTUM} from '../legacy/engine-ids.js'
 import {packWardrobe} from '../clothing/wardrobe.js'
 import {hasClothing} from '../clothing/visibility.js'
 import {CommandError} from '../automation/errors.js'
@@ -45,7 +46,7 @@ export function apparelBindings(ctx,nodes){
     const declared=ids??(parent?items.map(i=>i.id):undefined)
     if(!declared||!parent&&!declared.length)throw new CommandError('Send apparelBrief with the worn layer ID before previewing this piece.')
     const layers=items.filter(i=>declared.includes(i.id))
-    if(layers.length!==declared.length||items.length&&(look.clothing===false||s.engine==='momentum')||
+    if(layers.length!==declared.length||items.length&&(look.clothing===false||s.engine===ENGINE_MOMENTUM)||
       parent&&layers.length!==items.length)
       throw new CommandError('Show the declared layers. Match the Clothing brief to all visible layers.')
     const layerIds=layers.map(i=>i.id)

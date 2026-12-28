@@ -1,3 +1,4 @@
+import {ENGINE_EPIC} from '../legacy/engine-ids.js'
 import {fitPhoto} from '../lips/panel.js'
 import {drawMatches} from './auto-align/overlay.js'
 import {referenceOutline} from './reference-outline.js'
@@ -122,11 +123,11 @@ export function referenceBoard(ctx,stage,viewport,mount){
       const options=[]
       if(!face&&!locked&&!ctx.fixed)options.push(...drawingScopes)
       if(!face&&!drawing){
-        if(!locked&&!ctx.fixed&&ctx.s.engine==='epic')options.push(['glutes','Glutes only'])
+        if(!locked&&!ctx.fixed&&ctx.s.engine===ENGINE_EPIC)options.push(['glutes','Glutes only'])
         options.push(['pose','Pose only'])
-        if(ctx.s.engine==='epic')options.push(['hands','Wrists'],['feet','Ankles'])
+        if(ctx.s.engine===ENGINE_EPIC)options.push(['hands','Wrists'],['feet','Ankles'])
       }
-      if(!drawing&&!locked&&ctx.s.engine==='epic'){
+      if(!drawing&&!locked&&ctx.s.engine===ENGINE_EPIC){
         if(face)options.push(['face','Face + pitch'],['shape','Shape only'])
         else options.push(['face','Face'])
         options.push(['eyes','Eyes only'],['mouth','Mouth only'])
@@ -145,12 +146,12 @@ export function referenceBoard(ctx,stage,viewport,mount){
     matches.hidden=!!marks||!visiblePairs().some(p=>p.matches&&p.matches.id===p.item()?.id&&p.matches.flip===p.item()?.flip)
     auto.disabled=scope.disabled=empty||!!marks
     auto.hidden=scope.hidden=!!marks
-    kind.hidden=face||locked||ctx.fixed||ctx.s.engine!=='epic'||!!marks
+    kind.hidden=face||locked||ctx.fixed||ctx.s.engine!==ENGINE_EPIC||!!marks
     kind.value=drawing?'drawings':'photos'
     calibrate.hidden=kind.hidden||!drawing
     pressed(calibrate,ctx.s.look.calibrateDrawings!==false)
     calibrate.title='Calibrate drawing views · '+(ctx.s.look.calibrateDrawings===false?'Off, keep current framing':'On, estimate framing and Side pose')
-    appearance.hidden=!face||!!marks||align||matching||ctx.s.engine!=='epic'
+    appearance.hidden=!face||!!marks||align||matching||ctx.s.engine!==ENGINE_EPIC
     layer.hidden=appearance.hidden
     for(const option of layer.options)option.disabled=!['skin','complexion'].includes(option.value)&&(locked||!ctx.s.head)
     if(layer.selectedOptions[0]?.disabled)layer.value='skin'
@@ -518,7 +519,7 @@ export function referenceBoard(ctx,stage,viewport,mount){
       ctx.tab==='Hair'&&ctx.sub==='Brows & lashes'||ctx.tab==='Style'&&ctx.sub==='Makeup'
     // A top-tab crop should keep the current front, side and back photos.
     // Opening References from the face editor still starts in the face set.
-    const changed=face!==useFace&&(!active||!keepSet&&!useFace||ctx.s.engine!=='epic')
+    const changed=face!==useFace&&(!active||!keepSet&&!useFace||ctx.s.engine!==ENGINE_EPIC)
     if(changed)switchSet(useFace)
     changeSet.hidden=!useFace||align||matching
     pressed(changeSet,face)

@@ -1,3 +1,4 @@
+import {ENGINE_EPIC} from '../legacy/engine-ids.js'
 import {preference} from '../app/preferences.js'
 import {saveAsset} from '../app/storage.js'
 import {settings} from '../hair-studio/curves.js'
@@ -54,7 +55,7 @@ export async function fitHair({ctx,state,imageUrl,signal,onProgress}){
     !['done','approved'].includes(previews.status)||!id||!Object.hasOwn(state.images,id))
     throw Error('Finish the styled front portrait in Preview assets and resume the Hair node.')
   const {s,origin}=ctx,studio=ctx.stage?.figure?.studio
-  if(s.engine!=='epic'||!studio)throw Error('Open a MetaHuman character before fitting hair.')
+  if(s.engine!==ENGINE_EPIC||!studio)throw Error('Open a MetaHuman character before fitting hair.')
   const key=()=>JSON.stringify([s.look.hair,s.look.groom,s.look.hairColor,s.look.showHair,s.attachments.groom?.id])
   const previous=key()
   const timeout=AbortSignal.timeout(21*60_000)

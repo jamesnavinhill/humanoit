@@ -1,3 +1,4 @@
+import {ENGINE_EPIC} from '../legacy/engine-ids.js'
 import {isRigged} from '../rig/modes.js'
 import {inheritSource} from '../studio/material-slots.js'
 import {detectLips} from './detect.js'
@@ -77,7 +78,7 @@ export async function fitPortraitLips(ctx,image,options={}){
   signal.throwIfAborted()
   if(typeof shape!=='boolean')throw Error('Use a boolean for shape.')
   if(ctx.loading||ctx.pending||ctx.motion.active||ctx.comparing)throw Error('Finish editing, stop playback and close Compare before fitting lips.')
-  if(ctx.s.engine!=='epic'||!ctx.body.head)throw Error('Choose a Creator face to fit lips.')
+  if(ctx.s.engine!==ENGINE_EPIC||!ctx.body.head)throw Error('Choose a Creator face to fit lips.')
   const base=ctx.snapshot()
   if(shape&&isRigged(base))throw Error('This rig is locked. Fit the surface only.')
   if(!inheritSource(base.look))throw Error('Enable material inheritance to fit the surface.')

@@ -1,3 +1,4 @@
+import {ENGINE_EPIC} from '../../legacy/engine-ids.js'
 import {editorName} from '../../app/nixie/brand.js'
 import {attr,button,div,h,icon,span} from '../../app/ui.js'
 import {editorFrame,sections} from '../../app/frame.js'
@@ -15,7 +16,7 @@ function showFrame(entry){
       editorName())
     const open=button('Open',()=>location.assign('./'),'FolderOpen','pg-app-btn','Open project')
     header.append(div('pg-app-tabs',brand,div('pg-app-actions',open)))
-    sections(nav,'epic')
+    sections(nav,ENGINE_EPIC)
     presetPane.hidden=true
     editor.append(div('rail-title pg-panel-chrome',h('h2','',icon('UserRound'),'Body')),
       ...Object.keys(bodyGroups).map(label=>div('pg-module-head opening-group',icon('ChevronRight'),span('section-title',label))))

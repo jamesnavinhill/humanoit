@@ -1,3 +1,4 @@
+import {ENGINE_GLB} from '../legacy/engine-ids.js'
 import {preference} from '../app/preferences.js'
 import {libraryItems} from '../../services/content-catalog.mjs'
 import {createExportNotice} from '../epic/export-terms.js'
@@ -26,7 +27,7 @@ export function researchHair(groom,asset,assetId){
 // the exported look before building the rig, independent of preview shading.
 export function exportGroom(look,studio,kind){
   if(kind==='assembly')return look.groom
-  if(kind==='glb'||kind==='obj')return studio?.root.visible?look.groom:null
+  if(kind===ENGINE_GLB||kind==='obj')return studio?.root.visible?look.groom:null
   if(!['animation','game','voice'].includes(kind))return null
   const covered=look.clothing!==false&&look.head&&look.head!=='none'
   return look.hair==='studio'&&look.showHair!==false&&!covered?look.groom:null

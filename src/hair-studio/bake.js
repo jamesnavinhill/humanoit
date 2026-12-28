@@ -1,3 +1,4 @@
+import {ENGINE_GLB} from '../legacy/engine-ids.js'
 import * as T from 'three'
 import {zipSync,strToU8,unzipSync,strFromU8} from 'fflate'
 import {stride,N,validateGroom,retiredCut,accentMask} from './curves.js'
@@ -143,7 +144,7 @@ export async function bake(ctx,type,{onProgress,signal,target='mobile',animation
     ctx.notify('Game hair exported · '+target+' · '+result.clipName)
     return
   }
-  if(type==='glb'){
+  if(type===ENGINE_GLB){
     const {GLTFExporter}=await import('three/addons/exporters/GLTFExporter.js')
     const mesh=await fittedCards(studio,look)
     try{await save(await new GLTFExporter().parseAsync(mesh,{binary:true}),'.glb','model/gltf-binary')}

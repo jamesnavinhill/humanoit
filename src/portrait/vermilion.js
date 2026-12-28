@@ -1,3 +1,4 @@
+import {ENGINE_EPIC} from '../legacy/engine-ids.js'
 // Shape, pigment, cosmetic coverage and specular response are deliberately
 // independent. Rest-space distances travel with the skin through smiles.
 import * as T from 'three'
@@ -10,7 +11,7 @@ export function lipField(body){
   const a=body.anchor,values=new Float32Array(a.length)
   for(let i=0;i<values.length;i+=3){
     values[i]=-24
-    if(body.engine!=='epic'||i>=24049*3)continue
+    if(body.engine!==ENGINE_EPIC||i>=24049*3)continue
     const x=Math.abs(a[i]*1000),y=a[i+1]*1000-1600,z=a[i+2]*1000
     if(x>=36||y> -42||y< -88||z<88)continue
     const [top,bottom]=lipBounds(a,x)

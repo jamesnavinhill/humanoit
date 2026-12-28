@@ -1,3 +1,4 @@
+import {ENGINE_EPIC} from '../legacy/engine-ids.js'
 import {directLibrary} from '../platform/library-cache.js'
 import './panel.css'
 import {download} from '../app/download.js'
@@ -9,7 +10,7 @@ import {skinGroups,skinDefaults,skinLibrary,tones,finishes,views,applyFinish} fr
 // Inspector state is local. Diagnostic channels never go into a saved look.
 export function skinPanel({read,change,base,saved,resetLabel,focus,stage,view,onMacro,packages,open=new Map()}){
   const root=document.createElement('div')
-  const epic=stage.figure.body.engine==='epic'
+  const epic=stage.figure.body.engine===ENGINE_EPIC
   const groups=skinGroups.filter(g=>epic||g.name!=='Body detail')
   root.className='skin-panel'
   root.innerHTML=`

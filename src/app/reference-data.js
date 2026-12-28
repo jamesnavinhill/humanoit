@@ -1,3 +1,4 @@
+import {ENGINE_EPIC} from '../legacy/engine-ids.js'
 import {isRigged} from '../rig/modes.js'
 import {digitControls} from '../extremities/controls.js'
 
@@ -19,7 +20,7 @@ export function drawingReferences({look,attachments}){
 // choices require photo landmarks, even on the Hands, Feet and Pose tabs.
 export const drawingScopes=[['both','Body + pose'],['body','Body only']]
 export function drawingBoard(state,face,fixed){
-  return !face&&!fixed&&state.engine==='epic'&&!isRigged(state)&&drawingReferences(state)
+  return !face&&!fixed&&state.engine===ENGINE_EPIC&&!isRigged(state)&&drawingReferences(state)
 }
 // Face image origins are relative to the head joint, in metres. The centre
 // stays put as the user adjusts the jaw, lips and other facial features.

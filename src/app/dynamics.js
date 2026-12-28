@@ -1,3 +1,4 @@
+import {ENGINE_EPIC} from '../legacy/engine-ids.js'
 import {propertyNumber,propertyReadout} from './inspector.js'
 import * as T from 'three'
 import {createDynamics,profile} from '../dynamics/engine.js'
@@ -24,9 +25,9 @@ export function dynamics(ctx){
   function keys(){
     return ctx.motion.active?keyframes.get(ctx.motion.id)||[]:[]
   }
-  const active=()=>isLab(ctx.tab)&&ctx.s.engine==='epic'
+  const active=()=>isLab(ctx.tab)&&ctx.s.engine===ENGINE_EPIC
   const layerFor=id=>ctx.clothing?.contactLayer?.(id)
-  const hasGarments=()=>ctx.s.engine==='epic'&&ctx.s.look.clothing!==false&&
+  const hasGarments=()=>ctx.s.engine===ENGINE_EPIC&&ctx.s.look.clothing!==false&&
     (hasContacts(ctx.s.wardrobe,layerFor)||!!engine?.retained()||!!engine?.recovering())
   const scene=new T.Group(),ray=new T.Raycaster()
   const loop=new T.LineLoop(new T.BufferGeometry(),new T.LineBasicMaterial({color:0xffc07d,depthTest:false,transparent:true,opacity:.95}))
@@ -119,7 +120,7 @@ export function dynamics(ctx){
   }
   // Only authored data participates in the motion cache key. Contact
   // samplers are local to a solve and never cross a worker boundary.
-  const wardrobe=()=>ctx.s.engine==='epic'&&ctx.s.look.clothing!==false?ctx.s.wardrobe:undefined
+  const wardrobe=()=>ctx.s.engine===ENGINE_EPIC&&ctx.s.look.clothing!==false?ctx.s.wardrobe:undefined
   function tools(){
     return {...controls(),...contactSignature(wardrobe())}
   }

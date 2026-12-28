@@ -1,3 +1,4 @@
+import {ENGINE_GLB} from '../legacy/engine-ids.js'
 // Character Lab runtime: glues the Character Kernel document and providers to
 // the Local GLB stage. Durable character state lives in a human.character/1
 // document; view and playback state stay separate.
@@ -59,14 +60,14 @@ export function createDocumentForRecord(record, {id = 'character-lab', name} = {
 }
 
 export async function createArenaRuntime({host, document, view, onTick}) {
-  const engine = await getEngine('glb')
+  const engine = await getEngine(ENGINE_GLB)
   const characterId = document.body.base
   const record = glbCharacter(characterId)
   if (!record) throw new Error('Local GLB character not found: ' + characterId)
   engine.character = characterId
   const stage = await createGlbStage(host, engine, {panOnDrag: false})
   const camera = cameraTools(stage, host)
-  const lookBase = lookFor(characterId, 'glb')
+  const lookBase = lookFor(characterId, ENGINE_GLB)
 
   let currentDocument = document
   let currentView = {...view}
@@ -224,7 +225,7 @@ export async function createArenaRuntime({host, document, view, onTick}) {
     look = {...lookBase, shade: currentView.shade || 'clay'}
     if (full || !stage.ready) {
       const fit = !stage.ready
-      stage.update({engine: 'glb', glb, positions: new Float32Array(0), normals: new Float32Array(0), joints: new Float32Array(0), values: {}, stature: 1}, look, fit)
+      stage.update({engine: ENGINE_GLB, glb, positions: new Float32Array(0), normals: new Float32Array(0), joints: new Float32Array(0), values: {}, stature: 1}, look, fit)
     } else {
       stage.figure.applyState(glb, look)
       stage.render()

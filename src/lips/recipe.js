@@ -1,3 +1,4 @@
+import {ENGINE_EPIC} from '../legacy/engine-ids.js'
 import {controls,expressions,allExpressionPresets,allPresets} from '../head/catalog.js'
 import {anatomy} from '../head/anatomy.js'
 import {accents} from '../portrait/accents.js'
@@ -17,7 +18,7 @@ const invalid=()=>Error('Invalid lip preset.')
 const object=v=>v&&typeof v==='object'&&!Array.isArray(v)
 
 export function captureLipPreset(s){
-  if(s.engine!=='epic'||!s.head)throw Error('Select a Creator face to save lips.')
+  if(s.engine!==ENGINE_EPIC||!s.head)throw Error('Select a Creator face to save lips.')
   const {head,look}=s
   const material=Object.fromEntries(finish.map(c=>[c.id,look[c.id]??c.default??0]))
   if(look.lipMap!=null)material.lipMap=look.lipMap

@@ -1,3 +1,4 @@
+import {ENGINE_GLB} from '../legacy/engine-ids.js'
 import {div,h,button,info,titleRow,choose,slider,picker,select,row,toggle,section,readFile,attr} from '../app/ui.js'
 import {saveAsset} from '../app/storage.js'
 import {settings,regions,stride,defaultAccent} from './curves.js'
@@ -540,7 +541,7 @@ export function hairPanel(ctx,colors){
       ['workspace','Workspace copy · ZIP','Extract the .hair and .jpg together into Projects/Hairstyles, then reopen the hair library.'],
       ['game','Game pack · ZIP',gameDescription()],
       ['live','Runtime data','Fitted fibers, motion rig, cards, texture maps and bindings in a ZIP.'],
-      ['glb','Hair cards · GLB','Static cards with fitted tips, coverage and color in portrait space.'],
+      [ENGINE_GLB,'Hair cards · GLB','Static cards with fitted tips, coverage and color in portrait space.'],
       ['abc','Unreal groom · ABC','Guides and fibers in centimeters. Bind to the target head in Unreal.'],
       ['motion','Bake shake · 3 sec','90 frames of guide positions at 30 fps, with the current wind.']
     ]){

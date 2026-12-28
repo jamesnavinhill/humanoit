@@ -1,3 +1,4 @@
+import {ENGINE_DAZ, ENGINE_EPIC, ENGINE_GENESIS, ENGINE_GLB} from '../legacy/engine-ids.js'
 import {attr,button,div,h,pressed} from './ui.js'
 import {propertyInspector} from './inspector.js'
 import {handle} from './nixie/panels.js'
@@ -14,7 +15,7 @@ const glbTabs=['Presets',...GLB_TABS]
 export function sections(nav,engine,select){
   nav.replaceChildren()
   for(const [tab,ico] of [['Presets','Library'],...tabs]){
-    if(engine==='glb'?!glbTabs.includes(tab):engine==='daz'?!dazTabs.includes(tab):engine==='genesis'?!genesisTabs.includes(tab):engine!=='epic'&&!['Presets','Body','Style','Clothing','Pose'].includes(tab))continue
+    if(engine===ENGINE_GLB?!glbTabs.includes(tab):engine===ENGINE_DAZ?!dazTabs.includes(tab):engine===ENGINE_GENESIS?!genesisTabs.includes(tab):engine!==ENGINE_EPIC&&!['Presets','Body','Style','Clothing','Pose'].includes(tab))continue
     const btn=button(tab,select?()=>select(tab):null,ico,'library-entry mode',tab)
     btn.dataset.id=tab
     btn.setAttribute('aria-label',tab)

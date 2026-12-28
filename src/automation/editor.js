@@ -1,3 +1,4 @@
+import {ENGINE_EPIC} from '../legacy/engine-ids.js'
 import {commands,permission,state} from './protocol.js'
 import {editRegion} from '../clothing/wardrobe.js'
 import {CommandError} from './errors.js'
@@ -72,12 +73,12 @@ export function runEditorCommand(ctx,access,name,input,options={}){
     })
   }
   const {panel,color,garment}=parsed.data
-  const hair=()=>ctx.s.engine==='epic'&&['crop','bun','studio'].includes(ctx.s.look.hair)&&ctx.s.look.hairColor||null
+  const hair=()=>ctx.s.engine===ENGINE_EPIC&&['crop','bun','studio'].includes(ctx.s.look.hair)&&ctx.s.look.hairColor||null
   const items=()=>ctx.s.wardrobe?.items??[]
   const target=()=>items().find(item=>item.id===garment)
   switch(name){
     case 'humanoit_open_panel':
-      if(panel==='Hair'&&ctx.s.engine!=='epic')throw new CommandError('Hair is unavailable for this character.')
+      if(panel==='Hair'&&ctx.s.engine!==ENGINE_EPIC)throw new CommandError('Hair is unavailable for this character.')
       ctx.switchTab(panel,false,{Body:'Params',Hair:'Hairstyle',Clothing:'Outfit'}[panel])
       if(ctx.tab!==panel)throw new CommandError('Could not open this panel.')
       break

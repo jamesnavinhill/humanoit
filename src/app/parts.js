@@ -1,3 +1,4 @@
+import {ENGINE_EPIC} from '../legacy/engine-ids.js'
 import {hasClothing} from '../clothing/visibility.js'
 import {toeOutline} from './toe-outline.js'
 import {footTestsPanel} from './foot-tests.js'
@@ -67,7 +68,7 @@ function polishControls(ctx,nail='Toenail'){
   ]
 }
 export function stylePanel(ctx){
-  const s=ctx.s,epic=s.engine==='epic'
+  const s=ctx.s,epic=s.engine===ENGINE_EPIC
   if(epic&&ctx.tab==='Clothing'&&ctx.sub==='Library')return garmentLibrary(ctx)
   const panel=div('param-body')
   const visible=ctx.tab==='Clothing'?outfit:studio
@@ -189,8 +190,8 @@ export const overallSizes={
 export function partsPanel(ctx){
   if(ctx.sub==='Measure')return measurePanel(ctx)
   const area=ctx.tab,pose=ctx.sub==='Pose',kind=pose?'pose':'shape'
-  const surface=area==='Feet'&&!pose&&ctx.s.engine==='epic'
-  const hands=area==='Hands'&&!pose&&ctx.s.engine==='epic'
+  const surface=area==='Feet'&&!pose&&ctx.s.engine===ENGINE_EPIC
+  const hands=area==='Hands'&&!pose&&ctx.s.engine===ENGINE_EPIC
   const nail=hands?'Fingernail':'Toenail',plate=hands?'fingerPlate':'toePlate'
   const subset=digitControls.filter(x=>x.area===area&&(x.kind===kind||surface&&x.kind==='response'))
   const read=id=>ctx.s.digits[ctx.side==='right'?'right':'left']?.[id]??ctx.s.digits[id]??responseDefaults[id]??0
@@ -245,7 +246,7 @@ export function partsPanel(ctx){
     for(const {id} of subset)copyDigitValue(s.digits,to,s.digits,ctx.side,id)
   }),'FlipHorizontal2','secondary fill'))
   if(area==='Feet')top.append(liftButtons(ctx))
-  if(area==='Feet'&&ctx.s.engine==='epic')top.append(footTestsPanel(ctx))
+  if(area==='Feet'&&ctx.s.engine===ENGINE_EPIC)top.append(footTestsPanel(ctx))
   if(surface)top.append(footStudies(ctx))
   if(hands)top.append(handLibrary(ctx))
   if(pose){
@@ -338,7 +339,7 @@ function poseTools(ctx){
   const tools=div('pad stack',div('split',show,mirror))
   if(ctx.sub==='Skeleton')tools.append(button('Joint visibility',()=>ctx.preferences('overlays'),'Settings','link'))
   tools.append(info('Drag a dot to pose. Select a bone, then drag its ring to twist. Shift-drag to edit one side.'))
-  if(ctx.sub==='Skeleton'&&ctx.s.engine==='epic'&&ctx.model?.skin)tools.append(supportLocks(ctx))
+  if(ctx.sub==='Skeleton'&&ctx.s.engine===ENGINE_EPIC&&ctx.model?.skin)tools.append(supportLocks(ctx))
   return tools
 }
 function posturePanel(ctx){
@@ -371,7 +372,7 @@ function posturePanel(ctx){
 export function posePanel(ctx){
   if(ctx.sub==='Posture')return posturePanel(ctx)
   if(ctx.sub==='Motion')return ctx.motion.panel()
-  const s=ctx.s,epic=s.engine==='epic'
+  const s=ctx.s,epic=s.engine===ENGINE_EPIC
   const choices=poseLabels(s.engine)
   const panel=div('param-body',poseTools(ctx))
   if(ctx.sub==='Preview'){

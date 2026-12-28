@@ -1,3 +1,4 @@
+import {ENGINE_DAZ, ENGINE_EPIC, ENGINE_GENESIS, ENGINE_GLB} from '../legacy/engine-ids.js'
 import {setFaceIdentity} from './face-recipe.js'
 import {settings as groomSettings} from '../hair-studio/curves.js'
 import {bodyPreset,donorsFor} from './studio-presets.js'
@@ -23,7 +24,7 @@ import {glbFrame} from '../glb/solver.js'
 
 const clone=structuredClone
 const slots=['outer','bottom','head']
-const creatorSource=(file,s)=>s.engine==='epic'&&(file?.kind==='preset'||file?.kind==='archive'||
+const creatorSource=(file,s)=>s.engine===ENGINE_EPIC&&(file?.kind==='preset'||file?.kind==='archive'||
   file?.kind==='blend'||s.attachments?.body?.format==='creator-body'||s.layers?.length>0)
 const adapt=(body,file)=>file?{...body,evaluate:file.evaluate}:body
 const missingAthletic=import.meta.env?.HUMANOIT_PROFILE_ONLY?'This project uses the Athletic body source. Open it in its original editor to keep those edits.':'This project needs Athletic shape. Restore your licensed Athletic.body file in ~/Humanoit/PrivateAssets/Epic/BodySources/ and reload the editor.'
@@ -31,14 +32,14 @@ const engineData={}
 export async function engineFor(key,progress){
   if(!engineData[key])engineData[key]=(async()=>{
     const root=await getEngine(key,progress)
-    const [library,athletic]=key==='epic'
+    const [library,athletic]=key===ENGINE_EPIC
       ?await Promise.all([loadEpicPresets(root),loadAthleticBody(root)]):[null,null]
     return {root,library,athletic}
   })().catch(e=>{delete engineData[key];throw e})
   return engineData[key]
 }
 export function stateFor(id,engine,library,prev){
-  const entry=engine==='epic'&&id?.startsWith('ue:')?library.get(id):null
+  const entry=engine===ENGINE_EPIC&&id?.startsWith('ue:')?library.get(id):null
   const state=entry?nativeProject(entry,prev):project(id,engine)
   const body=bodyPreset(state.preset)
   if(entry){
@@ -91,7 +92,7 @@ export function bindRuntime(ctx){
     return result
   }
   async function identity(s,engine){
-    if(s.engine!=='epic')return null
+    if(s.engine!==ENGINE_EPIC)return null
     for(const kind of ['face','body']){
       const meta=s.attachments[kind]
       if(!meta)continue
@@ -115,7 +116,7 @@ export function bindRuntime(ctx){
       return {...file,id,name}
     })
     if(id.startsWith('ue:'))return asset(id,()=>engine.library.load(id))
-    if(id!=='neutral'&&!presetsFor('epic').includes(id))throw Error('Unknown blend source')
+    if(id!=='neutral'&&!presetsFor(ENGINE_EPIC).includes(id))throw Error('Unknown blend source')
     return asset(designKey(id,sourceRaw),()=>{
       const {raw,x,positions,joints,rotations}=engine.root.designRest(id,sourceRaw)
       // Generated designs have no archive scale, seam or residual edits.
@@ -143,7 +144,7 @@ export function bindRuntime(ctx){
   const weighted=(op,files)=>op.sources.map((r,k)=>({file:files[k],weight:r.weight}))
   async function planBlend(s=ctx.s){
     const e=ctx.runtime
-    if(s.engine!=='epic'||!s.layers?.length)return null
+    if(s.engine!==ENGINE_EPIC||!s.layers?.length)return null
     if(e.library.blendUnavailable)throw Error(e.library.blendUnavailable)
     if(s.layers.length>40)throw Error('Too many body blend layers')
     const source=ctx.file&&(!s.attachments.body||ctx.file.creatorState)?ctx.file:
@@ -218,14 +219,14 @@ export function bindRuntime(ctx){
   ctx.prepareBlend=prepareBlend
   ctx.openIdentity=async s=>{
     const engine=await engineFor(s.engine)
-    if(s.engine==='genesis'||s.engine==='daz'||s.engine==='glb'){
+    if(s.engine===ENGINE_GENESIS||s.engine===ENGINE_DAZ||s.engine===ENGINE_GLB){
       ctx.s=s;ctx.runtime=engine;ctx.library=null
       ctx.file=null;ctx.body=engine.root;ctx.fixed=false;ctx.layers=null
-      engine.root.character=s.engine==='genesis'?(s.genesis?.character||s.preset||'river'):s.engine==='daz'?(s.daz?.character||null):(s.glb?.character||null)
+      engine.root.character=s.engine===ENGINE_GENESIS?(s.genesis?.character||s.preset||'river'):s.engine===ENGINE_DAZ?(s.daz?.character||null):(s.glb?.character||null)
       return
     }
     // Check saved dependencies before replacing the active project or its blend plan.
-    if(s.engine==='epic'&&!engine.athletic&&((s.detail?.muscleDefinition&&!engine.root.definitionField)||
+    if(s.engine===ENGINE_EPIC&&!engine.athletic&&((s.detail?.muscleDefinition&&!engine.root.definitionField)||
       s.layers?.some(layer=>layer.sources?.some(row=>row.key===athleticKey))))throw Error(missingAthletic)
     if(engine.root.nativeOnly&&textureSlots.some(k=>s.attachments?.[k]&&!s.attachments[k].chart)){
       const {migrateTextureMaps}=await import('../character/migrate-paint.js')
@@ -240,9 +241,9 @@ export function bindRuntime(ctx){
     await prepareBlend(s)
   }
   ctx.fitIdentity=(follow=false,s=ctx.s,{inspectTeeth=false,bodyStateOnly=false,measurementPreview,posePreview,blendPreview}={})=>{
-    if(s.engine==='genesis')return genesisFrame(ctx.body||ctx.runtime?.root,s,ctx.stage?.figure)
-    if(s.engine==='daz')return dazFrame(ctx.body||ctx.runtime?.root,s,ctx.stage?.figure)
-    if(s.engine==='glb')return glbFrame(ctx.body||ctx.runtime?.root,s,ctx.stage?.figure)
+    if(s.engine===ENGINE_GENESIS)return genesisFrame(ctx.body||ctx.runtime?.root,s,ctx.stage?.figure)
+    if(s.engine===ENGINE_DAZ)return dazFrame(ctx.body||ctx.runtime?.root,s,ctx.stage?.figure)
+    if(s.engine===ENGINE_GLB)return glbFrame(ctx.body||ctx.runtime?.root,s,ctx.stage?.figure)
     const last=s.layers?.at(-1)
     const live=blendPreview&&ctx.layers&&!last?.pair&&(blendPreview.plan===ctx.layers||last?.sources.some(x=>x.weight>0))&&
       !bodyStateOnly&&!s.solved&&!Object.keys(s.targets).length
@@ -276,12 +277,12 @@ export function bindRuntime(ctx){
     return frame
   }
   ctx.rangeTable=()=>{
-    if(ctx.s.engine!=='epic')return []
+    if(ctx.s.engine!==ENGINE_EPIC)return []
     if(!ctx.activeFile)return ctx.body.native.ranges(ctx.s.ranges)
     return ctx.body.native.ranges({...ctx.s.ranges,scale:ctx.activeFile.scale||1,height:(ctx.model.creatorValues||ctx.model.values)[0],target:ctx.s.targets[0]})
   }
   ctx.restoreAssets=async()=>{
-    if(ctx.s.engine==='genesis'||ctx.s.engine==='daz'||ctx.s.engine==='glb')return
+    if(ctx.s.engine===ENGINE_GENESIS||ctx.s.engine===ENGINE_DAZ||ctx.s.engine===ENGINE_GLB)return
     await ctx.stage.figure.surface.overrides.restore(ctx.s.attachments,getAsset,ctx.stage.renderer.capabilities.maxTextureSize)
     const hair=ctx.stage.figure.studio,item=ctx.s.attachments.groom
     if(hair&&hair.assetId!==item?.id)hair.attach(item?.id,item?await getAsset(item.id):null)
@@ -308,10 +309,10 @@ export function bindRuntime(ctx){
     return {model,look,label:labelOf(id)}
   }
   ctx.importCreatorState=async(file,bytes,kind)=>{
-    const {root:b}=await engineFor('epic')
+    const {root:b}=await engineFor(ENGINE_EPIC)
     const {applyParts}=await import('./preset-parts.js')
     const id=await fingerprint(bytes),meta={id,name:file.name,format:'creator-'+kind}
-    const source=project('neutral'),previous=ctx.s.engine==='epic'?ctx.snapshot():project('neutral')
+    const source=project('neutral'),previous=ctx.s.engine===ENGINE_EPIC?ctx.snapshot():project('neutral')
     const face=kind==='face'
     const result=await asset(kind+'/'+id,()=>readIdentity(b,kind,bytes,meta))
     if(face){
@@ -329,11 +330,11 @@ export function bindRuntime(ctx){
     return {state,tab:face?'Face':'Body',message:result.name+' · '+count+(face?' landmarks':' pinned targets')}
   }
   ctx.importDNA=async(file,bytes,metadata)=>{
-    const {root:b,library}=await engineFor('epic')
+    const {root:b,library}=await engineFor(ENGINE_EPIC)
     const type=await dnaKind(bytes)
     const result=await asset(type+'/'+metadata.id,()=>readIdentity(b,type,bytes))
     if(type==='face'){
-      const state=ctx.s.engine==='epic'?ctx.snapshot():project('neutral')
+      const state=ctx.s.engine===ENGINE_EPIC?ctx.snapshot():project('neutral')
       state.head={...faceSettings(),...result.head}
       delete state.look.animeFace
       state.attachments.face=metadata

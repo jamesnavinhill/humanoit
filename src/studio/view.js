@@ -1,3 +1,4 @@
+import {ENGINE_DAZ, ENGINE_EPIC, ENGINE_GENESIS, ENGINE_GLB} from '../legacy/engine-ids.js'
 import * as T from 'three'
 import {clamp} from '../math/mesh.js'
 import {footwear} from './floor.js'
@@ -95,9 +96,9 @@ export function cameraTools(stage,host){
     const genesisAlias={head:'head','spine_04':'spine3',c_spine2:'spine3',pelvis:'hip',c_root:'hip',thigh_l:'l_thigh',l_upleg:'l_thigh',foot_l:'l_foot',hand_l:'l_hand',l_wrist:'l_hand'}
     const glbAlias={head:'head_091',l_eye:'lEye_0165',r_eye:'rEye_0166','spine_04':'chestLower_039',c_spine2:'chestLower_039',pelvis:'pelvis_04',c_root:'pelvis_04',thigh_l:'lThighBend_05',l_upleg:'lThighBend_05',foot_l:'lFoot_08',hand_l:'lHand_046',l_wrist:'lHand_046'}
     function jointIndex(name,alt){
-      if(body.engine==='epic')return joint(name)
-      if(body.engine==='glb'){const mapped=glbAlias[name]??name;const i=joint(mapped);return i>=0?i:joint(alt)}
-      if(body.engine==='genesis'||body.engine==='daz'){const mapped=genesisAlias[name]??name;const i=joint(mapped);return i>=0?i:joint(alt)}
+      if(body.engine===ENGINE_EPIC)return joint(name)
+      if(body.engine===ENGINE_GLB){const mapped=glbAlias[name]??name;const i=joint(mapped);return i>=0?i:joint(alt)}
+      if(body.engine===ENGINE_GENESIS||body.engine===ENGINE_DAZ){const mapped=genesisAlias[name]??name;const i=joint(mapped);return i>=0?i:joint(alt)}
       return joint(alt)
     }
     function target(name,alt,y=0){
@@ -108,19 +109,19 @@ export function cameraTools(stage,host){
     if(crop==='far'){
       const span=box.getSize(dir),radius=span.length()*.5
       size=Math.max(h+.5*radius,(width+.5*radius)/stage.camera.aspect)/pad
-    }else if(crop==='mouth'&&body.engine==='epic'){
+    }else if(crop==='mouth'&&body.engine===ENGINE_EPIC){
       v.setScalar(0)
       for(const id of [2909,2879])v.add(dir.fromArray(m.positions,id*3))
       v.multiplyScalar(.5);v.x=0;v.z+=.003
       size=Math.max(.077,.116/stage.camera.aspect)
-    }else if(crop==='eyes'&&body.engine==='epic'){
+    }else if(crop==='eyes'&&body.engine===ENGINE_EPIC){
       const ids=side==='left'?[4009,3896]:side==='right'?[938,825]:[4009,3896,938,825]
       v.setScalar(0)
       for(const id of ids)v.add(dir.fromArray(m.positions,id*3))
       v.multiplyScalar(1/ids.length);v.z+=.005
       size=side==='both'?Math.max(.066,.118/stage.camera.aspect):Math.max(.035,.045/stage.camera.aspect)
-    }else if(crop==='eyes'&&(body.engine==='genesis'||body.engine==='daz'||body.engine==='glb')){
-      const names=side==='left'?[body.engine==='glb'?'lEye_0165':'l_eye']:side==='right'?[body.engine==='glb'?'rEye_0166':'r_eye']:[body.engine==='glb'?'lEye_0165':'l_eye',body.engine==='glb'?'rEye_0166':'r_eye']
+    }else if(crop==='eyes'&&(body.engine===ENGINE_GENESIS||body.engine===ENGINE_DAZ||body.engine===ENGINE_GLB)){
+      const names=side==='left'?[body.engine===ENGINE_GLB?'lEye_0165':'l_eye']:side==='right'?[body.engine===ENGINE_GLB?'rEye_0166':'r_eye']:[body.engine===ENGINE_GLB?'lEye_0165':'l_eye',body.engine===ENGINE_GLB?'rEye_0166':'r_eye']
       v.setScalar(0);let count=0
       for(const name of names){const i=joint(name);if(i>=0){v.x+=m.joints[3*i];v.y+=m.joints[3*i+1];v.z+=m.joints[3*i+2];count++}}
       if(count)v.multiplyScalar(1/count)
@@ -148,7 +149,7 @@ export function cameraTools(stage,host){
       size=Math.max(v.y*2.47,.68/stage.camera.aspect)
     }else if(crop==='feet'||crop==='hands'||crop==='handPair'){
       const feet=crop==='feet',right=side==='right',includeBoth=side==='both'&&feet||crop==='handPair'
-      const genesis=body.engine==='genesis'||body.engine==='daz',glb=body.engine==='glb'
+      const genesis=body.engine===ENGINE_GENESIS||body.engine===ENGINE_DAZ,glb=body.engine===ENGINE_GLB
       const names=glb?(feet?/^(l|r)(Foot|Toe|SmallToe|BigToe|Metatarsals)/:/^(l|r)(Hand|Thumb|Index|Mid|Ring|Pinky|Carpal)/):genesis?(feet?/^(l_|r_)?(foot|toes|bigtoe|indextoe|middletoe|ringtoe|littletoe)\d*($|_)/:/^(l_|r_)?(hand|thumb|index|middle|ring|pinky)/):
         (feet?/^(foot|ball|bigtoe|indextoe|middletoe|ringtoe|littletoe)(_|$)/:/^(hand|thumb|index|middle|ring|pinky)(_|$)/)
       const area=new T.Box3(),p=new T.Vector3()
@@ -189,7 +190,7 @@ export function cameraTools(stage,host){
       size*=Math.max(1,.8/pad)
     }
     const distance=size/(2*Math.tan(stage.camera.fov*Math.PI/360))
-    if(angle==='surface'&&body.engine==='epic'&&crop==='hands'){
+    if(angle==='surface'&&body.engine===ENGINE_EPIC&&crop==='hands'){
       // Use the current metacarpal plane. A static front camera collapses
       // most of the fingers onto each other in the relaxed and studio poses.
       const sign=side==='right'?-1:1
@@ -199,7 +200,7 @@ export function cameraTools(stage,host){
         return move(v,distance,Math.atan2(normal.x,normal.z),Math.asin(clamp(normal.y,-.998,.998)),animated)
       }
     }
-    if(crop==='feet'&&body.engine==='epic'&&['dorsal','toes','profile'].includes(angle)){
+    if(crop==='feet'&&body.engine===ENGINE_EPIC&&['dorsal','toes','profile'].includes(angle)){
       // Use the foot's own heading even for a turned-out stance. Leave
       // room for the complete lift when switching views mid-gesture.
       const sign=side==='right'?-1:1,suffix=sign>0?'_l':'_r'
@@ -212,7 +213,7 @@ export function cameraTools(stage,host){
       const height=span*clamp(axis.length()/.145,.83,1.22)/Math.min(1,stage.camera.aspect/.78)
       return move(v,height/(2*Math.tan(stage.camera.fov*Math.PI/360)),Math.atan2(axis.x,axis.z)+sign*yaw,pitch,animated)
     }
-    if(angle==='surface'&&body.engine==='epic'&&crop==='feet'){
+    if(angle==='surface'&&body.engine===ENGINE_EPIC&&crop==='feet'){
       const sign=side==='right'?-1:1,suffix=sign>0?'_l':'_r'
       const forward=dir.fromArray(m.joints,joint('ball'+suffix)*3)
         .sub(new T.Vector3().fromArray(m.joints,joint('foot'+suffix)*3))

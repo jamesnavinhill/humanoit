@@ -1,3 +1,4 @@
+import {ENGINE_EPIC} from '../legacy/engine-ids.js'
 import {previewBody} from './preview-body.js'
 import {eyePreview} from '../portrait/eye-preview.js'
 import * as T from 'three'
@@ -30,7 +31,7 @@ export function portraitLighting(lights,look){
 
 export async function createViewport(host){
   const data=await readEpic()
-  data.engine='epic'
+  data.engine=ENGINE_EPIC
   const {anchor,triangles}=data
   const [head,surface,asian]=await Promise.all([loadHead(data),createSurface(data),previewBody(data)])
   // This welded preview has no texture tiles. Leave room for the

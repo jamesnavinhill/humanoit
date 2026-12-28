@@ -1,3 +1,4 @@
+import {ENGINE_EPIC} from '../../legacy/engine-ids.js'
 import {drawingDisplay} from './drawing-display.js'
 import {drawingBoard,drawingScopes} from '../reference-data.js'
 import {extent} from '../../math/mesh.js'
@@ -113,7 +114,7 @@ async function align(ctx,pairs,face,scope,onOutline,display,{temporaryPhotos,gua
           const crop=await detectHead(image,pair.item().flip,data).catch(()=>null)
           if(crop?.points)data.profile=crop
         }
-        if(!face&&pair.angle==='Side'&&['both','body','glutes'].includes(scope)&&ctx.body.engine==='epic'&&data.inside)
+        if(!face&&pair.angle==='Side'&&['both','body','glutes'].includes(scope)&&ctx.body.engine===ENGINE_EPIC&&data.inside)
           data.hip=hipCrop(image,pair.item().flip,data)
         const view=!data.error&&createView(ctx,pair,data,face,locked&&facial?'photo':scope)
         if(!view){skip.push(pair.angle+' · '+(data.error||'Too few visible points'));continue}
@@ -142,7 +143,7 @@ async function align(ctx,pairs,face,scope,onOutline,display,{temporaryPhotos,gua
         return fit
       }
       if(scope==='glutes'){
-        if(locked||ctx.fixed||ctx.body.engine!=='epic')return {error:'Choose an editable MetaHuman body.'}
+        if(locked||ctx.fixed||ctx.body.engine!==ENGINE_EPIC)return {error:'Choose an editable MetaHuman body.'}
         if(!views.some(v=>v.hipFrame))return {error:'Show an aligned side reference with the hips visible.'}
         const fit=await fitBody(ctx,state,views,['glutes'],progress)
         if(!fit.results.length)return {unchanged:'Glutes unchanged · No reliable improvement in the side profile.'}
@@ -259,7 +260,7 @@ async function align(ctx,pairs,face,scope,onOutline,display,{temporaryPhotos,gua
   if(changed.length||placementChanged)detail.push('Undo to restore')
   const message=[views.map(v=>v.angle).join(' + '),...detail,...skip].join(' · ')
   ctx.notify(message)
-  if(!face&&['body','both','glutes','pose'].includes(scope)&&ctx.body.engine==='epic'&&!locked&&!ctx.fixed)
+  if(!face&&['body','both','glutes','pose'].includes(scope)&&ctx.body.engine===ENGINE_EPIC&&!locked&&!ctx.fixed)
     onOutline?.(views,results,skip)
   return {...(temporaryPhotos&&{message}),views:views.map(v=>({angle:v.angle,marks:v.marks.length,sections:v.spans.length,contour:v.outline?.samples.length})),results}
 }

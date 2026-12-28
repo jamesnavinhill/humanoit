@@ -1,3 +1,4 @@
+import {ENGINE_EPIC} from '../legacy/engine-ids.js'
 import {characterRegions} from '../character/regions.js'
 import {readRuntime} from '../epic/package-reader.js'
 import {readIdentity} from '../epic/identity-files.js'
@@ -30,7 +31,7 @@ async function read(filename, { signal, directory } = {}) {
 
 function compatible(body) {
   check(
-    body?.engine === 'epic' &&
+    body?.engine === ENGINE_EPIC &&
       body.vertexCount === 54412 &&
       body.jointNames.length === 342 &&
       body.rawNames.length === 429,

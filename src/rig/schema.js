@@ -1,3 +1,4 @@
+import {ENGINE_EPIC} from '../legacy/engine-ids.js'
 // Version 1 stores two DNA files. Version 2 rebuilds the joint hierarchy
 // from the signed neutral shape and stores only optional fitted expressions.
 // Imported sources are independent of either rig and survive removal.
@@ -12,7 +13,7 @@ export function validateRig(s){
     if(rigSlots.some(k=>s.attachments[k]))throw Error('Unexpected generated rig attachment.')
     return
   }
-  if(s.engine!=='epic'||!isRigged(s)||!hex.test(s.rig.signature))throw Error('Unsupported local rig settings.')
+  if(s.engine!==ENGINE_EPIC||!isRigged(s)||!hex.test(s.rig.signature))throw Error('Unsupported local rig settings.')
   for(const k of rigSlots){
     const expected=k==='rigShapes'?s.rig.mode==='shapes':s.rig.version===1
     const item=s.attachments[k]

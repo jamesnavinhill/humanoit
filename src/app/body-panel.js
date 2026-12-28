@@ -1,3 +1,4 @@
+import {ENGINE_EPIC} from '../legacy/engine-ids.js'
 import {contourGroups} from '../epic/contour.js'
 import {proportions,editProportions} from '../epic/proportions.js'
 import {isRigged} from '../rig/modes.js'
@@ -126,7 +127,7 @@ function pinSet(ctx,ids,active){
   },'commit',{measure:true})
 }
 function param(ctx,c){
-  const k=c.id,epic=ctx.s.engine==='epic'
+  const k=c.id,epic=ctx.s.engine===ENGINE_EPIC
   const read=()=>ctx.s.targets[k]??(ctx.model.creatorValues||ctx.model.values)[k]
   const locked=()=>pinned(ctx.s,k)
   const factor=()=>c.metric?unitFactor[ctx.units]:1
@@ -194,7 +195,7 @@ function fatFit(ctx){
     info(creator?'Epic’s global fit can change skeletal proportions.':'Humanoit preserves the skeleton as volume changes.'))
 }
 export function bodyParams(ctx){
-  const epic=ctx.s.engine==='epic'
+  const epic=ctx.s.engine===ENGINE_EPIC
   const clear=button('Clear pins',()=>ctx.edit(s=>{for(const id in s.targets)if(pinned(s,id))delete s.targets[id]},'commit',{measure:true,resetFit:!ctx.s.ranges?.creatorFit}),'','link')
   const count=span('pin-count')
   const gear=pressed(tool('SlidersHorizontal','Body range tools',()=>{ctx.showRanges=!ctx.showRanges;ctx.panel(true)}),ctx.showRanges)
@@ -311,7 +312,7 @@ export function customBody(ctx){
   return panel
 }
 export function bodyBlend(ctx){
-  if(ctx.s.engine==='epic')return nativeBlendPanel(ctx)
+  if(ctx.s.engine===ENGINE_EPIC)return nativeBlendPanel(ctx)
   return div('pad stack',info('Momentum has no body presets to blend.'))
 }
 export function surveyPanel(ctx){

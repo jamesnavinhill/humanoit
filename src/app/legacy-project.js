@@ -1,3 +1,4 @@
+import {ENGINE_EPIC} from '../legacy/engine-ids.js'
 import {identityKey,rigSignature,validateRig} from '../rig/schema.js'
 import {referenceSlots} from './reference-data.js'
 
@@ -18,7 +19,7 @@ async function verifiedRig(doc){
 // A fitted rig is a snapshot of the user's actual character. Preserve its
 // sources after unlocking the rig. Never guess an identity from the label.
 export async function recoverSources(project,donor){
-  if(project.version!==3||project.engine!=='epic'||!retired(project.preset)||
+  if(project.version!==3||project.engine!==ENGINE_EPIC||!retired(project.preset)||
     donor.version!==3||donor.engine!==project.engine||donor.rig?.version!==1||
     project.attachments.body||project.attachments.face||
     project.scale!==donor.scale||project.parametric!==donor.parametric||
@@ -36,7 +37,7 @@ export async function recoverSources(project,donor){
 }
 
 export async function normalizeSavedProject(doc,library,normalize){
-  if(doc?.version!==3||doc.engine!=='epic')return normalize(doc,library)
+  if(doc?.version!==3||doc.engine!==ENGINE_EPIC)return normalize(doc,library)
   const retiredBody=retired(doc.preset)&&!library?.get(doc.preset)
   const legacyRig=doc.rig?.version===1&&(retiredBody||doc.preset==='petite')
   if(legacyRig){

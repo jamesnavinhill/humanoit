@@ -1,3 +1,4 @@
+import {ENGINE_MOMENTUM} from '../../legacy/engine-ids.js'
 import {loopback,hasConversion} from '../../character/compatibility.js'
 import {directLibrary} from '../../platform/library-cache.js'
 import {contentLibrary} from './content.js'
@@ -71,7 +72,7 @@ export function packagesPage(){
           return h('li','',h('details','',h('summary','',item.title+' · Optional'),
             info(item.use+' Place the nine verified PNGs in Addons/textiles under your private pack. The clothes also work without them.')))
         if(id==='genesis9')return genesisRow(item,missing)
-        return row(item.title,missing&&missing.length===0,['skin','athletic','momentum','stockings'].includes(id)?'Optional':'Missing')
+        return row(item.title,missing&&missing.length===0,['skin','athletic',ENGINE_MOMENTUM,'stockings'].includes(id)?'Optional':'Missing')
       }),...Object.entries(models).map(([id,item])=>row(item.title,data?.installed?.includes(id))))
       if(!web||currentCompanion()?.connected){
         if(web&&!currentCompanion().enabled('hair'))await currentCompanion().checkNative(signal,['hair'])

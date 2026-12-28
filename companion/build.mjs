@@ -71,7 +71,7 @@ const bundledSources=new Set([...entries,'services/anatomy-source.mjs','companio
   'src/automation/garment-import-protocol.js','src/automation/garment-bake-protocol.js',
   'src/automation/wizard-protocol.js','src/automation/groom-protocol.js','src/automation/outfit-protocol.js',
   'src/automation/tool-catalog.js','src/automation/hair-guidance.js','src/automation/design-protocol.js','src/hair-studio/design/schema.js',
-  'src/studio/preview-fields.js','src/automation/controls-protocol.js','src/automation/files-protocol.js','src/automation/fit-protocol.js','src/automation/headfit-protocol.js','src/platform/project-file.js',
+  'src/studio/preview-fields.js','src/automation/controls-protocol.js','src/automation/files-protocol.js','src/automation/fit-protocol.js','src/automation/headfit-protocol.js','src/platform/project-file.js','src/legacy/engine-ids.js',
   ...['dna','geometry','rig','archive'].map(name=>'services/character-body/'+name+'.mjs')])
 
 async function bundleMcp(stage){

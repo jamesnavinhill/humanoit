@@ -1,3 +1,4 @@
+import {ENGINE_EPIC} from '../legacy/engine-ids.js'
 import {attr,div,h,icon,span} from './ui.js'
 import {researchHair} from '../hair-studio/export-terms.js'
 import {preference} from './preferences.js'
@@ -6,7 +7,7 @@ const link=(title,href)=>attr(h('a','',title),{href,target:'_blank',rel:'noopene
 
 export function assetTerms(ctx){
   const {engine,look,wardrobe}=ctx.s
-  const epic=engine==='epic'
+  const epic=engine===ENGINE_EPIC
   const studio=ctx.stage.figure.studio
   const groom=look.hair==='studio'&&look.groom
   const portrait=researchHair(groom,studio?.asset,studio?.assetId)

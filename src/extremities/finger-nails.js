@@ -1,3 +1,4 @@
+import {ENGINE_EPIC} from '../legacy/engine-ids.js'
 import {previewSurfaceMesh} from '../clothing/preview-geometry.js'
 import * as T from 'three'
 import {controlsFor} from './controls.js'
@@ -167,7 +168,7 @@ export function createFingerNails({body,mesh,rest,restRotations=body.jointRotati
 
 export function syncFingerNails({body,mesh,m,look,geometry}){
   const digits=m.digits??{}
-  if(body.engine!=='epic'||look.shade==='wire'||!sides.some(s=>digits[s]?.fingerPlates??digits.fingerPlates)){
+  if(body.engine!==ENGINE_EPIC||look.shade==='wire'||!sides.some(s=>digits[s]?.fingerPlates??digits.fingerPlates)){
     disposeFingerNails(mesh)
     return
   }

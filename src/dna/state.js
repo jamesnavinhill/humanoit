@@ -1,3 +1,4 @@
+import {ENGINE_EPIC} from '../legacy/engine-ids.js'
 // The optional metadata only restores editor controls. Native geometry,
 // joints, UVs, normal vectors, skinning and behavior always come first.
 const field='forma.body.v1'
@@ -20,7 +21,7 @@ export function displayName(value){
   return String(value??'').replace(/[<>\x00-\x1f\x7f]/g,'').trim().slice(0,96)||'MetaHuman Body'
 }
 function projectState(b,s){
-  if(!record(s)||s.engine!=='epic'||s.version!==3||!(s.preset==='neutral'||Object.hasOwn(b.presets,s.preset)||nativeKey(s.preset)&&vector(s.sourceRaw,429,100))||!Object.hasOwn(b.poses,s.pose))return null
+  if(!record(s)||s.engine!==ENGINE_EPIC||s.version!==3||!(s.preset==='neutral'||Object.hasOwn(b.presets,s.preset)||nativeKey(s.preset)&&vector(s.sourceRaw,429,100))||!Object.hasOwn(b.poses,s.pose))return null
   if(!safeText(s.name)||typeof s.correctives!=='boolean'||typeof s.reference!=='boolean'||!finite(s.amount,100))return null
   if(s.prior!==null&&!vector(s.prior,b.fitter.fitter.D,100))return null
   if(!record(s.targets)||!Object.entries(s.targets).every(([k,v])=>/^\d{1,2}$/.test(k)&&+k<b.contours.length&&finite(v,500)))return null
