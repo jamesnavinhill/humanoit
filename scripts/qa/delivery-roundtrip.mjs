@@ -71,12 +71,12 @@ const summary = await page.evaluate(async () => {
 report.summary = summary
 console.log(JSON.stringify(summary.reports, null, 1))
 check('optimize.smaller', summary.reports.optimized.optimizedBytes < summary.reports.optimized.originalBytes * 0.5, summary.reports.optimized)
-check('optimize.meshes', summary.optimized.meshes === 1 && summary.optimized.joints === 65, summary.optimized)
-check('optimize.morphs-kept', summary.optimized.morphsPerMesh.length === 1 && summary.optimized.morphsPerMesh[0] === 735, summary.optimized.morphsPerMesh)
+check('optimize.meshes', summary.optimized.meshes === 5 && summary.optimized.joints === 65, summary.optimized)
+check('optimize.morphs-kept', summary.optimized.morphsPerMesh.length === 5 && summary.optimized.morphsPerMesh[0] === 735 && summary.optimized.morphsPerMesh.slice(1).every(n => n === 0), summary.optimized.morphsPerMesh)
 check('optimize.animations', summary.optimized.animations === 23, summary.optimized)
-check('optimize.strip-animations', summary.stripped.animations === 0 && summary.stripped.meshes === 1, summary.stripped)
-check('optimize.baked-no-targets', summary.baked.morphsPerMesh.every(n => n === 0) && summary.baked.meshes === 1, summary.baked)
-check('optimize.baked-jpeg-under-budget', summary.reports.jpeg.bytes <= 32 * 1048576 && summary.jpeg.meshes === 1 && summary.jpeg.morphsPerMesh.every(n => n === 0) && summary.jpeg.animations === 23, {bytes: summary.reports.jpeg.bytes, jpeg: summary.jpeg})
+check('optimize.strip-animations', summary.stripped.animations === 0 && summary.stripped.meshes === 5, summary.stripped)
+check('optimize.baked-no-targets', summary.baked.morphsPerMesh.every(n => n === 0) && summary.baked.meshes === 5, summary.baked)
+check('optimize.baked-jpeg-under-budget', summary.reports.jpeg.bytes <= 32 * 1048576 && summary.jpeg.meshes === 5 && summary.jpeg.morphsPerMesh.every(n => n === 0) && summary.jpeg.animations === 23, {bytes: summary.reports.jpeg.bytes, jpeg: summary.jpeg})
 const fatalErrors = errors.filter(e => !/Couldn't load texture/.test(e))
 report.errors = fatalErrors
 report.textureWarnings = errors.length - fatalErrors.length

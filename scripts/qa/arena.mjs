@@ -37,7 +37,7 @@ const curateDir = opt('curate', null)
 const curateList = String(opt('curate-files', [
   'neutral-full', 'shape-a-full', 'shape-b-full', 'head-neutral', 'face-shape-head', 'smile-head', 'talk-head', 'blink-head',
   'hands-rest', 'hands-curl', 'hands-grid', 'motion-idle-full', 'motion-walk-full', 'motion-turn-full', 'motion-gesture-full', 'motion-crouch-full', 'motion-clips-grid', 'rig-full',
-  'head-surprised', 'studio-look-full', 'studio-look-head', 'talk-utterance-head', 'ui-shape', 'ui-motion',
+  'head-surprised', 'studio-look-full', 'studio-look-head', 'hair-full', 'hair-head', 'garment-full', 'garment-threeQuarter', 'garment-head', 'garment-idle-full', 'garment-walk-full', 'garment-turn-full', 'talk-utterance-head', 'ui-shape', 'ui-motion',
 ].join(','))).split(',').filter(Boolean)
 const date = new Date().toISOString().slice(0, 10)
 const out = join(proofRoot, tag, date)
@@ -73,8 +73,8 @@ const manifest = {
   },
   study: {
     character: preset,
-    material: 'clay (untextured studio clay material, look.shade=clay)',
-    wardrobe: {hair: false, clothing: false, details: false},
+    material: 'clay (look.shade=clay) for the body plates; studio-look and wardrobe plates use look.shade=studio (lit surface, hair-card and jersey textures)',
+    wardrobe: {hair: 'Hair_GNM (mesh-2-hair cards fitted to the GNM head, skinned to head)', clothing: 'Cloth_Top + Cloth_Shorts (Clothing Atelier crop top and track shorts retargeted to the GNM skeleton)', details: true},
     layers: ['shape', 'expression', 'speech', 'alive', 'hands', 'motion'],
     scale,
     cameras: {full: [1536, 1024].map(v => Math.round(v * scale)), head: [1024, 1024].map(v => Math.round(v * scale)), hands: [1024, 768].map(v => Math.round(v * scale))},
@@ -91,6 +91,30 @@ async function hashDoc() { return page.evaluate(async () => { const a = window.a
 // --- 1. Library + rig humanoid map -----------------------------------------
 const initial = await snapshot()
 check('library.character', initial.character === preset && initial.figure.bones === 65 && initial.figure.morphs === 735 && initial.figure.clips === 23 && initial.variant === 'gnm-body', {...initial.figure, variant: initial.variant})
+const wardrobeState = await page.evaluate(async () => {
+  const a = window.arena
+  const f = a.stage().figure
+  const read = () => {
+    const out = {}
+    f.model.traverse(o => {
+      if (!o.isMesh || !/^(Hair|Cloth_)/.test(o.name || '')) return
+      out[o.name] = {visible: o.visible, materials: [o.material].flat().map(m => ({name: m?.name || '', map: !!m?.map, alphaTest: m?.alphaTest ?? 0}))}
+    })
+    return out
+  }
+  const shade0 = a.view.shade
+  a.setView({shade: 'studio', hair: false, clothing: false}); a.refresh()
+  const off = read()
+  a.setView({shade: 'studio', hair: true, clothing: true}); a.refresh()
+  const on = read()
+  a.setView({shade: shade0, hair: false, clothing: false}); a.refresh()
+  const r = a.record
+  return {off, on, record: {garments: (r.garments ?? []).map(g => ({id: g.id, object: g.object, materials: g.materials})), hair: r.hair ?? null, wardrobe: r.wardrobe ?? null}}
+})
+check('wardrobe.record', wardrobeState.record.garments.length === 2 && wardrobeState.record.garments[0].object === 'Cloth_Top' && wardrobeState.record.garments[1].object === 'Cloth_Shorts' && wardrobeState.record.hair?.object === 'Hair_GNM' && wardrobeState.record.wardrobe?.groom?.cards === 1314 && wardrobeState.record.wardrobe.garments.length === 2, {garments: wardrobeState.record.garments, hair: wardrobeState.record.hair})
+check('hair.present', wardrobeState.on.Hair_GNM?.visible === true && wardrobeState.off.Hair_GNM?.visible === false && wardrobeState.on.Hair_GNM.materials[0]?.map === true && wardrobeState.on.Hair_GNM.materials[0]?.alphaTest > 0 && wardrobeState.on.Hair_Scalp?.visible === true && wardrobeState.off.Hair_Scalp?.visible === false && wardrobeState.on.Hair_Scalp.materials[0]?.name === 'ScalpBase', {cards: wardrobeState.on.Hair_GNM, offCards: wardrobeState.off.Hair_GNM, scalp: wardrobeState.on.Hair_Scalp})
+check('garments.slots', wardrobeState.on.Cloth_Top?.visible === true && wardrobeState.on.Cloth_Shorts?.visible === true && wardrobeState.off.Cloth_Top?.visible === false && wardrobeState.off.Cloth_Shorts?.visible === false && wardrobeState.on.Cloth_Top.materials[0]?.name === 'Cloth_Top' && wardrobeState.on.Cloth_Top.materials[0]?.map === true && wardrobeState.on.Cloth_Shorts.materials[0]?.name === 'Cloth_Shorts' && wardrobeState.on.Cloth_Shorts.materials[0]?.map === true, {on: Object.keys(wardrobeState.on), off: Object.keys(wardrobeState.off)})
+check('wardrobe.clearance', (wardrobeState.record.wardrobe?.garments ?? []).length === 2 && wardrobeState.record.wardrobe.garments.every(g => g.clearanceMinMm >= 1.5 && g.insideVertexFraction === 0), wardrobeState.record.wardrobe?.garments)
 const joints = await page.evaluate(() => window.arena.stage().figure.jointNames)
 const rigResult = await page.evaluate(async bones => {
   const a = window.arena
@@ -237,8 +261,8 @@ if (!skipExport) {
   const json = JSON.parse(exported.jsonText)
   const gltf = inspectGltf(json)
   const viewsFit = (json.bufferViews || []).every(bv => (bv.byteOffset ?? 0) + (bv.byteLength ?? 0) <= exported.binLength)
-  check('export.glb', gltf.counts.meshes === 1 && gltf.counts.skins === 1 && gltf.skins.every(skin => skin.jointCount === 65) && gltf.counts.animations === 23 && gltf.counts.morphTargets === 735 && exported.declaredLength === exported.byteLength, {counts: gltf.counts, bytes: exported.byteLength})
-  check('export.integrity', viewsFit && gltf.totals.triangles === 74000 && gltf.asset.version === '2.0', {views: json.bufferViews?.length, triangles: gltf.totals.triangles, binLength: exported.binLength})
+  check('export.glb', gltf.counts.meshes === 5 && gltf.counts.skins >= 1 && gltf.skins.every(skin => skin.jointCount === 65) && gltf.counts.animations === 23 && gltf.counts.morphTargets === 735 && exported.declaredLength === exported.byteLength, {counts: gltf.counts, bytes: exported.byteLength})
+  check('export.integrity', viewsFit && gltf.totals.triangles === 316986 && gltf.asset.version === '2.0', {views: json.bufferViews?.length, triangles: gltf.totals.triangles, binLength: exported.binLength})
   // Morph edits survive: the clean GNM Body mesh carries all 735 targets and
   // the face identity edit (1.2) is present at its own targetNames index.
   const identityValue = exported.resolved.weights.GNM_Identity_body_005
@@ -292,7 +316,7 @@ const delivery = await page.evaluate(async () => {
 })
 check('delivery.optimize', delivery.optimizedBytes < delivery.rawBytes * 0.6 && delivery.optReport.sparseConverted > 100, {raw: delivery.rawBytes, optimized: delivery.optimizedBytes, pruned: delivery.optReport.prunedTargets, sparse: delivery.optReport.sparseConverted})
 check('delivery.baked', delivery.bakedBytes < delivery.optimizedBytes, {baked: delivery.bakedBytes, optimized: delivery.optimizedBytes})
-check('delivery.budget', delivery.report.withinBudget === true && delivery.report.bytes <= 32 * 1048576 && delivery.report.morphTargets === 0 && delivery.report.triangles === 74000, delivery.report)
+check('delivery.budget', delivery.report.withinBudget === true && delivery.report.bytes <= 32 * 1048576 && delivery.report.morphTargets === 0 && delivery.report.triangles === 316986, delivery.report)
 check('delivery.vrm', delivery.vrm.valid && delivery.vrm.humanoidCount === 54 && delivery.vrm.dropped.length === 0, delivery.vrm)
 check('delivery.otio', delivery.otioValid === true, null)
 check('delivery.spark', delivery.sparkValid === true && delivery.sparkClips >= 22, {clips: delivery.sparkClips})
@@ -510,7 +534,7 @@ await page.waitForTimeout(500)
 await page.evaluate(async () => {
   const a = window.arena
   a.freeze(0)
-  a.setView({motion: {clip: '', playing: false, time: 0}, shade: 'studio', hair: false, details: true, rigOverlay: false})
+  a.setView({motion: {clip: '', playing: false, time: 0}, shade: 'studio', hair: true, clothing: true, details: true, rigOverlay: false})
   await a.edit('character.shape.set', {reset: true}, {rerender: true})
   await a.edit('character.expression.set', {reset: true}, {rerender: true})
   await a.edit('character.pose.set', {fingers: 0}, {rerender: true})
@@ -524,6 +548,29 @@ await page.evaluate(async () => {
   a.refresh()
 })
 await canvasCapture('studio-look-head', {crop: 'head', width: 1024, height: 1024})
+
+// Wardrobe plates: mesh-2-hair groom (hair only) and Clothing Atelier garments (fit + motion).
+await page.evaluate(async () => {
+  const a = window.arena
+  a.freeze(0)
+  a.setView({motion: {clip: '', playing: false, time: 0}, shade: 'studio', hair: true, clothing: false, details: true, rigOverlay: false})
+  await a.edit('character.shape.set', {reset: true}, {rerender: true})
+  await a.edit('character.expression.set', {reset: true}, {rerender: true})
+  await a.edit('character.pose.set', {fingers: 0, toes: 0}, {rerender: true})
+  a.refresh()
+})
+await canvasCapture('hair-full', {crop: 'full', angle: 'threeQuarter', width: 1536, height: 1024})
+await canvasCapture('hair-head', {crop: 'head', angle: 'threeQuarter', width: 1024, height: 1024})
+await page.evaluate(() => { const a = window.arena; a.setView({hair: true, clothing: true}); a.refresh() })
+await canvasCapture('garment-full', {crop: 'full', angle: 'front', width: 1536, height: 1024})
+await canvasCapture('garment-threeQuarter', {crop: 'full', angle: 'threeQuarter', width: 1536, height: 1024})
+await canvasCapture('garment-head', {crop: 'head', angle: 'front', width: 1024, height: 1024})
+const wardrobeClips = [['garment-idle-full', 'kimodo_idle_breathing', 2.6], ['garment-walk-full', 'kimodo_walk_forward', 0.4], ['garment-turn-full', 'mb_stand_walk_turn_stop', 1.2]]
+for (const [name, clip, time] of wardrobeClips) {
+  await page.evaluate(([clip, time]) => { const a = window.arena; a.setView({hair: true, clothing: true, shade: 'studio'}); a.freeze(0); a.selectClip(clip); a.freeze(time); a.refresh(); a.playClip(false); a.refresh() }, [clip, time])
+  await canvasCapture(name, {crop: 'full', angle: 'threeQuarter', width: 1536, height: 1024})
+  await page.evaluate(() => { const a = window.arena; a.setView({motion: {clip: '', playing: false, time: 0}, shade: 'clay', hair: false, clothing: false}); a.refresh() })
+}
 if (utteranceDir) {
   const {readFile} = await import('node:fs/promises')
   const asset = JSON.parse(await readFile(join(utteranceDir, 'af_sarah.utterance.json'), 'utf8'))
