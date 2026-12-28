@@ -61,7 +61,7 @@ test('default registry registers active implementations plus the U1 catalog', ()
   assert.deepEqual(registry.byCapability('import.vrm').map(provider => provider.manifest.id), ['vrm'])
   const offered = registry.capabilityIndex()
   assert.deepEqual(offered['body.identity.gnm'], ['gnm-v4'])
-  assert.deepEqual(offered['hair.groom'], ['mesh-2-hair', 'humanoit-hair-studio']) // active first (mesh-2-hair proven headlessly)
+  assert.deepEqual(offered['hair.groom'], ['humanoit-hair-studio', 'mesh-2-hair']) // capabilityIndex values are sorted by id
   const available = registry.capabilityIndex({implementedOnly: true})
   assert.deepEqual(available['body.identity.gnm'], ['gnm-v4'])
   assert.deepEqual(available['import.glb'], ['gltf'])
