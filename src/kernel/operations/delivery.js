@@ -56,16 +56,19 @@ export function createDeliveryOperations() {
         const loss = []
         if (gltf.counts.morphTargets > 100) loss.push('Morph-heavy delivery: ' + gltf.counts.morphTargets + ' distinct morph targets across ' + gltf.counts.meshes + ' meshes; use the optimized/baked variants for size.')
         if (gltf.extensionsUsed.length === 0) loss.push('No VRM extension; use character.delivery.vrm for avatar delivery.')
-        const report = lossReport({profile: 'glb', bytes: args.byteLength, budgetBytes: args.budgetMb * 1048576, loss})
+        const overBudget = args.byteLength > args.budgetMb * 1048576
+        const notes = [...loss]
+        if (overBudget) notes.push('Over budget: ' + mb.toFixed(1) + ' MB > ' + args.budgetMb + ' MB.')
+        lossReport({operation: 'character.delivery.report', provider: document.body.provider ?? 'gltf', notes})
         return {
           profile: 'glb',
           bytes: args.byteLength,
           mb: Math.round(mb * 10) / 10,
-          withinBudget: args.byteLength <= args.budgetMb * 1048576,
+          withinBudget: !overBudget,
           counts: gltf.counts,
           triangles: gltf.totals.triangles,
           morphTargets: gltf.counts.morphTargets,
-          loss: report.loss,
+          loss: notes,
           provenance: {character: document.id, access: document.access, provider: document.body.provider ?? null},
         }
       },

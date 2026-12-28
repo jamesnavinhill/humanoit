@@ -7,7 +7,7 @@ import {mkdir, writeFile} from 'node:fs/promises'
 import {join, resolve} from 'node:path'
 import {chromium} from 'playwright-core'
 
-const preset = process.argv.includes('--preset') ? process.argv[process.argv.indexOf('--preset') + 1] : 'base_female_1k_gnm'
+const preset = process.argv.includes('--preset') ? process.argv[process.argv.indexOf('--preset') + 1] : 'gnm_body_v4_clean'
 const outDir = resolve(process.argv.includes('--out') ? process.argv[process.argv.indexOf('--out') + 1] : join(process.env.HUMANOIT_PROOF_ROOT || 'C:\\Users\\james\\Humanoit\\PrivateAssets\\Proof', 'delivery-roundtrip'))
 await mkdir(outDir, {recursive: true})
 const browser = await chromium.launch({channel: 'chrome', headless: true})
@@ -38,8 +38,9 @@ const summary = await page.evaluate(async () => {
   const {optimizeGlbBytes} = await import('/src/kernel/standards/gltf-optimize.js')
   const optimized = optimizeGlbBytes(window.__rawGlb, {})
   const stripped = optimizeGlbBytes(window.__rawGlb, {stripAnimations: true})
-  const baked = optimizeGlbBytes(window.__rawGlb, {bakeMorphs: {weights: {GNM_Identity_head_000: 1.5, Body_height: 0.3}}})
-  const bakedJpeg = await window.arena.stage().figure.exportRiggedGlb({optimize: true, bake: {weights: {GNM_Identity_head_000: 1.5, Body_height: 0.3}}, imageQuality: 0.85})
+  const {GNM_BODY_BASELINE_MORPHS} = await import('/src/kernel/standards/gnm.js')
+  const baked = optimizeGlbBytes(window.__rawGlb, {bakeMorphs: {weights: GNM_BODY_BASELINE_MORPHS}})
+  const bakedJpeg = await window.arena.stage().figure.exportRiggedGlb({optimize: true, bake: {weights: GNM_BODY_BASELINE_MORPHS}, imageQuality: 0.85})
   const load = async bytes => {
     const gltf = await window.arena.parseGlbBytes(bytes)
     const meshes = []
@@ -71,12 +72,12 @@ const summary = await page.evaluate(async () => {
 report.summary = summary
 console.log(JSON.stringify(summary.reports, null, 1))
 check('optimize.smaller', summary.reports.optimized.optimizedBytes < summary.reports.optimized.originalBytes * 0.5, summary.reports.optimized)
-check('optimize.meshes', summary.optimized.meshes === 23 && summary.optimized.joints === 188, summary.optimized)
-check('optimize.morphs-kept', summary.optimized.morphsPerMesh.some(n => n > 100) && summary.optimized.morphsPerMesh.some(n => n <= 48), summary.optimized.morphsPerMesh)
-check('optimize.animations', summary.optimized.animations === 27, summary.optimized)
-check('optimize.strip-animations', summary.stripped.animations === 0 && summary.stripped.meshes === 23, summary.stripped)
-check('optimize.baked-no-targets', summary.baked.morphsPerMesh.every(n => n === 0) && summary.baked.meshes === 23, summary.baked)
-check('optimize.baked-jpeg-under-budget', summary.reports.jpeg.bytes <= 32 * 1048576 && summary.jpeg.meshes === 23 && summary.jpeg.morphsPerMesh.every(n => n === 0), {bytes: summary.reports.jpeg.bytes, jpeg: summary.jpeg})
+check('optimize.meshes', summary.optimized.meshes === 1 && summary.optimized.joints === 65, summary.optimized)
+check('optimize.morphs-kept', summary.optimized.morphsPerMesh.length === 1 && summary.optimized.morphsPerMesh[0] === 735, summary.optimized.morphsPerMesh)
+check('optimize.animations', summary.optimized.animations === 23, summary.optimized)
+check('optimize.strip-animations', summary.stripped.animations === 0 && summary.stripped.meshes === 1, summary.stripped)
+check('optimize.baked-no-targets', summary.baked.morphsPerMesh.every(n => n === 0) && summary.baked.meshes === 1, summary.baked)
+check('optimize.baked-jpeg-under-budget', summary.reports.jpeg.bytes <= 32 * 1048576 && summary.jpeg.meshes === 1 && summary.jpeg.morphsPerMesh.every(n => n === 0) && summary.jpeg.animations === 23, {bytes: summary.reports.jpeg.bytes, jpeg: summary.jpeg})
 const fatalErrors = errors.filter(e => !/Couldn't load texture/.test(e))
 report.errors = fatalErrors
 report.textureWarnings = errors.length - fatalErrors.length

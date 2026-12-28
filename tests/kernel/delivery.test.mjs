@@ -163,6 +163,21 @@ test('VRM exporter binds GNM Body PCA presets for the gnm-body variant', async (
   assert.deepEqual(dropped.sort(), ['blink', 'blinkLeft', 'blinkRight'])
 })
 
+test('delivery report returns budget, counts and loss notes', async () => {
+  const {createDefaultOperationRegistry} = await import('../../src/kernel/index.js')
+  const registry = createDefaultOperationRegistry()
+  const document = createCharacterDocument({id: 'delivery-test', name: 'Delivery Test'})
+  const gltf = {asset: {version: '2.0'}, nodes: [{name: 'hips'}, {name: 'head', mesh: 0}], meshes: [{name: 'Body', primitives: [{attributes: {POSITION: 0}}]}], accessors: [{componentType: 5126, count: 4, type: 'VEC3'}], bufferViews: [{buffer: 0, byteLength: 48}], buffers: [{byteLength: 48}]}
+  const within = await registry.call('character.delivery.report', {document, gltf, byteLength: 12 * 1048576, budgetMb: 32}, {})
+  assert.equal(within.withinBudget, true)
+  assert.equal(within.profile, 'glb')
+  assert.equal(within.provenance.character, 'delivery-test')
+  assert.ok(within.loss.some(note => /No VRM extension/.test(note)))
+  const over = await registry.call('character.delivery.report', {document, gltf, byteLength: 40 * 1048576, budgetMb: 32}, {})
+  assert.equal(over.withinBudget, false)
+  assert.ok(over.loss.some(note => /Over budget/.test(note)))
+})
+
 test('VRM exporter injects humanoid and preset expression binds', () => {
   const json = {
     asset: {version: '2.0'}, scene: 0, scenes: [{nodes: [0]}],

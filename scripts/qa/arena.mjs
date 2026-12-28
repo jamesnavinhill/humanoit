@@ -200,7 +200,7 @@ await page.evaluate(() => window.arena.seekClip(0.5))
 check('motion.seek', Math.abs((await snapshot()).clipTime - 0.5) < 0.02, (await snapshot()).clipTime)
 const oneShot = await page.evaluate(() => { const c = window.arena.record.clips.filter(c => !c.loop && c.duration > 1).sort((a, b) => a.duration - b.duration)[0]; return c || window.arena.record.clips[0] })
 await page.evaluate(m => { const a = window.arena; a.freeze(0); a.setView({motion: {loop: false}}); a.selectClip(m.name); a.seekClip(m.duration - 0.3); a.playClip(true); a.freeze(0.4); a.refresh() }, oneShot)
-await page.waitForTimeout(150)
+await page.waitForFunction(() => window.arena.snapshot().motion.playing === false, null, {timeout: 15000}).catch(() => null)
 const finished = await snapshot()
 check('motion.nonloop-finish', finished.motion.playing === false && Math.abs(finished.clipTime - oneShot.duration) < 0.05, {time: finished.clipTime, playing: finished.motion.playing, clip: oneShot.name, duration: oneShot.duration})
 await page.evaluate(() => { const a = window.arena; a.freeze(0); a.setView({motion: {loop: true, clip: '', playing: false, time: 0}}); a.refresh() })
@@ -266,7 +266,11 @@ const delivery = await page.evaluate(async () => {
   const {optimizeGlbBytes} = await import('/src/kernel/standards/gltf-optimize.js')
   const raw = await a.stage().figure.exportRiggedGlb()
   const opt = optimizeGlbBytes(raw, {})
-  const baked = optimizeGlbBytes(raw, {bakeMorphs: {weights: {GNM_Identity_body_005: 1.5}}})
+  const {GNM_BODY_BASELINE_MORPHS} = await import('/src/kernel/standards/gnm.js')
+  const baked = optimizeGlbBytes(raw, {bakeMorphs: {weights: GNM_BODY_BASELINE_MORPHS}})
+  const bakedView = new DataView(baked.bytes.buffer, baked.bytes.byteOffset, baked.bytes.byteLength)
+  const bakedJson = JSON.parse(new TextDecoder().decode(new Uint8Array(baked.bytes.buffer, baked.bytes.byteOffset + 20, bakedView.getUint32(12, true))))
+  const deliveryReport = await a.operations.call('character.delivery.report', {document: a.document, gltf: bakedJson, byteLength: baked.bytes.byteLength, budgetMb: 32})
   const view = new DataView(raw)
   const jsonLength = view.getUint32(12, true)
   const json = JSON.parse(new TextDecoder().decode(new Uint8Array(raw, 20, jsonLength)))
@@ -279,6 +283,7 @@ const delivery = await page.evaluate(async () => {
     optimizedBytes: opt.bytes.byteLength,
     bakedBytes: baked.bytes.byteLength,
     optReport: opt.report,
+    report: {withinBudget: deliveryReport.withinBudget, bytes: deliveryReport.bytes, mb: deliveryReport.mb, morphTargets: deliveryReport.morphTargets, triangles: deliveryReport.triangles, loss: deliveryReport.loss},
     vrm: {humanoidCount: vrm.humanoidCount, missing: vrm.missingBones, dropped: vrm.droppedExpressions, valid: vrm.valid},
     otioValid: otio.valid,
     sparkValid: spark.valid, sparkClips: spark.manifest.clips.length,
@@ -287,6 +292,7 @@ const delivery = await page.evaluate(async () => {
 })
 check('delivery.optimize', delivery.optimizedBytes < delivery.rawBytes * 0.6 && delivery.optReport.sparseConverted > 100, {raw: delivery.rawBytes, optimized: delivery.optimizedBytes, pruned: delivery.optReport.prunedTargets, sparse: delivery.optReport.sparseConverted})
 check('delivery.baked', delivery.bakedBytes < delivery.optimizedBytes, {baked: delivery.bakedBytes, optimized: delivery.optimizedBytes})
+check('delivery.budget', delivery.report.withinBudget === true && delivery.report.bytes <= 32 * 1048576 && delivery.report.morphTargets === 0 && delivery.report.triangles === 74000, delivery.report)
 check('delivery.vrm', delivery.vrm.valid && delivery.vrm.humanoidCount === 54 && delivery.vrm.dropped.length === 0, delivery.vrm)
 check('delivery.otio', delivery.otioValid === true, null)
 check('delivery.spark', delivery.sparkValid === true && delivery.sparkClips >= 22, {clips: delivery.sparkClips})
