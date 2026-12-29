@@ -1,4 +1,3 @@
-import {ENGINE_GLB} from '../legacy/engine-ids.js'
 // Character Lab (arena): a clean, capability-driven control surface over the
 // Character Kernel document and the Local GLB stage. Layers follow the build
 // order: Shape -> Expression -> Speech -> Alive -> Hands -> Motion.
@@ -99,7 +98,7 @@ function loadDocument() {
   return createDocumentForRecord(glbCharacter(characterId))
 }
 
-await getEngine(ENGINE_GLB)
+await getEngine('glb')
 const root = document.getElementById('arena')
 root.innerHTML = ''
 const stageHost = el('div', {id: 'stage', class: 'canvas-host arena-stage'})

@@ -1,4 +1,3 @@
-import {ENGINE_EPIC} from '../legacy/engine-ids.js'
 // Offline body DNA assembly. All skin, pose and shape data are
 // generated locally from the matching body rig. No upload or native bridge.
 import {projectedState} from '../epic/projection.js'
@@ -32,7 +31,7 @@ export async function sniffDNA(file){
 }
 
 function requireBody(b){
-  requireDNA(b?.engine===ENGINE_EPIC&&b.vertexCount===54412&&b.jointNames?.length===342&&b.parents?.[0]===-1,
+  requireDNA(b?.engine==='epic'&&b.vertexCount===54412&&b.jointNames?.length===342&&b.parents?.[0]===-1,
     'Open the MetaHuman body editor to use DNA files.')
 }
 export async function exportBodyDNA(b,m,{variant='combined',name,state,includeMetadata=true}={}){

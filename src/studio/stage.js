@@ -1,4 +1,3 @@
-import {ENGINE_DAZ, ENGINE_EPIC, ENGINE_GENESIS, ENGINE_GLB} from '../legacy/engine-ids.js'
 import {resolvePipeline} from './preview-pipelines.js'
 import {previewMaterials} from './preview-materials.js'
 import {tearDetail} from '../clothing/tear-render.js'
@@ -71,9 +70,9 @@ export function syncComparisonPipeline(reference,appearance,pipeline){
 }
 
 export async function createStage(host,body,{panOnDrag=false}={}){
-  if(body.engine===ENGINE_GENESIS)return (await import('../genesis/stage.js')).createGenesisStage(host,body,{panOnDrag})
-  if(body.engine===ENGINE_DAZ)return (await import('../daz/stage.js')).createDazStage(host,body,{panOnDrag})
-  if(body.engine===ENGINE_GLB)return (await import('../glb/stage.js')).createGlbStage(host,body,{panOnDrag})
+  if(body.engine==='genesis')return (await import('../genesis/stage.js')).createGenesisStage(host,body,{panOnDrag})
+  if(body.engine==='daz')return (await import('../daz/stage.js')).createDazStage(host,body,{panOnDrag})
+  if(body.engine==='glb')return (await import('../glb/stage.js')).createGlbStage(host,body,{panOnDrag})
   const scene=new T.Scene()
   let camera=new T.PerspectiveCamera(20,1,.012,80)
   const renderer=new T.WebGLRenderer({antialias:true,alpha:true,powerPreference:'high-performance',preserveDrawingBuffer:true})
@@ -327,7 +326,7 @@ export async function createStage(host,body,{panOnDrag=false}={}){
     other.surface.keyDisk.update(keyDiskScale(light.activeKey,appearance?.keyDiameter),light.activeKey)
     const shadow=createFloor(renderer,scene)
     const topology=createWire(body,other.mesh)
-    const next={figure:other,model,look,floor:shadow,wire:topology,caption,stature:model.values[body.engine===ENGINE_EPIC?0:'height']}
+    const next={figure:other,model,look,floor:shadow,wire:topology,caption,stature:model.values[body.engine==='epic'?0:'height']}
     syncComparisonPipeline(next,appearance??look,pipeline??resolvePipeline(look,pipelineDraft))
     shadow.refresh(other.geometry)
     shadow.surface.uniforms.deep.value=floor.surface.uniforms.deep.value

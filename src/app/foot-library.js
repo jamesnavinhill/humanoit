@@ -1,4 +1,3 @@
-import {ENGINE_EPIC} from '../legacy/engine-ids.js'
 import {stateFor} from './runtime.js'
 import {button} from './ui.js'
 import {loadFootProfile,currentFootProfile,footsieStudy} from './footsie-profile.js'
@@ -14,7 +13,7 @@ export function footLibrary(ctx){
     list:listFeet,save:saveFeet,rename:renameFeet,remove:deleteFeet
   })
   const open=()=>ctx.task('Opening Footsie 2…',async()=>{
-    const state=await footsieStudy(stateFor('neutral',ENGINE_EPIC,ctx.library))
+    const state=await footsieStudy(stateFor('neutral','epic',ctx.library))
     return ctx.replace(state,{newProject:true,tab:'Feet',sub:'Shape'})
   }).then(changed=>{
     if(!changed)return

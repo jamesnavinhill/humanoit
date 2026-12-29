@@ -1,4 +1,3 @@
-import {ENGINE_DAZ, ENGINE_EPIC, ENGINE_GENESIS, ENGINE_GLB} from '../legacy/engine-ids.js'
 import {web} from '../platform/host.js'
 import {validHairstyle,hairstyleBytes} from '../platform/hairstyles.js'
 import {presetPreview} from '../epic/package-reader.js'
@@ -82,14 +81,14 @@ import {dazFileUrl} from '../daz/assets.js'
 import {dazCharacter} from '../daz/library.js'
 import {glbFileUrl} from '../glb/assets.js'
 import {glbCharacter} from '../glb/library.js'
-export const presetThumbnail=(id,engine)=>engine===ENGINE_EPIC?
-  bodyPreset(id)?.thumb??(id==='asian'?migratedURL('petite.jpg'):null)??presetPreview('epic-'+id):engine===ENGINE_GENESIS?
-    genesisFileUrl('thumbs/'+id+'.png'):engine===ENGINE_DAZ?
-    (dazCharacter(id)?.thumb?dazFileUrl(id,'thumb.png'):null):engine===ENGINE_GLB?
+export const presetThumbnail=(id,engine)=>engine==='epic'?
+  bodyPreset(id)?.thumb??(id==='asian'?migratedURL('petite.jpg'):null)??presetPreview('epic-'+id):engine==='genesis'?
+    genesisFileUrl('thumbs/'+id+'.png'):engine==='daz'?
+    (dazCharacter(id)?.thumb?dazFileUrl(id,'thumb.png'):null):engine==='glb'?
     (glbCharacter(id)?.thumb?glbFileUrl(id,'thumb.png'):null):'./thumbs/'+engine+'-'+id+'.jpg'
 const templates=()=>Object.keys(engines).flatMap(engine=>presetsFor(engine).map(preset=>({
   engine,preset,name:presetLabel(preset),thumb:presetThumbnail(preset,engine),
-  path:engines[engine]+(engine===ENGINE_EPIC?' · Full character':' · Body and pose')
+  path:engines[engine]+(engine==='epic'?' · Full character':' · Body and pose')
 })))
 export async function catalog(source='recent'){
   if(source==='templates')return templates()

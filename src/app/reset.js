@@ -1,4 +1,3 @@
-import {ENGINE_DAZ, ENGINE_GENESIS, ENGINE_GLB} from '../legacy/engine-ids.js'
 import {creatorOn,skinFor} from '../skin/creator.js'
 import {eyeKeys} from '../portrait/eye-settings.js'
 import {appearanceControls} from '../portrait/complexion.js'
@@ -52,9 +51,9 @@ const sizes={Hands:['hands'],Feet:['length','feet','instep','ankles']}
 // Work on a fresh snapshot. Neither the saved project nor another tab's
 // attachments should change when resetting an inspector.
 export function restoreTab(s,base,tab,sub,head){
-  if(s.engine===ENGINE_GENESIS)return resetGenesisPart(s,base,tab,sub)
-  if(s.engine===ENGINE_DAZ)return resetDazPart(s,base,tab)
-  if(s.engine===ENGINE_GLB)return resetGlbPart(s,base,tab,sub)
+  if(s.engine==='genesis')return resetGenesisPart(s,base,tab,sub)
+  if(s.engine==='daz')return resetDazPart(s,base,tab)
+  if(s.engine==='glb')return resetGlbPart(s,base,tab,sub)
   if(tab==='Body'){
     // An automatic target can have the same numeric value as an artist pin.
     // Restore its provenance too, including the absence of estimates in older saves.

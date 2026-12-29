@@ -1,4 +1,3 @@
-import {ENGINE_EPIC} from '../legacy/engine-ids.js'
 // Ctrl + Shift. Prepare the
 // source bodies off the active layer stack. A release that races a load
 // is remembered and results in just one undoable operation when ready.
@@ -7,7 +6,7 @@ import {isRigged} from '../rig/schema.js'
 import {labelOf} from './storage.js'
 import {button} from './ui.js'
 const clone=structuredClone
-export const canPair=(ctx,keys)=>ctx.s.engine===ENGINE_EPIC&&!ctx.fixed&&!isRigged(ctx.s)&&keys?.length>0&&
+export const canPair=(ctx,keys)=>ctx.s.engine==='epic'&&!ctx.fixed&&!isRigged(ctx.s)&&keys?.length>0&&
   keys.length<=3&&keys.every(id=>ctx.library.get(id)?.kind==='preset'&&ctx.body.head?.nativePresets[id])
 // A region can blend back toward the original design after body edits.
 export const defaultKeys=ctx=>(ctx.blendChoices?.()??ctx.presetChoices()).map(([key])=>key).slice(0,3)

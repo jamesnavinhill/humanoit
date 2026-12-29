@@ -1,4 +1,3 @@
-import {ENGINE_EPIC} from '../legacy/engine-ids.js'
 import {Euler,Quaternion,Vector3} from 'three'
 
 const deg=180/Math.PI
@@ -163,7 +162,7 @@ function limb(ctx,names,id,normal,view){
   const [a,b,c]=ids.map(i=>new Vector3().fromArray(ctx.model.joints,3*i))
   const upper=b.sub(a),span=c.sub(a),lower=span.clone().sub(upper)
   const u=upper.length(),l=lower.length()
-  const sign=ctx.s.engine===ENGINE_EPIC?1:-1
+  const sign=ctx.s.engine==='epic'?1:-1
   const leg=/thigh|upleg/.test(names[0])
   const hinge=unitZ.clone().applyQuaternion(knee.world).multiplyScalar(sign)
   const pole=hinge.clone().cross(upper).normalize()

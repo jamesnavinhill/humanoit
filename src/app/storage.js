@@ -1,4 +1,3 @@
-import {ENGINE_DAZ, ENGINE_EPIC, ENGINE_GENESIS, ENGINE_GLB, ENGINE_MOMENTUM} from '../legacy/engine-ids.js'
 import {checkPipelines,isFillPipeline} from '../studio/preview-pipelines.js'
 import {checkContour} from '../epic/contour.js'
 import {checkProportions} from '../epic/proportions.js'
@@ -79,7 +78,7 @@ export function nativeProject(entry,previous){
   s.pose=previous?.pose&&Object.hasOwn(poses,previous.pose)?previous.pose:'a'
   s.head.preset=entry.faceId||'neutral'
   const f=(entry.values[28]||0)>0
-  s.look={...lookFor('neutral',ENGINE_EPIC),...(f?{skin:'#e3b098',top:'#937782',shorts:'#594652',hairColor:'#61372b'}:
+  s.look={...lookFor('neutral','epic'),...(f?{skin:'#e3b098',top:'#937782',shorts:'#594652',hairColor:'#61372b'}:
     {skin:'#ecb99a',top:'#6e747d',shorts:'#41424c',hairColor:'#5f4132'})}
   if(entry.look)Object.assign(s.look,entry.look)
   const features=namedFeatures(entry.id)
@@ -131,30 +130,30 @@ export function normalizeProject(input,library){
   }
   const source=safe(ordinary)
   if(plain(source.look))Object.assign(source.look,maps)
-  const engine=source.engine===ENGINE_MOMENTUM?ENGINE_MOMENTUM:source.engine===ENGINE_GENESIS?ENGINE_GENESIS:source.engine===ENGINE_DAZ?ENGINE_DAZ:source.engine===ENGINE_GLB?ENGINE_GLB:ENGINE_EPIC
-  const key=engine===ENGINE_EPIC&&source.version===3&&source.preset==='petite'?'asian':source.preset||'neutral'
-  const native=engine===ENGINE_EPIC&&okKey(key)?library?.get(key):null
+  const engine=source.engine==='momentum'?'momentum':source.engine==='genesis'?'genesis':source.engine==='daz'?'daz':source.engine==='glb'?'glb':'epic'
+  const key=engine==='epic'&&source.version===3&&source.preset==='petite'?'asian':source.preset||'neutral'
+  const native=engine==='epic'&&okKey(key)?library?.get(key):null
   if(!native&&key!=='neutral'&&!presetsFor(engine).includes(key))throw Error('This project references an unavailable preset')
   const base=native?nativeProject(native):project(key,engine)
   const s={...base}
   if(faceLibrary!=null){
-    if(engine!==ENGINE_EPIC||!Array.isArray(faceLibrary)||faceLibrary.length>64)throw Error('Invalid project face library.')
+    if(engine!=='epic'||!Array.isArray(faceLibrary)||faceLibrary.length>64)throw Error('Invalid project face library.')
     s.faceLibrary=faceLibrary.map(checkedFace)
     if(new Set(s.faceLibrary.map(row=>row.id)).size!==s.faceLibrary.length)throw Error('Duplicate face identifier.')
   }
   if(lipLibrary!=null){
-    if(engine!==ENGINE_EPIC||!Array.isArray(lipLibrary)||lipLibrary.length>maxLipPresets)throw Error('Invalid project lip library.')
+    if(engine!=='epic'||!Array.isArray(lipLibrary)||lipLibrary.length>maxLipPresets)throw Error('Invalid project lip library.')
     s.lipLibrary=lipLibrary.map(checkedLipPreset)
     if(new Set(s.lipLibrary.map(row=>row.id)).size!==s.lipLibrary.length)throw Error('Duplicate lip preset identifier.')
   }
-  if(engine===ENGINE_EPIC&&(source.startClip==='SunDance'||source.startClip==='Footsie'))s.startClip=source.startClip
+  if(engine==='epic'&&(source.startClip==='SunDance'||source.startClip==='Footsie'))s.startClip=source.startClip
   if(wardrobe!=null){
-    if(engine!==ENGINE_EPIC)throw Error('An editable wardrobe needs the MetaHuman body.')
+    if(engine!=='epic')throw Error('An editable wardrobe needs the MetaHuman body.')
     s.wardrobe=normalizeWardrobe(wardrobe)
   }
-  if(engine===ENGINE_EPIC&&plain(source.dynamics))s.dynamics=dynamicsProfile(source.dynamics)
+  if(engine==='epic'&&plain(source.dynamics))s.dynamics=dynamicsProfile(source.dynamics)
   for(const [k,v] of Object.entries(source))if(k in base||['camera','scale','measurements','customId','rig'].includes(k))s[k]=v
-  if(engine===ENGINE_EPIC&&plain(source.fitTargets)){
+  if(engine==='epic'&&plain(source.fitTargets)){
     const entries=Object.entries(source.fitTargets).filter(([id,v])=>/^([0-9]|[12][0-9])$/.test(id)&&
       Number.isFinite(v)&&source.targets?.[id]===v)
     if(entries.length)s.fitTargets=Object.fromEntries(entries)
@@ -163,11 +162,11 @@ export function normalizeProject(input,library){
   const viewpoint=readViewpoint(source.viewpoint)
   if(viewpoint)s.viewpoint=viewpoint
   for(const k of core)s[k]={...base[k],...(plain(source[k])?source[k]:{})}
-  if(engine===ENGINE_GENESIS)s.genesis=normalizeGenesisState(source.genesis,key==='neutral'?undefined:key)
+  if(engine==='genesis')s.genesis=normalizeGenesisState(source.genesis,key==='neutral'?undefined:key)
   else delete s.genesis
-  if(engine===ENGINE_DAZ)s.daz=normalizeDazState(source.daz,key==='neutral'?undefined:key)
+  if(engine==='daz')s.daz=normalizeDazState(source.daz,key==='neutral'?undefined:key)
   else delete s.daz
-  if(engine===ENGINE_GLB)s.glb=normalizeGlbState(source.glb,key==='neutral'?undefined:key)
+  if(engine==='glb')s.glb=normalizeGlbState(source.glb,key==='neutral'?undefined:key)
   else delete s.glb
   // Older projects carried an unused default donor even when no blend was applied.
   const donors=donorsFor(engine)
@@ -179,14 +178,14 @@ export function normalizeProject(input,library){
   }
   // The short-lived multi-source picker included unweighted placeholders.
   // Drop unused slots on reopen. Never replace a weighted source with a different body.
-  if(engine===ENGINE_EPIC&&Array.isArray(s.layers))for(const layer of s.layers){
+  if(engine==='epic'&&Array.isArray(s.layers))for(const layer of s.layers){
     if(!Array.isArray(layer?.sources))continue
     for(const row of layer.sources){
       if(row?.key==='body:Cameron')row.key=athleticKey
       else if(row?.weight===0&&typeof row.key==='string'&&row.key.startsWith('body:'))row.key=athleticKey
     }
   }
-  const canBlend=id=>available(id)||(engine===ENGINE_EPIC&&id===athleticKey)
+  const canBlend=id=>available(id)||(engine==='epic'&&id===athleticKey)
   if(Array.isArray(s.layers)&&s.layers.some(layer=>layer?.sources?.some?.(row=>!canBlend(row?.key))))
     throw Error('This project references an unavailable preset for blending')
   // A development build used the numeric Reference contour sculpt's key.
@@ -209,7 +208,7 @@ export function normalizeProject(input,library){
   if(typeof source.look?.showHair!=='boolean'){
     const oldCut=native?(native.values[28]>0?'bun':'crop'):
       key==='neutral'?'none':'bun'
-    const automatic=engine===ENGINE_EPIC&&base.look.hair==='none'&&s.look.hair===oldCut&&oldCut!=='none'
+    const automatic=engine==='epic'&&base.look.hair==='none'&&s.look.hair===oldCut&&oldCut!=='none'
       &&source.look?.hairColor===base.look.hairColor&&!s.look.groom
     s.look.showHair=!automatic
   }
@@ -226,7 +225,7 @@ export function normalizeProject(input,library){
   if(s.look.creatorMaterials)s.look.creatorMaterials=checkedMaterialSet(s.look.creatorMaterials)
   // Missing on earlier project files. Don't silently replace a painted
   // material with a new default when reopening one of those files.
-  if(source.look&&source.look.creatorSkin==null||engine!==ENGINE_EPIC){
+  if(source.look&&source.look.creatorSkin==null||engine!=='epic'){
     delete s.look.creatorSkin;delete s.look.skinSource;delete s.look.creatorFinish
   }
   s.look.skinLibrary=libraryId(s.look.skinLibrary)
@@ -253,12 +252,12 @@ export function normalizeProject(input,library){
     if(s.digits[side].relax!=null)s.digits[side].relax=restProfile(s.digits,side)
   }
   const sections=source.detail?.sections??source.sections
-  if(engine===ENGINE_EPIC&&sections?.units!=null&&sections.units!==legacyDetail.sections.units){
+  if(engine==='epic'&&sections?.units!=null&&sections.units!==legacyDetail.sections.units){
     // Standalone profiles have their own coordinate system. Matching them
     // against the old drawing would silently replace the author's stations.
     validateSections(sections)
     s.detail.sections=sections
-  }else if(engine===ENGINE_EPIC&&sections){
+  }else if(engine==='epic'&&sections){
     s.detail={...structuredClone(legacyDetail),...s.detail}
     s.detail.sections=mergeSections(legacyDetail.sections,sections)
     // Keep old edits available, but never re-enable an automatic sculpt.
@@ -278,9 +277,9 @@ export function normalizeProject(input,library){
     if(!Number.isFinite(source.poseGround)||Math.abs(source.poseGround)>4)throw Error('Invalid pose ground height.')
     s.poseGround=source.poseGround
   }
-  if(engine===ENGINE_EPIC&&source.fittedArms===true)s.fittedArms=true
+  if(engine==='epic'&&source.fittedArms===true)s.fittedArms=true
   if(source.keepRootHeight===true&&s.poseOffsets)s.keepRootHeight=true
-  if(engine===ENGINE_EPIC&&s.keepRootHeight&&source.footContact!=null){
+  if(engine==='epic'&&s.keepRootHeight&&source.footContact!=null){
     const support={}
     for(const [field,max] of [['compression',.01],['previousLoad',1]]){
       const {left,right}=source.footContact[field]??{}
@@ -293,12 +292,12 @@ export function normalizeProject(input,library){
   normalizeCloseLights(s.look)
   if('footDetail' in s.look){
     const detail=checkedFootDetail(s.look.footDetail)
-    if(engine===ENGINE_EPIC&&Object.keys(detail).length)s.look.footDetail=detail
+    if(engine==='epic'&&Object.keys(detail).length)s.look.footDetail=detail
     else delete s.look.footDetail
   }
   if('handDetail' in s.look){
     const detail=checkedHandDetail(s.look.handDetail)
-    if(engine===ENGINE_EPIC&&Object.keys(detail).length)s.look.handDetail=detail
+    if(engine==='epic'&&Object.keys(detail).length)s.look.handDetail=detail
     else delete s.look.handDetail
   }
   for(const key of ['mapFaceStrength','mapBodyStrength'])if(key in s.look)s.look[key]=clamp(Number(s.look[key])||0,0,100)
@@ -313,11 +312,11 @@ export function normalizeProject(input,library){
     else delete s.detail.breasts
   }
   if(!Array.isArray(s.layers))s.layers=[]
-  if(engine===ENGINE_MOMENTUM||engine===ENGINE_GENESIS||engine===ENGINE_DAZ||engine===ENGINE_GLB)s.layers=[]
+  if(engine==='momentum'||engine==='genesis'||engine==='daz'||engine==='glb')s.layers=[]
   s.engine=engine;s.preset=key;s.version=3
   if(typeof s.name!=='string')s.name=base.name
   s.name=s.name.trim().slice(0,80)||base.name
-  if(!Object.hasOwn(engine===ENGINE_MOMENTUM?momentumPoses:poses,s.pose))s.pose=base.pose
+  if(!Object.hasOwn(engine==='momentum'?momentumPoses:poses,s.pose))s.pose=base.pose
   if(!['nocturne','sand','daylight','graphite','softbox'].includes(s.look.light))s.look.light='nocturne'
   checkPipelines(s.look)
   for(const key of ['animeFace','drawingFit','calibrateDrawings','sideArmPose']){
@@ -330,10 +329,10 @@ export function normalizeProject(input,library){
   }
   if(!plain(s.translations)||Object.entries(s.translations).some(([name,v])=>!/^\w{1,80}$/.test(name)||!Array.isArray(v)||v.length!==3||!v.every(x=>Number.isFinite(x)&&Math.abs(x)<=4)))throw Error('The saved pose contains invalid translations')
   for(const [name,v] of Object.entries(s.angles)){
-    if(engine===ENGINE_MOMENTUM&&/^\d+$/.test(name)&&Number.isFinite(v))continue
+    if(engine==='momentum'&&/^\d+$/.test(name)&&Number.isFinite(v))continue
     if(!Array.isArray(v)||v.length!==3||!v.every(x=>Number.isFinite(x)&&Math.abs(x)<=360))delete s.angles[name]
   }
-  if(engine===ENGINE_EPIC){
+  if(engine==='epic'){
     for(const layer of s.layers){
       if(!plain(layer))throw Error('Invalid body blend')
       if(layer.anchor!=null&&(!Array.isArray(layer.anchor)||layer.anchor.length!==429||!layer.anchor.every(x=>Number.isFinite(x)&&Math.abs(x)<500)))throw Error('Invalid blend origin')
@@ -526,7 +525,7 @@ export function checkedFace(row){
 export function checkedRecipe(row){
   // Reuse the editor's existing decoders for controls and the fixed-size
   // pigment map. No recursive collections or attachment references.
-  const face=captureFace(normalizeProject({engine:ENGINE_EPIC,preset:'neutral',head:row.head,look:{...row.look,...row.lighting}}))
+  const face=captureFace(normalizeProject({engine:'epic',preset:'neutral',head:row.head,look:{...row.look,...row.lighting}}))
   if(row.recommendedFill===undefined)delete face.recommendedFill
   else{
     if(!isFillPipeline(row.recommendedFill))throw Error('Invalid face render pipeline.')
@@ -628,7 +627,7 @@ export async function assemblyProjectFiles(s,read=getAsset){
 export async function bundle(s,thumbnail){
   const files=await projectFiles(s)
   for(const item of Object.values(s.attachments||{}))files['assets/'+item.id]=new Uint8Array(await getAsset(item.id))
-  if(web&&s.engine===ENGINE_EPIC&&(s.attachments?.body||s.attachments?.face)){
+  if(web&&s.engine==='epic'&&(s.attachments?.body||s.attachments?.face)){
     const {includeMigration}=await import('../character/project-migration.js')
     await includeMigration(s,files)
   }
@@ -680,7 +679,7 @@ export async function readProject(bytes,library,{referencesOnly=false,faceOnly=f
       doc.wardrobe=JSON.parse(strFromU8(data))
       delete doc.wardrobeHash
     }
-    if(web&&!referencesOnly&&doc.version===3&&doc.engine===ENGINE_EPIC&&!doc.rig&&
+    if(web&&!referencesOnly&&doc.version===3&&doc.engine==='epic'&&!doc.rig&&
       /^ue:[a-zA-Z0-9_-]+$/.test(doc.preset)&&!library?.get(doc.preset)){
       const {recoverWithCopy}=await import('./project-recovery.js')
       doc=await recoverWithCopy(doc,files)
@@ -692,13 +691,13 @@ export async function readProject(bytes,library,{referencesOnly=false,faceOnly=f
       if(!asset||await digest(asset)!==item.id)throw Error('A project attachment is incomplete')
       await saveAsset(asset,item.name)
     }
-    if(web&&!referencesOnly&&s.engine===ENGINE_EPIC)return prepareOlderProject(s,files,s.preset!==previous)
+    if(web&&!referencesOnly&&s.engine==='epic')return prepareOlderProject(s,files,s.preset!==previous)
     return s
   }
   if(referencesOnly)throw Error('Choose a bundled project with reference images.')
   const doc=readDocument(bytes)
   const state=await normalizeSavedProject(doc,library,normalizeProject)
-  return web&&!faceOnly&&state.engine===ENGINE_EPIC?prepareOlderProject(state,{},doc.preset!==state.preset):state
+  return web&&!faceOnly&&state.engine==='epic'?prepareOlderProject(state,{},doc.preset!==state.preset):state
 }
 export const projectExtension='.humanoit'
 export const projectTypes=projectExtension+',.ultrahuman,.forma'

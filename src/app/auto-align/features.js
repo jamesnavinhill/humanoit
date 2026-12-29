@@ -1,4 +1,3 @@
-import {ENGINE_EPIC} from '../../legacy/engine-ids.js'
 import {faceOutline} from './face-outline.js'
 import {silhouette} from './silhouette.js'
 import {estimateCamera} from './projection.js'
@@ -40,7 +39,7 @@ function jointMarks(body,angle,{points},scope,model,sideSelection){
   // A back-view detector can label the shoulders as if facing the lens.
   const swap=angle!=='Side'&&(points[11].x<points[12].x)!==(angle==='Back')
   for(const [key,epic,mhr] of bones)for(const [i,side] of ['l','r'].entries()){
-    const name=body.engine===ENGINE_EPIC?epic+'_'+side:side+'_'+mhr
+    const name=body.engine==='epic'?epic+'_'+side:side+'_'+mhr
     const id=body.jointNames.indexOf(name),photo=points[key+(swap?1-i:i)]
     if(id>=0&&photo.confidence>=.55)rows.push({id,key:key+i,photo,weight:photo.confidence})
   }
@@ -250,7 +249,7 @@ export function createView(ctx,pair,detection,portrait,scope){
       if(!edges)continue
       const span=meshSpan(dst[id],xy,body.triangles)
       if(!span||span.width<.024)continue
-      if(body.engine===ENGINE_EPIC&&/^(fore)?arm/.test(id)){
+      if(body.engine==='epic'&&/^(fore)?arm/.test(id)){
         const accept=id.startsWith('arm')?['bicep','shoulders','elbow']:['forearm','wrist','elbow']
         if([span.left,span.right].some(edge=>!accept.some(k=>body.regions[k][edge.a]>.2))){
           rejected.push(id)

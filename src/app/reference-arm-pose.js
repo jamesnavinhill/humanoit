@@ -1,4 +1,3 @@
-import {ENGINE_EPIC} from '../legacy/engine-ids.js'
 import {BufferGeometry,Mesh} from 'three'
 import {disposeFingerNails,fingerNailGroup,syncFingerNails} from '../extremities/finger-nails.js'
 import {createPoser} from '../posing/index.js'
@@ -24,7 +23,7 @@ export function referenceArmPose(s){
 // the shared pose. Never display detached sleeves, jewelry or live handles.
 export function sideArmPoseAvailable(ctx){
   const {s,stage,model}=ctx
-  return s.engine===ENGINE_EPIC&&standing(s)&&!!model?.rest&&drawingReferences(s)&&
+  return s.engine==='epic'&&standing(s)&&!!model?.rest&&drawingReferences(s)&&
     !!s.attachments.referenceSide?.armPose&&stage.model===model&&
     !ctx.motion?.active&&!ctx.motion?.dynamic&&!ctx.footLift?.active&&!ctx.bodyPreview&&
     ctx.tab!=='Pose'&&!(ctx.tab==='Hands'&&ctx.sub==='Pose')&&
@@ -38,7 +37,7 @@ export function createReferenceArmPoser(body){
   let pose,limbs,normal
   return (s,model)=>{
     const override=referenceArmPose(s)
-    if(!override||!model?.rest||body.engine!==ENGINE_EPIC)return model
+    if(!override||!model?.rest||body.engine!=='epic')return model
     pose??=stanceSolver(body,createPoser(body))
     limbs??=createExtremities(body)
     normal??=new Float32Array(model.positions.length)

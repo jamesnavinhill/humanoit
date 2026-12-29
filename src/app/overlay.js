@@ -1,4 +1,3 @@
-import {ENGINE_DAZ, ENGINE_EPIC, ENGINE_GENESIS, ENGINE_GLB, ENGINE_MOMENTUM} from '../legacy/engine-ids.js'
 import {viewportCursor} from './viewport-cursor.js'
 import {smoothingStroke,smoothZone} from '../head/smoothing.js'
 import {pickFaceVertex,trackFaceBrush} from './face-brush.js'
@@ -80,7 +79,7 @@ export function overlay(ctx,root){
   }
   function tapes(){
     const m=ctx.model
-    if(ctx.tab!=='Body'||ctx.s.engine!==ENGINE_EPIC||!ctx.s.ranges.showMeasurements||ctx.sub!=='Params')return ''
+    if(ctx.tab!=='Body'||ctx.s.engine!=='epic'||!ctx.s.ranges.showMeasurements||ctx.sub!=='Params')return ''
     let lines='',labels=''
     const rows=Object.keys(ctx.s.targets).map(Number).filter(id=>id<27)
     if(hover!==null&&hover<27&&!rows.includes(hover))rows.push(hover)
@@ -121,8 +120,8 @@ export function overlay(ctx,root){
     }
     const settings=!edit&&ctx.stage.pipeline?.look.rigOverlay
     const names=b.jointNames,chosen=ctx.joint,end=edit&&ctx.boneEnd,all=ctx.allBones
-    const momentum=b.engine===ENGINE_MOMENTUM,genesis=b.engine===ENGINE_GENESIS||b.engine===ENGINE_DAZ||b.engine===ENGINE_GLB
-    const genesisMain=b.engine===ENGINE_GLB?/^(hip|pelvis|abdomen|chest|neck|head|lEye|rEye|lShldr|rShldr|lForearm|rForearm|lHand|rHand|lThigh|rThigh|lShin|rShin|lFoot|rFoot)/:/^(spine\d|neck\d|head|hip|pelvis|eye)$|^[lr]_(eye|shoulder|upperarm|forearm|hand|thigh|shin|foot|toes|bigtoe\d?)$/
+    const momentum=b.engine==='momentum',genesis=b.engine==='genesis'||b.engine==='daz'||b.engine==='glb'
+    const genesisMain=b.engine==='glb'?/^(hip|pelvis|abdomen|chest|neck|head|lEye|rEye|lShldr|rShldr|lForearm|rForearm|lHand|rHand|lThigh|rThigh|lShin|rShin|lFoot|rFoot)/:/^(spine\d|neck\d|head|hip|pelvis|eye)$|^[lr]_(eye|shoulder|upperarm|forearm|hand|thigh|shin|foot|toes|bigtoe\d?)$/
     const main=k=>genesis?genesisMain.test(k):momentum?!/(_proc|_null|_twist|_teeth|_tongue\d|_talocrural|_subtalar|_transversetarsal)$/.test(k):mainRig.has(k)||fingerPattern.test(k)
     const isDigit=k=>fingerPattern.test(k)||momentum&&/(pinky|thumb|ring|index|middle)/.test(k)
     const enabled=k=>(settings?.fingers!==false||!isDigit(k))&&(all||main(k)||k===chosen)

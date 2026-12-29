@@ -1,4 +1,3 @@
-import {ENGINE_EPIC} from '../../legacy/engine-ids.js'
 import {packagesPage} from './packages.js'
 import {locales} from '../i18n/locales.js'
 import {attr,button,choose,div,fmt,h,info,pressed,select,span,titleRow,toggle} from '../ui.js'
@@ -108,7 +107,7 @@ function fabric(ctx,draft,change,studio){
 
 // Both the viewport inspector and the application dialog use these fields.
 export function viewportPages(ctx,draft,change){
-  const epic=ctx.s.engine===ENGINE_EPIC
+  const epic=ctx.s.engine==='epic'
   const flag=(key,label,description)=>check(label,draft[key],v=>change(key,v),description)
   return [
       {id:'overlays',title:'Overlays',fields:['ruler','allBones'],aliases:'guides pose skeleton bones',
@@ -129,7 +128,7 @@ export function viewportPages(ctx,draft,change){
 export function settingsPages(ctx,session,integrations,changed){
   const {draft}=session
   function change(key,value){session.change(key,value);changed()}
-  const epic=ctx.s.engine===ENGINE_EPIC
+  const epic=ctx.s.engine==='epic'
   const flag=(key,label,description)=>check(label,draft[key],v=>change(key,v),description)
   const size=(key,label,choices)=>select(label,choices,draft[key],v=>change(key,+v))
   return [

@@ -1,4 +1,3 @@
-import {ENGINE_EPIC} from '../legacy/engine-ids.js'
 import {attr,button,div,h,info,pressed,span,toggle} from '../app/ui.js'
 import {getAsset} from '../app/storage.js'
 import {inheritSource} from '../studio/material-slots.js'
@@ -15,7 +14,7 @@ import './dialog.css'
 
 export function openLipDialog(ctx,fromFront=false){
   if(ctx.loading||ctx.pending||ctx.motion.active||ctx.comparing)return ctx.notify('Finish editing, stop playback and close Compare before fitting lips.')
-  if(ctx.s.engine!==ENGINE_EPIC||!ctx.body.head)return ctx.notify('Choose a Creator face to fit lips.')
+  if(ctx.s.engine!=='epic'||!ctx.body.head)return ctx.notify('Choose a Creator face to fit lips.')
   const original=ctx.s,base=ctx.snapshot(),locked=isRigged(base)
   const front=base.attachments.faceReferenceFront,materials=inheritSource(base.look)
   if(locked&&!materials)return ctx.notify('This rig is locked. Enable material inheritance to fit the surface.')

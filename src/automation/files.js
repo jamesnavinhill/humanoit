@@ -1,4 +1,3 @@
-import {ENGINE_EPIC, ENGINE_GLB} from '../legacy/engine-ids.js'
 import {CommandError} from './errors.js'
 import {projectStore} from '../app/project-catalog.js'
 import {isRigged} from '../rig/modes.js'
@@ -42,7 +41,7 @@ export async function run(ctx,name,args,{signal,progress}){
 }
 
 async function exportGlb(ctx,{preset,name,textureSize=ctx.resolution},folderId,signal,progress){
-  if(preset!=='rigged'&&ctx.s.engine!==ENGINE_EPIC)
+  if(preset!=='rigged'&&ctx.s.engine!=='epic')
     throw new CommandError('This character supports the rigged preset only.')
   if(preset==='animation'&&!isRigged(ctx.s))
     throw new CommandError('Build the animation rig in Pose → Rigging first.')
@@ -53,7 +52,7 @@ async function exportGlb(ctx,{preset,name,textureSize=ctx.resolution},folderId,s
     try{
       ctx.resolution=textureSize
       progress('Preparing GLB. Review any export terms in the editor.')
-      return await exportAsset(ctx,preset==='rigged'?ENGINE_GLB:preset,async(data,suggested)=>{
+      return await exportAsset(ctx,preset==='rigged'?'glb':preset,async(data,suggested)=>{
         const file=name?name+'.glb':suggested
         if(!validAsset(file)||!file.endsWith('.glb'))throw new CommandError('Supply a valid export name.')
         const bytes=data instanceof Uint8Array?data:new Uint8Array(data)

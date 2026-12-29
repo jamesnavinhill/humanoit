@@ -1,4 +1,3 @@
-import {ENGINE_GLB} from '../../legacy/engine-ids.js'
 import {requiresUpdate} from './companion-compatibility.js'
 import {supportsPackageRoute} from '../../../services/package-catalog.mjs'
 import {companionCommand} from './install-command.js'
@@ -333,7 +332,7 @@ export function createConnection(){
   async function request(key,url,options={}){
     let path=url.replace(/^\.\//,'/')
     if(path==='/api/clothing/nedo/metal')path='/api/clothing/nedo/garment'
-    const supported=key==='packages'?supportsPackageRoute(path,services.packages):key===ENGINE_GLB?(typeof path==='string'&&path.startsWith('/api/humanoit/glb/')):routes[key]?.includes(path)
+    const supported=key==='packages'?supportsPackageRoute(path,services.packages):key==='glb'?(typeof path==='string'&&path.startsWith('/api/humanoit/glb/')):routes[key]?.includes(path)
     if(!supported||!enabled(key))throw Error('Unavailable companion request.')
     const current=grant
     const signal=options.signal?AbortSignal.any([options.signal,session.signal]):session.signal

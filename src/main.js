@@ -1,4 +1,3 @@
-import {ENGINE_EPIC} from './legacy/engine-ids.js'
 import './style.css'
 import {download} from './app/download.js'
 import {previewSkin} from './skin/preview.js'
@@ -15,7 +14,7 @@ async function start(){
   <header><img src="./humanoit.png" alt=""><b>Humanoit</b><i></i><span>Body Studio</span><div class="grow"></div><button id="reset">Reset</button><button id="save">Save body</button></header>
   <div id="stage"><div id="view"></div>
     <div id="top"><select id="poses" aria-label="Pose">${poseChoices(poses).map(([id,name])=>'<option value="'+id+'">'+name+'</option>').join('')}</select><button id="fit">Fit view</button><label style="display:flex;align-items:center;background:white;padding:8px 12px;border-radius:9px;white-space:nowrap;gap:6px"><input type="checkbox" id="clothing">Show clothing</label></div>
-    <div id="base">${donorsFor(ENGINE_EPIC).map(k=>'<button data-key="'+k+'">'+title(k)+'</button>').join('')}</div>
+    <div id="base">${donorsFor('epic').map(k=>'<button data-key="'+k+'">'+title(k)+'</button>').join('')}</div>
   </div>
   <aside><div class="title"><h2>Body Params</h2><button id="pins">Clear pins</button></div>
   <div id="options">
@@ -31,11 +30,11 @@ async function start(){
   const force=params.get('preset')
   const old=JSON.parse(localStorage.getItem('forma.preview.2')||'{}')
   const prev=JSON.parse(localStorage.getItem('forma.preview.3')||'null')||old
-  let current=donorsFor(ENGINE_EPIC).includes(prev.preset)?prev.preset:defaultPresetFor(ENGINE_EPIC)
+  let current=donorsFor('epic').includes(prev.preset)?prev.preset:defaultPresetFor('epic')
   let targets=Object.fromEntries(Object.entries(current===prev.preset?prev.targets||{}:{}).filter(([k,v])=>prev!==old||presets[current][k]!==v))
   let pose=prev.pose||'study',m
   const opts={...defaultRanges,...prev.ranges}
-  if(donorsFor(ENGINE_EPIC).includes(force)){
+  if(donorsFor('epic').includes(force)){
     current=force;targets={}
     params.delete('preset');history.replaceState(null,'',location.pathname+(params.size?'?'+params:''))
   }
@@ -57,7 +56,7 @@ async function start(){
     opts.multiplier=Math.max(1,Math.min(5,Number($('#multiple').value)||2.5))
     $('#multiple').disabled=!opts.unlock
     $('#multiple').value=opts.multiplier
-    const look=lookFor(current,ENGINE_EPIC)
+    const look=lookFor(current,'epic')
     m=body.evaluate(targets,pose,{source:current,reference:true,continueFit:!fit})
     v.update(m,{...skin.apply(look),clothing:$("#clothing").checked},fit)
     if(!live||!bounds)bounds=body.native.ranges(opts)
@@ -110,10 +109,10 @@ async function start(){
   document.querySelectorAll('[data-key]').forEach(b=>b.onclick=()=>reset(b.dataset.key))
   update(true)
   const other=new URLSearchParams(location.search).get('compare')
-  if(donorsFor(ENGINE_EPIC).includes(other)){
+  if(donorsFor('epic').includes(other)){
     const otherBody=keepFrame(body.evaluate({},pose,{reference:true,source:other}))
     update(true)
-    await v.compare(otherBody,{...lookFor(other,ENGINE_EPIC),clothing:$('#clothing').checked},title(other))
+    await v.compare(otherBody,{...lookFor(other,'epic'),clothing:$('#clothing').checked},title(other))
     const close=document.createElement('button')
     close.innerText='Compare · '+title(other)+'   ×'
     close.onclick=()=>{v.compare(null);close.remove()}

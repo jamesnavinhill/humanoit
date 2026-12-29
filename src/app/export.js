@@ -1,4 +1,3 @@
-import {ENGINE_EPIC, ENGINE_GLB} from '../legacy/engine-ids.js'
 import {editableFace,isCharacterFile,writeCharacterFile,writeRecords} from '../epic/package-writer.js'
 import {epicExportNotice} from '../epic/export-terms.js'
 import {confirmExport} from './download.js'
@@ -29,9 +28,9 @@ export function measurements(ctx){
   return rows.map(r=>r.map(quote).join(',')).join('\r\n')+'\r\n'
 }
 export async function exportAsset(ctx,kind,save=download){
-  if(!isCharacterFile(kind)&&![ENGINE_GLB,'obj','assembly','animation','game','csv','maps','faceMaps'].includes(kind))
+  if(!isCharacterFile(kind)&&!['glb','obj','assembly','animation','game','csv','maps','faceMaps'].includes(kind))
     throw Error('Unsupported export format.')
-  if(ctx.s.engine===ENGINE_EPIC&&kind!=='csv'&&!await confirmExport(kind))return false
+  if(ctx.s.engine==='epic'&&kind!=='csv'&&!await confirmExport(kind))return false
   const studio=ctx.stage?.figure?.studio
   if(!await confirmHairExport(exportGroom(ctx.s.look,studio,kind),studio?.asset,studio?.assetId))return false
   const run=()=>ctx.eyes ? ctx.eyes.still(()=>exportStill(ctx,kind,save)) : exportStill(ctx,kind,save)
@@ -72,7 +71,7 @@ async function exportStill(ctx,kind,download){
   const {glb,obj}=await import('../studio/rig-export.js')
   const {withBakedHair}=await import('../hair-studio/bake.js')
   return withBakedHair(ctx,async()=>{
-  if(kind==='obj')return download(await obj(ctx.stage,name),name+'.obj','text/plain',{covered:s.engine===ENGINE_EPIC})
+  if(kind==='obj')return download(await obj(ctx.stage,name),name+'.obj','text/plain',{covered:s.engine==='epic'})
   if(kind==='assembly'){
     const state=ctx.snapshot(true)
     const files={
@@ -119,6 +118,6 @@ async function exportStill(ctx,kind,download){
   }
   const bytes=await glb(ctx.stage,name,ctx.resolution,null,posedOptions)
   if(clothing)ctx.notify(wardrobeNote(posed)+' Posed bind. Live cloth and skin response stay in Humanoit.')
-  return download(bytes,name+'.glb','model/gltf-binary',{covered:s.engine===ENGINE_EPIC})
+  return download(bytes,name+'.glb','model/gltf-binary',{covered:s.engine==='epic'})
   })
 }

@@ -1,4 +1,3 @@
-import {ENGINE_EPIC} from '../legacy/engine-ids.js'
 import {starter} from '../content/starter.js'
 import {crossedHands} from '../content/crossed-hands.js'
 import {applyHands,captureHands,sameHands} from '../extremities/hand-presets.js'
@@ -16,7 +15,7 @@ export function handLibrary(ctx){
   // The web editor holds the character pack in one browser tab. Park the
   // current project with its undo stack and reuse the same live workspace.
   const open=()=>ctx.task('Opening crossed hands…',()=>{
-    const state=crossedHands(stateFor('asian',ENGINE_EPIC,ctx.library))
+    const state=crossedHands(stateFor('asian','epic',ctx.library))
     return ctx.replace(state,{newProject:true,tab:'Hands',sub:'Shape'})
   })
   library.append(button('Open crossed hands study',open,'FilePlus2','hand-study',

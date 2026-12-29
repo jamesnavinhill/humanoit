@@ -1,4 +1,3 @@
-import {ENGINE_EPIC} from '../legacy/engine-ids.js'
 import {fileRoute,matchesHash} from '../../services/package-catalog.mjs'
 import files from '../../services/pack-files.json' with {type:'json'}
 import {ensureCompanion,localFetch} from '../platform/companion.js'
@@ -14,7 +13,7 @@ export const pins={
 const recordPath=name=>'assets/'+pins[name][1]
 const ready=new Map()
 export function schemasFor({attachments={},engine}){
-  if(engine!==ENGINE_EPIC)return []
+  if(engine!=='epic')return []
   return ['body','face'].filter(k=>{
     const a=attachments[k]
     return a&&a.format!=='creator-'+k&&!(k==='face'&&a.format==='humanoit-face-fit')

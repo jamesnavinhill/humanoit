@@ -1,4 +1,3 @@
-import {ENGINE_EPIC} from '../legacy/engine-ids.js'
 import {digitControls} from '../extremities/index.js'
 import {normalizeProject,labelOf} from './storage.js'
 import {stateFor} from './runtime.js'
@@ -16,7 +15,7 @@ function attachment(dst,src,key){
 // presentation, expression, rig pose, name and project ID. In particular,
 // never transplant a body attachment when the user has selected Head only.
 export function applyParts(current,source,part){
-  if(!['head','body','both'].includes(part)||current.engine!==ENGINE_EPIC||source.engine!==ENGINE_EPIC)
+  if(!['head','body','both'].includes(part)||current.engine!=='epic'||source.engine!=='epic')
     throw Error('Choose a MetaHuman preset to apply individual parts.')
   const state=copy(current)
   if(part!=='body'){
@@ -47,12 +46,12 @@ export function applyParts(current,source,part){
 }
 
 export function presetChoices(ctx,id,saved){
-  if(ctx.s.engine!==ENGINE_EPIC||saved&&saved.state.engine!==ENGINE_EPIC)return []
+  if(ctx.s.engine!=='epic'||saved&&saved.state.engine!=='epic')return []
   const name=saved?.state.name??labelOf(id)
   const card=saved?null:bodyPreset(id)
   const head=!!saved||!!card?.face||!!ctx.library.get(id)?.faceId
   const use=part=>ctx.task('Applying '+name+'…',async()=>{
-    const next=saved?normalizeProject(saved.state,ctx.library):stateFor(id,ENGINE_EPIC,ctx.library)
+    const next=saved?normalizeProject(saved.state,ctx.library):stateFor(id,'epic',ctx.library)
     const state=applyParts(ctx.snapshot(),next,part)
     // Saved character cards already carry an explicit fill in their look.
     // Do not infer a recommendation from the original starter of a save.

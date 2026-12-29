@@ -1,4 +1,3 @@
-import {ENGINE_EPIC} from '../legacy/engine-ids.js'
 import {CommandError} from './errors.js'
 import {commands} from './headfit-protocol.js'
 import {attachPack} from '../platform/pack-reader.js'
@@ -65,7 +64,7 @@ export async function headFit(ctx,name,args,options,store,process=solve,encode=p
   const {guard,signal}=options
   guard()
   if(!store||store.connected===false)throw new CommandError('Authorize a Projects folder before fitting.')
-  if(ctx.s.engine!==ENGINE_EPIC||!ctx.s.head||ctx.s.head.preset?.startsWith('dna:')||ctx.s.rig)
+  if(ctx.s.engine!=='epic'||!ctx.s.head||ctx.s.head.preset?.startsWith('dna:')||ctx.s.rig)
     throw new CommandError('Choose an unrigged MetaHuman with a built-in identity.')
   if(ctx.motion?.active||ctx.motion?.dynamic)throw new CommandError('Stop motion before fitting.')
   const overview=name==='humanoit_head_overview'

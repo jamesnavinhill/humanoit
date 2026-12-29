@@ -1,4 +1,3 @@
-import {ENGINE_EPIC, ENGINE_MOMENTUM} from '../legacy/engine-ids.js'
 import {animeLightingGLSL,animeGuidePass,animeUniforms,updateAnimeUniforms} from './anime-lighting.js'
 import {packFetch} from '../platform/pack-reader.js'
 import {shinGLSL} from '../epic/shin.js'
@@ -40,7 +39,7 @@ export const studioLook={
 export function garmentField(body,{animeNeck=false}={}) {
   // Studio one-piece edge and leg coordinate in the neutral pose.
   const field=new Float32Array(body.anchor.length/3*2)
-  const mhr=body.engine===ENGINE_MOMENTUM
+  const mhr=body.engine==='momentum'
   // The portrait bridge has its own skin material. Let the neckline
   // rise farther out on the shoulder so it clears the entire join,
   // including the steps along the cut under the back of the neck.
@@ -233,7 +232,7 @@ export async function createSurface(body,{studio=false}={}){
     skinColor:{value:new T.Color()},footFinish:{value:new T.Vector4(0,0,0,0)},toeMatte:{value:new T.Vector2()},
     studySkin:{value:new T.Vector2()},
     toeJoints:{value:Array.from({length:5},()=>new T.Vector2())},
-    tailored:{value:false},seamTension:{value:1},baseTint:{value:new T.Color()},baseLayer:{value:true},momentum:{value:body.engine===ENGINE_MOMENTUM},
+    tailored:{value:false},seamTension:{value:1},baseTint:{value:new T.Color()},baseLayer:{value:true},momentum:{value:body.engine==='momentum'},
     meshTop:{value:false},meshShorts:{value:false},knitOpacity:{value:0},knitHeight:{value:.563},detailLevel:{value:1},clayMode:{value:0}
   }
   const material=new T.MeshStandardMaterial({color:0xffffff,roughness:.54})
@@ -257,7 +256,7 @@ export async function createSurface(body,{studio=false}={}){
   const ao=new Float32Array(n*4)
   for(let i=0;i<n;i++)ao[4*i]=ao[4*i+1]=1
   const [optics,res]=await Promise.all([opticsAttribute(body.engine,n),
-    body.engine===ENGINE_EPIC?fetchRuntime('studio/epic.ao'):packFetch((import.meta.env?.BASE_URL||'./')+'studio/'+body.engine+'.ao')])
+    body.engine==='epic'?fetchRuntime('studio/epic.ao'):packFetch((import.meta.env?.BASE_URL||'./')+'studio/'+body.engine+'.ao')])
   if(res.ok){
     const bytes=new Uint8Array(await res.arrayBuffer())
     if(bytes.length===n*2)for(let i=0;i<n;i++){
@@ -266,7 +265,7 @@ export async function createSurface(body,{studio=false}={}){
     }
   }
   const [micro,installedDetail]=await Promise.all([acquireMicro(),
-    studio&&body.engine===ENGINE_EPIC?acquireBodyDetail():null])
+    studio&&body.engine==='epic'?acquireBodyDetail():null])
   const detail=installedDetail??(studio&&body.blocks?proceduralDetail():null)
   uniforms.nativeTiles={value:!!body.nativeOnly}
   uniforms.generatedRelief={value:!!detail?.procedural}
@@ -581,7 +580,7 @@ export async function createSurface(body,{studio=false}={}){
     }
     quality(look.quality)
     slots.update(look)
-    overrides.update(look,body.engine===ENGINE_EPIC?footComplexion(look.footDetail):undefined)
+    overrides.update(look,body.engine==='epic'?footComplexion(look.footDetail):undefined)
     makeup.update(look)
     lips.update(look.lipMap)
     complexion.update(look)
@@ -591,7 +590,7 @@ export async function createSurface(body,{studio=false}={}){
     uniforms.bodyDefinition.value=detail&&look.shade==='studio'&&inheritSource(look)?skinValues.skinBodyDefinition*.01:0
     const base=look.clothing===false
     uniforms.baseLayer.value=base
-    uniforms.tailored.value=body.engine===ENGINE_EPIC&&!!look.tailored
+    uniforms.tailored.value=body.engine==='epic'&&!!look.tailored
     uniforms.seamTension.value=(look.seamTension??70)/70
     const feet=look.footDetail
     uniforms.ankleGain.value.set(ankleGain(feet?.left),ankleGain(feet?.right))

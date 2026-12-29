@@ -1,4 +1,3 @@
-import {ENGINE_EPIC} from '../legacy/engine-ids.js'
 import {epicExportNotice} from '../epic/export-terms.js'
 import {zipSync,strToU8} from 'fflate'
 import {catalog,materialSlot} from './material-slots.js'
@@ -35,7 +34,7 @@ async function encode(canvas,data,w,h){
 }
 export async function textureBundle(stage,size,{faceOnly=false,progress=()=>{}}={}){
   await stage.figure.surface.library.ready()
-  if(stage.figure.body.engine!==ENGINE_EPIC)throw Error('Use the MetaHuman topology to bake individual tiles.')
+  if(stage.figure.body.engine!=='epic')throw Error('Use the MetaHuman topology to bake individual tiles.')
   const geometry=exportGeometry(stage.figure)
   const canvas=document.createElement('canvas')
   const files={}

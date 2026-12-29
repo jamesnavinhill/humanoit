@@ -1,4 +1,3 @@
-import {ENGINE_EPIC} from '../legacy/engine-ids.js'
 import {Matrix3,Vector3} from 'three'
 import {HEAD} from '../head/archive.js'
 import {relaxStroke} from '../head/relax.js'
@@ -9,7 +8,7 @@ import {isRigged} from '../rig/modes.js'
 // rest surface in the body's scale, subtracting any live facial expression.
 export function createFaceRelax({s,body,model},options){
   const h=s.head,live=model?.head
-  if(s.engine!==ENGINE_EPIC||!body?.head||!h||!live?.anchor||!model.restPositions||!model.rest?.headProjection)
+  if(s.engine!=='epic'||!body?.head||!h||!live?.anchor||!model.restPositions||!model.rest?.headProjection)
     throw Error('Choose a character with an editable face.')
   if(isRigged(s))throw Error('Remove the animation rig before smoothing the face.')
   const {anchor,triangles,head}=body

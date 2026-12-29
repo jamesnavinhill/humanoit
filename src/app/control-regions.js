@@ -1,4 +1,3 @@
-import {ENGINE_DAZ, ENGINE_GENESIS, ENGINE_GLB, ENGINE_MOMENTUM} from '../legacy/engine-ids.js'
 import {neckSections} from '../survey/neck.js'
 // Look up controls on the neutral surface. Triangle indices follow the same
 // points through morphing, posing, camera changes and UV splits.
@@ -53,9 +52,9 @@ function momentumRegion(body,i,y,z){
 }
 
 export function surfaceRegion(body,i){
-  if(body.engine===ENGINE_GENESIS||body.engine===ENGINE_DAZ||body.engine===ENGINE_GLB)return ''
+  if(body.engine==='genesis'||body.engine==='daz'||body.engine==='glb')return ''
   const y=body.anchor[3*i+1],z=body.anchor[3*i+2]
-  if(body.engine===ENGINE_MOMENTUM)return momentumRegion(body,i,y,z)
+  if(body.engine==='momentum')return momentumRegion(body,i,y,z)
   const key=body.regionNames.reduce((best,k)=>body.regions[k][i]>body.regions[best][i]?k:best)
   if(key==='head')return headRegion(body,i)
   if(key==='hand'||key==='foot'){
@@ -105,11 +104,11 @@ const momentum={
 }
 
 export function regionControls(ctx,key,catalog){
-  if(ctx.s.engine===ENGINE_GENESIS||ctx.s.engine===ENGINE_DAZ||ctx.s.engine===ENGINE_GLB)return {title:'',items:[]}
+  if(ctx.s.engine==='genesis'||ctx.s.engine==='daz'||ctx.s.engine==='glb')return {title:'',items:[]}
   const param=id=>({tab:'Body',sub:'Params',id,label:ctx.body.controls.find(c=>c.id===id).label})
   const shape=({area,id,label})=>({tab:area,sub:'Shape',id,label})
   const [title,...ids]=face[key]||regions[key]||[]
-  if(ctx.s.engine===ENGINE_MOMENTUM)return {title,items:momentum[key].map(param)}
+  if(ctx.s.engine==='momentum')return {title,items:momentum[key].map(param)}
   if(face[key]){
     const items=ids.map(id=>{
       const c=ctx.body.head.controls.find(c=>c.id===id)

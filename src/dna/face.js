@@ -1,4 +1,3 @@
-import {ENGINE_EPIC} from '../legacy/engine-ids.js'
 import {readRuntime} from '../epic/package-reader.js'
 // Local face DNA 2.5. Export neutral identity plus the complete
 // native control rig. No pose, expression or body alignment is baked in.
@@ -178,7 +177,7 @@ function definition(t,fit){
   return w.result()
 }
 async function model(b,options){
-  requireDNA(b?.engine===ENGINE_EPIC&&b.enableHead,'Open the MetaHuman head editor to use face DNA.')
+  requireDNA(b?.engine==='epic'&&b.enableHead,'Open the MetaHuman head editor to use face DNA.')
   if(!b.head)await b.enableHead(options)
   requireDNA(b.head?.neutral,'Missing face calibration model.')
   return b.head

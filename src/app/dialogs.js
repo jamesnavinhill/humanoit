@@ -1,4 +1,3 @@
-import {ENGINE_DAZ, ENGINE_EPIC, ENGINE_GENESIS, ENGINE_GLB} from '../legacy/engine-ids.js'
 import {assetTerms} from './asset-terms.js'
 import {showAbout} from './about.js'
 import {settingsDialog} from './settings/dialog.js'
@@ -79,13 +78,13 @@ export function bindDialogs(ctx){
     if(/\.hair$/i.test(file.name)){
       if(ctx.loading||state!==ctx.s)return
       if($('dialog.pg-project-launcher[open]'))return ctx.notify('Open a character before importing a hairstyle.',true)
-      if(state.engine!==ENGINE_EPIC)return ctx.notify('Switch to the MetaHuman body to apply a hairstyle.')
+      if(state.engine!=='epic')return ctx.notify('Switch to the MetaHuman body to apply a hairstyle.')
       if(ctx.hairPreview)return ctx.notify('Apply or leave the hairstyle preview before importing a style.')
       if(file.size>hairstyleLimit(false))return ctx.notify('Choose a hairstyle under 130 MB',true)
       // Keep parsing and attachment storage inside the library's undoable task.
       return applyStyle(ctx,{load:()=>readHairFile(file)})
     }
-    if(/\.glb$/i.test(file.name)&&file.size>128e6&&ctx.s.engine===ENGINE_EPIC)return ctx.customMesh(file)
+    if(/\.glb$/i.test(file.name)&&file.size>128e6&&ctx.s.engine==='epic')return ctx.customMesh(file)
     if(file.size>256e6)return ctx.notify('Choose a file under 256 MB',true)
     if(/\.obj$/i.test(file.name)){
       if(!profileOnly)return ctx.conformMesh(file)
@@ -117,7 +116,7 @@ export function bindDialogs(ctx){
     ['New project','FilePlus2',()=>ctx.files.fresh()],
     ['Open project','FolderOpen',()=>ctx.files.show(),'⌘O'],
     ['Import file','FileUp',()=>ctx.importAny()],
-    ...(ctx.s.engine===ENGINE_EPIC?[['Conform mesh…','Scan',()=>ctx.conformMesh()],['Custom mesh…','ScanLine',()=>ctx.customMesh()]]:[]),
+    ...(ctx.s.engine==='epic'?[['Conform mesh…','Scan',()=>ctx.conformMesh()],['Custom mesh…','ScanLine',()=>ctx.customMesh()]]:[]),
     null,
     ['Rename project…','FileText',()=>ctx.renameProject()],
     ['Save project','Save',()=>ctx.files.save(),'⌘S'],
@@ -167,7 +166,7 @@ export function bindDialogs(ctx){
     main.append(info('Changing engines opens a new project. Undo to return to this one.'))
   }
   ctx.importPrecision=async json=>{
-    if(ctx.s.engine!==ENGINE_EPIC)throw Error('Open a MetaHuman body first.')
+    if(ctx.s.engine!=='epic')throw Error('Open a MetaHuman body first.')
     await ctx.body.head.enableCreator()
     const doc=parseFace(json,ctx.body.head)
     const state=ctx.snapshot()
@@ -193,7 +192,7 @@ export function bindDialogs(ctx){
     const {main,close}=modal('Fit a garment')
     let fit='auto'
     main.append(info(file.name),
-      ctx.s.engine===ENGINE_EPIC?div('scan-import-links',
+      ctx.s.engine==='epic'?div('scan-import-links',
         button('Fit a custom character',()=>{close();ctx.customMesh(file)},'ScanLine','link'),
         button('Conform a template',()=>{close();ctx.conformMesh(file)},'Scan','link')):div(''),
       div('stack',
@@ -206,11 +205,11 @@ export function bindDialogs(ctx){
     if(ctx.hairPreview)return ctx.notify('Apply or leave the hairstyle preview before exporting.')
     const {main,close}=modal('Export '+ctx.s.name,{cls:'export-window'})
     const save=(name,description,ico,fn)=>main.append(action(name,description,ico,()=>{close();fn()}))
-    if(ctx.s.engine===ENGINE_GENESIS||ctx.s.engine===ENGINE_DAZ||ctx.s.engine===ENGINE_GLB){
-      save('Editable project',ctx.s.engine===ENGINE_GENESIS?'Humanoit file with local Genesis 9 character state':ctx.s.engine===ENGINE_DAZ?'Humanoit file with local DAZ bridge character state':'Humanoit file with local GLB character state','FileBox',()=>ctx.downloadProject())
-      if(ctx.s.engine===ENGINE_GLB||ctx.s.engine===ENGINE_GENESIS||ctx.s.engine===ENGINE_DAZ){
+    if(ctx.s.engine==='genesis'||ctx.s.engine==='daz'||ctx.s.engine==='glb'){
+      save('Editable project',ctx.s.engine==='genesis'?'Humanoit file with local Genesis 9 character state':ctx.s.engine==='daz'?'Humanoit file with local DAZ bridge character state':'Humanoit file with local GLB character state','FileBox',()=>ctx.downloadProject())
+      if(ctx.s.engine==='glb'||ctx.s.engine==='genesis'||ctx.s.engine==='daz'){
         main.append(titleRow('Model'))
-        save('Rigged model',ctx.s.engine===ENGINE_GENESIS?'Animated GLB with the G9 meshes, skeleton, materials, morph targets and clips':ctx.s.engine===ENGINE_DAZ?'Animated GLB with the bridged G9 meshes, 143-bone skeleton, materials, morph targets and clips':'Animated GLB with the authored meshes, skeleton, materials, morph targets and all clips','PersonStanding',()=>ctx.task('Exporting rigged GLB.',async()=>{
+        save('Rigged model',ctx.s.engine==='genesis'?'Animated GLB with the G9 meshes, skeleton, materials, morph targets and clips':ctx.s.engine==='daz'?'Animated GLB with the bridged G9 meshes, 143-bone skeleton, materials, morph targets and clips':'Animated GLB with the authored meshes, skeleton, materials, morph targets and all clips','PersonStanding',()=>ctx.task('Exporting rigged GLB.',async()=>{
           const bytes=await ctx.stage.figure.exportRiggedGlb()
           await download(bytes,slug(ctx.s.name)+'.glb','model/gltf-binary')
         }))
@@ -230,15 +229,15 @@ export function bindDialogs(ctx){
     size.setAttribute('aria-label','Texture settings')
     main.append(div('line atlas',span('','Texture size per tile'),size),assetTerms(ctx))
     save('Editable project','Humanoit file with local assets','FileBox',()=>ctx.downloadProject())
-    save('Rigged model','GLB with current pose and visible wardrobe','PersonStanding',send(ENGINE_GLB))
-    if(ctx.s.engine===ENGINE_EPIC){
+    save('Rigged model','GLB with current pose and visible wardrobe','PersonStanding',send('glb'))
+    if(ctx.s.engine==='epic'){
       save('Game-ready GLB','Neutral A-pose · 52 Mixamo bones · 51 facial shapes','Waypoints',send('game'))
       if(isRigged(ctx.s))save('Animation rig','Neutral GLB with the clips selected in Pose → Rigging','Bone',send('animation'))
       else save('Build animation rig','Join the body and face in Pose → Rigging','Bone',()=>ctx.switchTab('Pose',true,'Rigging'))
     }
     save('Surface model','OBJ mesh with current pose','Box',send('obj'))
     if(ctx.clothing?.instances().length)main.append(info('GLB exports include visible clothing with up to four skin weights per vertex. Live cloth stays in Humanoit.'))
-    if(ctx.s.engine===ENGINE_EPIC){
+    if(ctx.s.engine==='epic'){
       main.append(titleRow('Creator state'))
       save('Body state','Pins, shape and joint offsets · .body','Ruler',send('bodyState'))
       save('Face state',profileOnly&&!hasConversion('normals')?'Editable face settings and sculpt detail · .face.json':'Regions, sculpt detail and landmarks · .face','ScanFace',send('faceState'))
@@ -254,13 +253,13 @@ export function bindDialogs(ctx){
         '. Includes the editable project.':'. Save the project separately to keep imported sources.'),
         'Archive',send('assembly'))
     }
-    if(ctx.s.engine===ENGINE_EPIC){
+    if(ctx.s.engine==='epic'){
       main.append(titleRow('Textures'))
       save('Material maps','PNG maps for face and body · UV tiles 1001 and 1002','Layers',send('maps'))
       save('Face textures','Base color, normal, roughness, cavity and occlusion','ScanFace',send('faceMaps'))
     }
     main.append(titleRow('Reference'))
-    if(ctx.s.engine===ENGINE_EPIC)save('Editable face','Humanoit face settings and precision points','FileJson2',()=>{
+    if(ctx.s.engine==='epic')save('Editable face','Humanoit face settings and precision points','FileJson2',()=>{
       download(faceJSON(faceDocument(ctx.s.head,ctx.s.look,ctx.s.name)),slug(ctx.s.name)+'.face.json','application/json')
     })
     save('Measurements','CSV with active pins, targets, fits and slider bounds','FileSpreadsheet',send('csv'))

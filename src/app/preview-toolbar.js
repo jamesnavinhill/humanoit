@@ -1,4 +1,3 @@
-import {ENGINE_EPIC} from '../legacy/engine-ids.js'
 import {views,crops} from '../studio/view.js'
 import {routines} from '../motion/routines.js'
 import {controlFinder} from './control-finder.js'
@@ -132,7 +131,7 @@ export function previewToolbar(ctx,stage,viewport,host,rack){
   function update(){
     const view=current()
     view.update?.()
-    const hidden=ctx.tab!=='Body'||ctx.s.engine!==ENGINE_EPIC||!!ctx.comparing||references.active
+    const hidden=ctx.tab!=='Body'||ctx.s.engine!=='epic'||!!ctx.comparing||references.active
     if(dynamic.hidden!==hidden)dynamic.hidden=hidden
     pressed(dynamic,ctx.motion.dynamic)
     const preparing=ctx.motion.dynamic&&ctx.motion.loading

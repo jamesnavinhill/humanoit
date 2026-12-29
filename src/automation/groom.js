@@ -1,4 +1,3 @@
-import {ENGINE_EPIC} from '../legacy/engine-ids.js'
 import {projectStore} from '../app/project-catalog.js'
 import {preference} from '../app/preferences.js'
 import {hairPackages,installed} from '../content/character-library.js'
@@ -156,7 +155,7 @@ function groom(ctx,{changes,comb,zone,trimMm}){
 }
 
 export async function run(ctx,name,args,options){
-  if(ctx.s.engine!==ENGINE_EPIC)throw new CommandError('Hair Studio requires the MetaHuman body.')
+  if(ctx.s.engine!=='epic')throw new CommandError('Hair Studio requires the MetaHuman body.')
   const {guard,signal}=options
   if(name==='humanoit_curl_hair'){
     check(ctx,args.expected,guard)

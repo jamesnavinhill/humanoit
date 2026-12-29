@@ -1,4 +1,3 @@
-import {ENGINE_EPIC} from '../legacy/engine-ids.js'
 import {prepareLibrary} from './library-prepare.js'
 import {garmentTests} from './garment-tests.js'
 import {confirmResetTests} from './reset-dialog.js'
@@ -50,7 +49,7 @@ export function clothingWorkspace(ctx){
   }
   const hairFit=fittedOutfit(ctx,records)
   const selected=()=>selectedGarment(ctx.s.wardrobe)
-  const editing=()=>ctx.s.engine===ENGINE_EPIC&&ctx.tab==='Clothing'
+  const editing=()=>ctx.s.engine==='epic'&&ctx.tab==='Clothing'
   let stage,draft,toolbar,tools,gestures,mode='select',split=false,overlay='none',currentId
   let highlight=null,motionTime=null,markers
   const projected=new Vector3()
@@ -58,7 +57,7 @@ export function clothingWorkspace(ctx){
   let slideEdit=null,hairDirty=false,localGrip=false
   const pulled=new Set()
   const slidePreview=()=>!!slideEdit&&ctx.pending===slideEdit&&editing()&&!ctx.motion.active&&ctx.model.stance==null
-  const shown=()=>ctx.s.look.clothing!==false&&ctx.s.engine===ENGINE_EPIC
+  const shown=()=>ctx.s.look.clothing!==false&&ctx.s.engine==='epic'
   let bake,previewGroup,garmentDrag,publication
   let gripTime=0
   const animatedMeshes=new Map()
@@ -303,7 +302,7 @@ export function clothingWorkspace(ctx){
     }
   }
   function update(frame,look,dt,depth=-1){
-    const items=ctx.s.engine===ENGINE_EPIC?ctx.s.wardrobe?.items:undefined
+    const items=ctx.s.engine==='epic'?ctx.s.wardrobe?.items:undefined
     if(!items?.length&&!records.size)return
     for(const [id,r] of records){
       if(!items?.some(i=>i.id===id&&i.type===r.item.type)){

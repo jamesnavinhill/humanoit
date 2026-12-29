@@ -1,4 +1,3 @@
-import {ENGINE_EPIC} from '../legacy/engine-ids.js'
 import {previewSurfaceMesh} from '../clothing/preview-geometry.js'
 import * as T from 'three'
 import {bedResponse,enamelMaps} from './toe-enamel.js'
@@ -602,7 +601,7 @@ export function recolorToePlates(mesh,look){
 
 export function syncToePlates({body,mesh,m,look,geometry}){
   const digits=m.digits??{}
-  if(body.engine!==ENGINE_EPIC||!sides.some(s=>digits[s]?.toePlates??digits.toePlates)||
+  if(body.engine!=='epic'||!sides.some(s=>digits[s]?.toePlates??digits.toePlates)||
     (look.clothing!==false&&(look.stockings>0||look.fittedStockings||look.closedFootwear))||look.shade==='wire'){
     disposeToePlates(mesh)
     return

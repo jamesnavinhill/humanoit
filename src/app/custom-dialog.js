@@ -1,4 +1,3 @@
-import {ENGINE_EPIC} from '../legacy/engine-ids.js'
 import {cameraEditor,cameraDefaults,viewOptions,cameraReport} from './custom-views.js'
 import {cameraSummary} from '../conform/viewpoints.js'
 import {pointLabel} from '../conform/head-target.js'
@@ -30,7 +29,7 @@ const defaults=()=>({
   pending:false,busy:false
 })
 export async function customDialog(ctx,modal,first,example=false){
-  if(ctx.s.engine!==ENGINE_EPIC)return ctx.notify('Custom mesh fitting requires the MetaHuman body model.')
+  if(ctx.s.engine!=='epic')return ctx.notify('Custom mesh fitting requires the MetaHuman body model.')
   if(ctx.motion?.active)ctx.motion.stop()
   const {main,dialog,close}=modal('Custom mesh',{cls:'custom-window'})
   const b=ctx.runtime.root,s=defaults()

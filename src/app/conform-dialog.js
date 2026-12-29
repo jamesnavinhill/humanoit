@@ -1,4 +1,3 @@
-import {ENGINE_EPIC} from '../legacy/engine-ids.js'
 import {writeCharacterFile} from '../epic/package-writer.js'
 import {confirmExport} from './download.js'
 import './conform.css'
@@ -11,7 +10,7 @@ const fmtCount=n=>n.toLocaleString('en-US')
 const waitPaint=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
 const labels={combined:'54,412',body:'30,455',head:'24,049',teeth:'4,246',eyeLeft:'770',eyeRight:'770'}
 export async function conformDialog(ctx,modal,first){
-  if(ctx.s.engine!==ENGINE_EPIC)return ctx.notify('Switch to the MetaHuman body to fit a template.')
+  if(ctx.s.engine!=='epic')return ctx.notify('Switch to the MetaHuman body to fit a template.')
   const {main,dialog,close}=modal('Conform mesh',{cls:'conform-window'})
   const opts={useRotations:true,estimateJoints:false,byUV:true,units:'auto',replaceMesh:true,joints:'fit',translation:true,rotation:true,scale:true,fitPose:false,fitCombinedHead:true,isolate:false}
   const files={},parts={},problems={}

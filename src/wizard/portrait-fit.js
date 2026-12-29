@@ -1,4 +1,3 @@
-import {ENGINE_EPIC} from '../legacy/engine-ids.js'
 import {sweep} from '../precision/solve/expression-sweep.js'
 import {facePlacement,slot} from '../app/reference-data.js'
 import {detect} from '../app/auto-align/detect.js'
@@ -102,7 +101,7 @@ export async function fitPortrait({ctx,state,imageUrl,imageId,stage,signal,onPro
   if(!stages.includes(stage))throw Error('Choose a portrait fitting stage.')
   const url=reference(state,imageId,imageUrl)
   const {s,origin}=ctx
-  if(s.engine!==ENGINE_EPIC||s.rig||!s.head||!ctx.body.head)throw Error('Open an editable, unrigged MetaHuman face.')
+  if(s.engine!=='epic'||s.rig||!s.head||!ctx.body.head)throw Error('Open an editable, unrigged MetaHuman face.')
   if(['skin','complexion','lips','lip-shape'].includes(stage)&&!inheritSource(s.look))
     throw Error('Enable material inheritance to fit the portrait surface.')
   const baseline=JSON.stringify(s)

@@ -1,4 +1,3 @@
-import {ENGINE_EPIC} from '../legacy/engine-ids.js'
 import {CommandError} from './errors.js'
 import {preference} from '../app/preferences.js'
 import {saveAsset} from '../app/storage.js'
@@ -32,7 +31,7 @@ function verify(ctx,token,guard){
 }
 export function cleanup(ctx){drafts.delete(ctx)}
 export async function run(ctx,name,args,{guard}){
-  if(ctx.s.engine!==ENGINE_EPIC)throw new CommandError('Use a MetaHuman character for Hair Studio.')
+  if(ctx.s.engine!=='epic')throw new CommandError('Use a MetaHuman character for Hair Studio.')
   if(name==='humanoit_measure_hair_guides'){
     const studio=ctx.stage.figure.studio
     const {look}=ctx.s

@@ -1,4 +1,3 @@
-import {ENGINE_EPIC} from '../legacy/engine-ids.js'
 import {garmentUniforms} from '../clothing/shader.js'
 import {capture} from './controls.js'
 import {contributes} from './garment-capture.js'
@@ -44,7 +43,7 @@ export function run(ctx,name,{id,version,map,...view},options){
   if(name!=='humanoit_garment_fit_map')throw new CommandError('Unknown garment fit command.')
   if(versionOf(ctx)!==version)throw new CommandError('Outfit changed. Read humanoit_list_outfit again.')
   const item=s.wardrobe?.items.find(i=>i.id===id)
-  if(s.engine!==ENGINE_EPIC||!item?.pattern||!item.visible||s.look.clothing===false)
+  if(s.engine!=='epic'||!item?.pattern||!item.visible||s.look.clothing===false)
     throw new CommandError('Choose a visible sewn pattern from humanoit_list_outfit.')
   if(clothing.pattern||ctx.footLift?.active||motion?.active||motion?.dynamic||motion?.baking||motion?.loading||ctx.view.spin)
     throw new CommandError('Pause motion and turntable and exit Pattern or foot inspection first.')

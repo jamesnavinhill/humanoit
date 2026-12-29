@@ -1,4 +1,3 @@
-import {ENGINE_EPIC} from '../legacy/engine-ids.js'
 import {mapSize} from '../skin/face-map.js'
 import {lidGLSL} from './periocular.js'
 import {lipGLSL} from './vermilion.js'
@@ -28,7 +27,7 @@ const value=(look,id)=>sat((Number.isFinite(look[id])?look[id]:defaults[id])*.01
 export function featureMasks(body){
   const a=body.anchor
   const features=new Float32Array(a.length/3*4)
-  if(body.engine!==ENGINE_EPIC)return features
+  if(body.engine!=='epic')return features
   const nails=body.nailMask
   if(nails)for(let i=0;i<nails.length;i++)features[i*4+3]=nails[i]
   for(let i=0;i<Math.min(24049,a.length/3);i++){

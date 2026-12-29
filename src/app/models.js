@@ -1,4 +1,3 @@
-import {ENGINE_DAZ, ENGINE_EPIC, ENGINE_GENESIS, ENGINE_GLB, ENGINE_MOMENTUM} from '../legacy/engine-ids.js'
 import {faceSettings} from '../head/catalog.js'
 export {faceSettings}
 import {activeDetail} from '../epic/breasts.js'
@@ -17,10 +16,10 @@ export {names,order,presetsFor,defaultPresetFor,engines} from './studio-presets.
 export function lookFor(key,engine){
   const petite=bodyPreset(key)?.fit==='petite'
   const [skin,top,shorts,hairColor]=petite?['#e7bbaa','#262527','#232327','#201c1b']:['#c89173','#656477','#393749','#4f392c']
-  return {...studioLook,skin,top,shorts,hairColor,shade:engine===ENGINE_MOMENTUM?'clay':'studio',
+  return {...studioLook,skin,top,shorts,hairColor,shade:engine==='momentum'?'clay':'studio',
     outer:'none',bottom:'none',head:'none',outerFit:0,bottomFit:0,bottomLength:0,scarfColor:'#98766e'}
 }
-export function project(key,engine=ENGINE_EPIC){
+export function project(key,engine='epic'){
   // 'neutral' is the unmodified solver state for resets and imported meshes.
   if(key!=='neutral'&&!presetsFor(engine).includes(key))key=defaultPresetFor(engine)??'neutral'
   const state={
@@ -31,12 +30,12 @@ export function project(key,engine=ENGINE_EPIC){
     blend:{amount:0,region:'Whole'},
     look:lookFor(key,engine)
   }
-  if(engine===ENGINE_GENESIS)state.genesis=defaultGenesisState(key==='neutral'?'river':key)
-  if(engine===ENGINE_DAZ){
+  if(engine==='genesis')state.genesis=defaultGenesisState(key==='neutral'?'river':key)
+  if(engine==='daz'){
     state.daz=defaultDazState(key==='neutral'?null:key)
     if(key!=='neutral'&&dazName(key))state.name=dazName(key)+' 01'
   }
-  if(engine===ENGINE_GLB){
+  if(engine==='glb'){
     state.glb=defaultGlbState(key==='neutral'?null:key)
     if(key!=='neutral'&&glbName(key))state.name=glbName(key)+' 01'
   }
@@ -46,19 +45,19 @@ export function project(key,engine=ENGINE_EPIC){
 const cache={}
 export function getEngine(key,onProgress){
   if(!cache[key])cache[key]=Promise.resolve().then(async()=>{
-    if(key===ENGINE_GENESIS){
+    if(key==='genesis'){
       const {loadGenesis}=await import('../genesis/index.js')
       return loadGenesis({onProgress})
     }
-    if(key===ENGINE_DAZ){
+    if(key==='daz'){
       const {loadDaz}=await import('../daz/index.js')
       return loadDaz({onProgress})
     }
-    if(key===ENGINE_GLB){
+    if(key==='glb'){
       const {loadGlb}=await import('../glb/index.js')
       return loadGlb({onProgress})
     }
-    if(key===ENGINE_EPIC){
+    if(key==='epic'){
       const b=await loadEpic({native:false,onProgress:f=>onProgress?.(f*.59)})
       if(typeof window!=='undefined'){
         await Promise.all([b.enableReference(),!location.pathname.endsWith('/lab.html')&&b.enableHead({onProgress:f=>onProgress?.(.59+f*.39)})])
@@ -68,7 +67,7 @@ export function getEngine(key,onProgress){
     }
     const {loadBody,controls,defaults,presets,poses}=await import('../body/index.js')
     const data=await loadBody({onProgress})
-    return {...data,engine:ENGINE_MOMENTUM,controls:controls.map(c=>({...c,metric:c.id==='height',group:c.group==='Body'?'Global':c.group})),defaults,presets,poses,
+    return {...data,engine:'momentum',controls:controls.map(c=>({...c,metric:c.id==='height',group:c.group==='Body'?'Global':c.group})),defaults,presets,poses,
       triangles:data.indices}
   }).catch(e=>{delete cache[key];throw e})
   return cache[key]
@@ -80,8 +79,8 @@ export function getEngine(key,onProgress){
 // allow the floor to push up, and preserve explicit root translations.
 export function calculate(body,s,extra={}) {
   const m=evaluate(body,s,extra)
-  if(s.engine!==ENGINE_GENESIS&&s.engine!==ENGINE_DAZ&&s.engine!==ENGINE_GLB&&s.poseGround!=null&&!s.keepRootHeight&&Object.keys(s.angles).length){
-    const offset=s.poseGround+(s.translations[s.engine===ENGINE_EPIC?'root':'body_world']?.[1]??0)
+  if(s.engine!=='genesis'&&s.engine!=='daz'&&s.engine!=='glb'&&s.poseGround!=null&&!s.keepRootHeight&&Object.keys(s.angles).length){
+    const offset=s.poseGround+(s.translations[s.engine==='epic'?'root':'body_world']?.[1]??0)
     const lift=m.restJoints[1]+offset-m.joints[1]
     if(lift>1e-7){
       for(const a of [m.positions,m.joints])for(let i=1;i<a.length;i+=3)a[i]+=lift
@@ -92,11 +91,11 @@ export function calculate(body,s,extra={}) {
 }
 
 function evaluate(body,s,extra) {
-  if(s.engine===ENGINE_GENESIS||s.engine===ENGINE_DAZ||s.engine===ENGINE_GLB)return body.evaluate(s,extra)
+  if(s.engine==='genesis'||s.engine==='daz'||s.engine==='glb')return body.evaluate(s,extra)
   // Only the survey's Studio pose was calibrated with the optional
   // contact relaxation. The rest pose, the A-pose and the other poses retain
   // their original skeleton-reproducible surfaces.
-  if(s.engine===ENGINE_EPIC)return body.evaluate(s.targets,s.pose,{
+  if(s.engine==='epic')return body.evaluate(s.targets,s.pose,{
     surfaceRelief:s.pose==='study'&&s.custom&&s.detail?.survey?true:undefined,
     fittedArms:s.fittedArms===true&&s.pose==='relaxed'&&s.detail?.proportionVersion===2,
     reference:s.reference,creatorFit:s.ranges?.creatorFit===true,source:s.preset,blend:s.blend,detail:activeDetail(s),prior:s.prior,
@@ -122,7 +121,7 @@ export const epicPoseControls=[
 ]
 export const momentumPoseControls=[[7,'Spine twist'],[9,'Spine lean'],[11,'Spine bend'],[34,'Right shoulder'],[35,'Right upper arm'],[36,'Right elbow'],[44,'Left shoulder'],[45,'Left upper arm'],[46,'Left elbow'],[51,'Right thigh'],[52,'Right hip'],[53,'Right knee'],[55,'Right ankle'],[58,'Right toe'],[60,'Left thigh'],[61,'Left hip'],[62,'Left knee'],[64,'Left ankle'],[67,'Left toe']]
 export function poseLabels(engine){
-  if(engine===ENGINE_GENESIS)return GENESIS_POSE_CONTROLS
-  if(engine===ENGINE_DAZ||engine===ENGINE_GLB)return []
-  return engine===ENGINE_EPIC?epicPoseControls:momentumPoseControls
+  if(engine==='genesis')return GENESIS_POSE_CONTROLS
+  if(engine==='daz'||engine==='glb')return []
+  return engine==='epic'?epicPoseControls:momentumPoseControls
 }

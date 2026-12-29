@@ -1,4 +1,3 @@
-import {ENGINE_EPIC} from '../../legacy/engine-ids.js'
 import {sliders,adjusted,protectedPoints,displaced,motionGuard} from '../../precision/solve/parameters.js'
 import {folded} from '../../precision/solve/step.js'
 import {pinned,fitBounds} from '../fit-targets.js'
@@ -45,7 +44,7 @@ function bounded(value,min,max,unit,limit){
 }
 
 export function bodyControls(ctx,state,model,views){
-  const epic=state.engine===ENGINE_EPIC
+  const epic=state.engine==='epic'
   const marks=new Set(views.flatMap(v=>v.marks.map(m=>m.key)))
   const regions=views.flatMap(v=>v.spans.map(s=>s.region))
   const ids=new Set()
@@ -95,7 +94,7 @@ export function bodyControls(ctx,state,model,views){
 }
 
 export function poseControls(ctx,state,views,support){
-  const params=[],epic=state.engine===ENGINE_EPIC
+  const params=[],epic=state.engine==='epic'
   const seen=new Set(views.flatMap(v=>v.marks.map(m=>m.key)))
   const mirror=epic&&ctx.poseMirror
   // Unobserved depth can trade against projected limb length. Penalize

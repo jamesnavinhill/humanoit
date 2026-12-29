@@ -1,4 +1,3 @@
-import {ENGINE_EPIC} from '../legacy/engine-ids.js'
 import {writeDNA} from '../epic/package-writer.js'
 import {loadRoutine} from '../motion/routines.js'
 import {getAsset,saveAsset,normalizeProject} from '../app/storage.js'
@@ -20,7 +19,7 @@ async function attach(s,key,bytes,name){
   s.attachments[key]=await saveAsset(bytes,name,{bytes:bytes.byteLength})
 }
 export async function buildRig(ctx,mode){
-  if(!modes.includes(mode)||ctx.s.engine!==ENGINE_EPIC)throw Error('Choose a supported character rig.')
+  if(!modes.includes(mode)||ctx.s.engine!=='epic')throw Error('Choose a supported character rig.')
   const step=progress(ctx)
   ctx.motion.stop()
   const s=detachRig(ctx.snapshot())
@@ -57,7 +56,7 @@ export async function removeRig(ctx){
 // Fit the face directly for a game export without creating DNA files,
 // locking the editor or replacing the user's existing animation rig.
 export async function exportGame(ctx,name,onGarments,options){
-  if(ctx.s.engine!==ENGINE_EPIC)throw Error('Choose an editable character for game export.')
+  if(ctx.s.engine!=='epic')throw Error('Choose an editable character for game export.')
   const state=neutralState(ctx.snapshot()),step=progress(ctx)
   try{
     await step('Preparing the game skeleton…')

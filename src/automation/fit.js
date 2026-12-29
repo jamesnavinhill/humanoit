@@ -1,4 +1,3 @@
-import {ENGINE_EPIC} from '../legacy/engine-ids.js'
 import {CommandError} from './errors.js'
 import {availablePins,readPins} from '../conform/scan-pins.js'
 import {commands} from './fit-protocol.js'
@@ -73,7 +72,7 @@ async function apply(ctx,{fitId},store,signal,progress){
 }
 
 export async function run(ctx,name,args,{signal,progress}){
-  if(ctx.s.engine!==ENGINE_EPIC)throw new CommandError('Custom fitting requires the MetaHuman body model.')
+  if(ctx.s.engine!=='epic')throw new CommandError('Custom fitting requires the MetaHuman body model.')
   if(ctx.s.rig)throw new CommandError('Remove the animation rig before fitting.')
   if(ctx.motion?.active)throw new CommandError('Stop motion playback before fitting.')
   const {projectStore}=await import('../app/project-catalog.js')

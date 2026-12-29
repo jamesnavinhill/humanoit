@@ -1,4 +1,3 @@
-import {ENGINE_EPIC} from '../legacy/engine-ids.js'
 import {web} from '../platform/host.js'
 import {CommandError} from './errors.js'
 import {versionOf} from './outfit.js'
@@ -30,7 +29,7 @@ function report(ctx,item,job){
 
 export function run(ctx,name,args,{signal,transfer}){
   const {s,origin,clothing}=ctx
-  if(s.engine!==ENGINE_EPIC)throw new CommandError('Choose a MetaHuman character to bake a garment.')
+  if(s.engine!=='epic')throw new CommandError('Choose a MetaHuman character to bake a garment.')
   const item=s.wardrobe?.items.find(i=>i.id===args.id)
   if(!item?.pattern)throw new CommandError('Choose a worn sewn pattern from humanoit_list_outfit.')
   const prior=jobs.get(item)

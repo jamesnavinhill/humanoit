@@ -1,4 +1,3 @@
-import {ENGINE_DAZ, ENGINE_EPIC, ENGINE_GENESIS, ENGINE_GLB, ENGINE_MOMENTUM} from '../legacy/engine-ids.js'
 import {prepareAtlas} from '../head/tissue/atlas/index.js'
 import {directLibrary} from '../platform/library-cache.js'
 import {addGarmentPreset} from '../clothing/atelier.js'
@@ -60,7 +59,7 @@ const preview=!requestedFile&&history.state?.presetPreview
 const genesisTabs=GENESIS_TABS
 const dazTabs=DAZ_TABS
 const glbTabs=GLB_TABS
-const validTab=(tab,s)=>s.engine===ENGINE_GLB?glbTabs.includes(tab):s.engine===ENGINE_DAZ?dazTabs.includes(tab):s.engine===ENGINE_GENESIS?genesisTabs.includes(tab):['Body','Style','Clothing','Pose'].includes(tab)||s.engine===ENGINE_EPIC&&['Face','Eyes','Hair','Hands','Feet','Dynamics','Animation'].includes(tab)
+const validTab=(tab,s)=>s.engine==='glb'?glbTabs.includes(tab):s.engine==='daz'?dazTabs.includes(tab):s.engine==='genesis'?genesisTabs.includes(tab):['Body','Style','Clothing','Pose'].includes(tab)||s.engine==='epic'&&['Face','Eyes','Hair','Hands','Feet','Dynamics','Animation'].includes(tab)
 const cropFor=tab=>({Face:'head',Eyes:'eyes',Hair:'head',Hands:'hands',Feet:'feet'})[tab]||'full'
 const ctx={
   measurements:measurementPreview(),
@@ -88,7 +87,7 @@ const ctx={
   snapshot(includeView=false){
     const s=clone(ctx.s)
     if(includeView&&ctx.view&&!ctx.comparing)s.viewpoint=ctx.view.save(ctx.crop,ctx.crop==='eyes'?ctx.eyeSelection||'both':ctx.side)
-    if(s.engine===ENGINE_EPIC&&ctx.model?.raw&&Object.keys(s.targets).length)s.solved=Array.from(ctx.model.raw)
+    if(s.engine==='epic'&&ctx.model?.raw&&Object.keys(s.targets).length)s.solved=Array.from(ctx.model.raw)
     return s
   },
   rememberSelection(){
@@ -197,7 +196,7 @@ const ctx={
       // Pose gestures move the fitted skeleton. Keep the identity cache
       // intact and carry clothing with the skin until the final contact fit.
       const pose=posing(ctx)||(ctx.tab==='Hands'||ctx.tab==='Feet')&&ctx.sub==='Pose'
-      const bodyEditing=scene&&!end&&ctx.s.engine===ENGINE_EPIC&&(pose||modeling)&&!ctx.motion.active&&!ctx.motion.dynamic
+      const bodyEditing=scene&&!end&&ctx.s.engine==='epic'&&(pose||modeling)&&!ctx.motion.active&&!ctx.motion.dynamic
       if(!bodyEditing){ctx.bodyPreview=null;ctx.measurements.cancel()}
       else{
         if(!ctx.bodyPreview||first){
@@ -286,7 +285,7 @@ const ctx={
       if(ctx.assistant.enabled&&!ctx.assistant.openingProject(assistantSignal))ctx.assistant.leaveProject()
     }
     if(newProject||ctx.s?.engine!==state.engine)ctx.inspector.select(null)
-    const continuing=ctx.motion.dynamic&&!ctx.motion.clothing&&restore&&state.engine===ENGINE_EPIC&&(!tab||tab==='Body')
+    const continuing=ctx.motion.dynamic&&!ctx.motion.clothing&&restore&&state.engine==='epic'&&(!tab||tab==='Body')
     const resume=ctx.motion.dynamic&&!ctx.motion.clothing&&!continuing&&!newProject?ctx.motion.time:null
     if(!continuing)ctx.motion.stop(false)
     ctx.clothing.clear()
@@ -303,16 +302,16 @@ const ctx={
     }
     // Assign before the first checkpoint so undo, renaming and replacing a
     // hairstyle cannot detach the draft from its local generation history.
-    if(state.engine===ENGINE_EPIC)state.hairHistoryId??=id||crypto.randomUUID()
+    if(state.engine==='epic')state.hairHistoryId??=id||crypto.randomUUID()
     if(origin?.state.hairHistoryId)state.hairHistoryId=origin.state.hairHistoryId
     if(isRigged(state))await checkRig(state,getAsset)
-    if(state.engine===ENGINE_EPIC){
+    if(state.engine==='epic'){
       if(directLibrary&&state.head?.tissue)await prepareAtlas()
       const {usesFootProfile,loadFootProfile}=await import('./footsie-profile.js')
       if(usesFootProfile(state))await loadFootProfile().catch(()=>ctx.notify(directLibrary?'Could not download fitted feet. Reopen to retry.':'Fitted foot details unavailable. Check Settings → Integrations → Packages.'))
     }
     await ctx.openIdentity(state)
-    if(state.engine===ENGINE_EPIC)ctx.measurements.warm()
+    if(state.engine==='epic')ctx.measurements.warm()
     if(!restore&&(!keep||newProject))ctx.motion.projectClip(state.startClip)
     if(params.has('precision')){
       startPrecision(ctx,params.get('precision'))
@@ -343,7 +342,7 @@ const ctx={
     const list=pages(ctx)[ctx.tab]
     ctx.sub=list.includes(sub)?sub:list.includes(ctx.sub)?ctx.sub:list[0]
     if(ctx.tab==='Face'&&['Sculpt','Transform','Blend'].includes(ctx.sub))await Promise.all([ctx.body.head.enableCreator(),ctx.body.head.enablePicking()])
-    if(ctx.s.engine!==ENGINE_EPIC&&ctx.collection!=='saved')ctx.collection='studio'
+    if(ctx.s.engine!=='epic'&&ctx.collection!=='saved')ctx.collection='studio'
     if(!keep&&!restore&&!id){
       const type=ctx.library?.get(ctx.s.preset)?.kind
       ctx.collection=ctx.prevCollection=type==='fixed'?'fixed':type==='preset'?'creator':'studio'
@@ -433,12 +432,12 @@ const ctx={
       const [status,manifest]=await Promise.all([dazStatus(),dazManifest()])
       setDazLibrary(status,manifest)
       const root=ctx.runtime?.root
-      if(root?.engine===ENGINE_DAZ){
+      if(root?.engine==='daz'){
         root.status=status;root.manifest=manifest
         root.characters=dazIds();root.presets=dazIds()
         root.names=Object.fromEntries(root.characters.map(id=>[id,dazName(id)||id]))
       }
-      if(ctx.s.engine===ENGINE_DAZ&&!ctx.s.daz?.character&&root?.characters?.length){
+      if(ctx.s.engine==='daz'&&!ctx.s.daz?.character&&root?.characters?.length){
         const id=root.characters[0]
         await ctx.loadCard(id,false)
       }else{
@@ -455,12 +454,12 @@ const ctx={
       const [status,manifest]=await Promise.all([glbStatus(),glbManifest()])
       setGlbLibrary(status,manifest)
       const root=ctx.runtime?.root
-      if(root?.engine===ENGINE_GLB){
+      if(root?.engine==='glb'){
         root.status=status;root.manifest=manifest
         root.characters=glbIds();root.presets=glbIds()
         root.names=Object.fromEntries(root.characters.map(id=>[id,glbName(id)||id]))
       }
-      if(ctx.s.engine===ENGINE_GLB&&!ctx.s.glb?.character&&root?.characters?.length){
+      if(ctx.s.engine==='glb'&&!ctx.s.glb?.character&&root?.characters?.length){
         const id=root.characters[0]
         await ctx.loadCard(id,false)
       }else{
@@ -530,7 +529,7 @@ const ctx={
   },
   async downloadProject(state=ctx.snapshot(true)){
     if(!await confirmHairExport(state.look?.groom,undefined,state.attachments?.groom?.id).catch(e=>{ctx.error(e);return false}))return false
-    return ctx.task('Packing project…',async()=>download(await bundle(state),projectFilename(state),'application/zip',{covered:state.engine===ENGINE_EPIC}))
+    return ctx.task('Packing project…',async()=>download(await bundle(state),projectFilename(state),'application/zip',{covered:state.engine==='epic'}))
   },
   async importDocument(file){
     return ctx.task('Importing '+file.name+'…',async()=>{
@@ -547,7 +546,7 @@ const ctx={
         if(!await ctx.replace(result.state,{newProject:true,tab:result.tab,sub:result.tab==='Body'?'Params':'Shape'}))return false
         ctx.notify(result.message)
       }else{
-        const library=(await engineFor(ENGINE_EPIC)).library
+        const library=(await engineFor('epic')).library
         let state
         if(/\.json$/i.test(file.name)){
           const json=JSON.parse(new TextDecoder().decode(bytes))
@@ -562,7 +561,7 @@ const ctx={
     })
   },
   async addGarment(slot,file,fit){
-    if(ctx.s.engine!==ENGINE_EPIC)return ctx.notify('Switch to the MetaHuman body to fit a garment.')
+    if(ctx.s.engine!=='epic')return ctx.notify('Switch to the MetaHuman body to fit a garment.')
     file??=await readFile('.glb')
     if(!file)return
     if(!fit)return ctx.chooseGarment(file,slot)
@@ -670,7 +669,7 @@ const ctx={
   },
   showDental(){
     const teeth=ctx.tab==='Style'&&ctx.sub==='Textures'&&ctx.textureTeeth===true
-    return ctx.s.engine===ENGINE_EPIC&&!ctx.suspendDental&&(teeth||ctx.featureCrop()==='mouth'&&ctx.teethVisible!==false)
+    return ctx.s.engine==='epic'&&!ctx.suspendDental&&(teeth||ctx.featureCrop()==='mouth'&&ctx.teethVisible!==false)
   },
   previewDentalPose(){
     return ctx.showDental()&&ctx.featureCrop()==='mouth'?ctx.dentalPose||'':''
@@ -810,7 +809,7 @@ const ctx={
     })
   },
   bakeBlend(){
-    if(ctx.s.engine===ENGINE_MOMENTUM){
+    if(ctx.s.engine==='momentum'){
       const values={...ctx.model.values}
       ctx.edit(s=>{s.targets=values;s.blend.amount=0},'commit',{panel:true})
     }else if(ctx.s.layers.length)ctx.changeLayers(list=>{list.at(-1).sealed=true})
@@ -887,7 +886,7 @@ export async function start(choice){
     let origin
     const key=params.get('source')==='creator'?'neutral':params.get('preset')||choice?.preset||preview?.key
     const requestedEngine=params.get('engine')||choice?.engine||preview?.engine||(!key&&(workspace?.engine||prev?.engine))
-    const engine=requestedEngine===ENGINE_MOMENTUM?ENGINE_MOMENTUM:requestedEngine===ENGINE_GENESIS?ENGINE_GENESIS:requestedEngine===ENGINE_DAZ?ENGINE_DAZ:requestedEngine===ENGINE_GLB?ENGINE_GLB:ENGINE_EPIC
+    const engine=requestedEngine==='momentum'?'momentum':requestedEngine==='genesis'?'genesis':requestedEngine==='daz'?'daz':requestedEngine==='glb'?'glb':'epic'
     // Engine progress ends before the project, materials and viewport are ready.
     const data=await engineFor(engine,f=>advance(Math.round(5+70*f),f>.59?'Preparing face and rig…':'Reading body model…'))
     advance(80,'Opening project…')
@@ -903,18 +902,18 @@ export async function start(choice){
     if(fresh)state.name=draft?.name||'Untitled'
     // A study is a new, editable starter scene. File and saved-project
     // links retain their own identity, gesture, optics and lighting.
-    const study=engine===ENGINE_EPIC&&key==='asian'&&!choice&&!requestedFile&&
+    const study=engine==='epic'&&key==='asian'&&!choice&&!requestedFile&&
       (params.has('preset')?params.get('study'):preview?.study)==='crossed-hands'
     // A try-on URL only dresses a fresh Starter preview. Never apply
     // a query-string garment to a restored draft, project or imported file.
     const garment=params.has('preset')?params.get('garment'):preview?.garment
-    const footStudy=engine===ENGINE_EPIC&&state.preset==='neutral'&&!choice&&!requestedFile&&
+    const footStudy=engine==='epic'&&state.preset==='neutral'&&!choice&&!requestedFile&&
       (params.has('preset')?params.get('study'):preview?.study??draft?.study)==='footsie'
     if(footStudy){
       try{await (await import('./footsie-profile.js')).footsieStudy(state)}
       catch{warning=directLibrary?'Could not download Footsie 2. Reopen the study to retry.':'Download both Footsie 2 packages in Settings → Integrations → Packages.'}
     }
-    const tryOn=!footStudy&&!study&&!choice&&!requestedFile&&engine===ENGINE_EPIC&&
+    const tryOn=!footStudy&&!study&&!choice&&!requestedFile&&engine==='epic'&&
       starter.bodies.some(body=>body.id===key)&&starter.garments.some(g=>g.id===garment)
     if(tryOn)addGarmentPreset(state,garment)
     params.delete('garment')
@@ -940,7 +939,7 @@ export async function start(choice){
       }catch{warning='Could not reopen the saved project. Its stored copy was retained.'}
     }
     const fitMode=params.get('fit')||(params.get('source')==='creator'?'creator':!params.has('preset')&&preview?.fitMode)
-    if(engine===ENGINE_EPIC&&key&&['creator','stable'].includes(fitMode)&&!isRigged(state)){
+    if(engine==='epic'&&key&&['creator','stable'].includes(fitMode)&&!isRigged(state)){
       state.ranges.creatorFit=fitMode==='creator'
     }
     params.delete('fit')
@@ -956,7 +955,7 @@ export async function start(choice){
       ctx.materialPage=true;ctx.materialKey=params.get('slots')
       params.delete('slots')
     }
-    if(params.get('eyeSurfaces')==='creator'&&params.has('preset')&&engine===ENGINE_EPIC){
+    if(params.get('eyeSurfaces')==='creator'&&params.has('preset')&&engine==='epic'){
       const {addEyeSurfaces}=await import('./material-panel.js')
       addEyeSurfaces(state)
       ctx.materialPage=true;ctx.materialKey??='EyeShell'
@@ -968,7 +967,7 @@ export async function start(choice){
       state.pose=pose
     }
     if(params.get('sculpt')==='off')state.custom=false
-    if(engine===ENGINE_EPIC&&params.has('eyes')&&eyePresets[Number(params.get('eyes'))-1]){
+    if(engine==='epic'&&params.has('eyes')&&eyePresets[Number(params.get('eyes'))-1]){
       state.look.creatorEyes=checkedPair(eyePresets[Number(params.get('eyes'))-1])
       state.look.eyeSource='creator';state.look.shade='studio';params.delete('eyes')
     }
@@ -982,9 +981,9 @@ export async function start(choice){
     ctx.dom=shell(ctx)
     ctx.dom.root.inert=true
     // Legacy Studio links open the library without fitting a demo cut.
-    ctx.openHairGenerator=engine===ENGINE_EPIC&&params.get('tab')==='Hair'&&params.get('tool')==='Generate'
-    const oldHair=engine===ENGINE_EPIC&&(params.get('tab')==='Style'&&params.get('tool')==='Hair'||params.get('hair')==='studio')
-    const oldEyes=engine===ENGINE_EPIC&&params.get('tab')==='Style'&&params.get('tool')==='Eyes'
+    ctx.openHairGenerator=engine==='epic'&&params.get('tab')==='Hair'&&params.get('tool')==='Generate'
+    const oldHair=engine==='epic'&&(params.get('tab')==='Style'&&params.get('tool')==='Hair'||params.get('hair')==='studio')
+    const oldEyes=engine==='epic'&&params.get('tab')==='Style'&&params.get('tool')==='Eyes'
     const oldClothing=params.get('tab')==='Style'&&params.get('tool')==='Clothing'
     const page=oldHair?{tab:'Hair'}:oldEyes?{tab:'Eyes',sub:'Iris'}:
       oldClothing?{tab:'Clothing'}:{tab:params.get('tab')||(study?'Hands':footStudy?'Feet':null),sub:params.get('tool')}
@@ -1010,14 +1009,14 @@ export async function start(choice){
     catch(e){
       console.error(e)
       warning='Project unavailable. Open a saved project or import a bundled copy.'
-      await ctx.setup(stateFor(undefined,ENGINE_EPIC))
+      await ctx.setup(stateFor(undefined,'epic'))
     }
     if(footStudy&&!warning)ctx.origin.study='footsie'
     advance(95,'Finishing setup…')
     if(params.has('view'))ctx.view.orient(params.get('view'),false)
     const compare=params.get('compare')
     if(compare&&ctx.presetChoices().some(a=>a[0]===compare))await ctx.compare(compare)
-    if(params.has('ranges')&&ctx.s.engine===ENGINE_EPIC){
+    if(params.has('ranges')&&ctx.s.engine==='epic'){
       ctx.showRanges=true;ctx.showEnds=true;ctx.panel()
       if(params.get('ranges')==='report')rangeDialog(ctx)
     }
@@ -1036,7 +1035,7 @@ export async function start(choice){
         glutes.closest('details').scrollIntoView({block:'start'})
       }
     }
-    if(ctx.s.engine===ENGINE_EPIC){
+    if(ctx.s.engine==='epic'){
       ctx.eyes.set(params.get('motion'))
       if(params.has('clip')){
         const clip=params.get('clip')

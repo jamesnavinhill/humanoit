@@ -1,4 +1,3 @@
-import {ENGINE_EPIC, ENGINE_MOMENTUM} from '../legacy/engine-ids.js'
 import {z} from 'zod'
 
 import {commands as controls} from './controls-protocol.js'
@@ -76,7 +75,7 @@ export const proof=z.strictObject({signature:z.string().regex(/^[0-9a-f]{64}$/)}
 export const requestEnvelope=z.strictObject({id:z.uuidv4(),name:z.string().regex(/^humanoit_[a-z0-9_]{1,80}$/),args:z.unknown(),api:z.int().positive().optional()})
 export const request=requestEnvelope.extend({name:z.enum(Object.keys(commands)),api:z.literal(2).optional()})
 export const state=z.strictObject({
-  access:z.enum(['inspect','control']),panel:z.string().max(40),engine:z.enum([ENGINE_EPIC,ENGINE_MOMENTUM]),
+  access:z.enum(['inspect','control']),panel:z.string().max(40),engine:z.enum(['epic','momentum']),
   busy:z.boolean(),busyReason:z.string().max(180).optional(),
   files:z.boolean().optional(),capture:z.boolean().optional(),hairColor:color.nullable(),garments:z.array(z.strictObject({id:garment,color})).max(32)
 })

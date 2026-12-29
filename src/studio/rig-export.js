@@ -1,4 +1,3 @@
-import {ENGINE_EPIC} from '../legacy/engine-ids.js'
 import {portableDentition} from './enamel-export.js'
 import {portableTangents,shapeNormals} from '../rig/surface.js'
 import {neutralStockings,stockingBinder,visibleGarments,garmentReport,isFittedStocking} from '../rig/garments.js'
@@ -241,7 +240,7 @@ export async function glb(stage,title,resolution,rig,{state=rig?.state,onGarment
     }
     if(garments.included.length||garments.omitted.length)out.userData.ultrahumanGarments=garments
     onGarments?.(garments)
-    const credits=state?.engine===ENGINE_EPIC?epicExportNotice:[]
+    const credits=state?.engine==='epic'?epicExportNotice:[]
     const exporter=new GLTFExporter()
     exporter.register(writer=>({
       beforeParse(){writer.json.asset.copyright=credits.join('\n').trim()}

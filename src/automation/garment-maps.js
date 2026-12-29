@@ -1,4 +1,3 @@
-import {ENGINE_EPIC} from '../legacy/engine-ids.js'
 import {surfaceFamily} from '../clothing/definitions.js'
 import {editRegion} from '../clothing/wardrobe.js'
 import {checkWardrobeSize} from '../clothing/wardrobe-size.js'
@@ -16,7 +15,7 @@ const tiling={weaveNormalMap:'weaveTiling',detailNormal:'detailTiling',detailOcc
 const textures=m=>materialFields(m.shader,m.knitVersion).filter(field=>field.type==='texture')
 
 function target(ctx,{id,region}){
-  if(ctx.s.engine!==ENGINE_EPIC)throw new CommandError('Choose a MetaHuman character to inspect the outfit.')
+  if(ctx.s.engine!=='epic')throw new CommandError('Choose a MetaHuman character to inspect the outfit.')
   const item=ctx.s.wardrobe?.items.find(i=>i.id===id)
   if(!item||region&&!Object.hasOwn(item.regions,region))
     throw new CommandError('Choose a worn layer and region from humanoit_list_outfit.')
