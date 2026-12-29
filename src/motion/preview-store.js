@@ -1,4 +1,4 @@
-import {motionOutfit,beforePatternSolve} from './preview-outfit.js'
+import {motionOutfit,beforePatternSolve,usesPortrait} from './preview-outfit.js'
 import {bodySurface} from '../head/body-surface.js'
 import {motionSettings} from './preview-rest-settings.js'
 import {lockMotionLength,unpackLockMotion} from '../hair-studio/locks/codec.js'
@@ -24,13 +24,13 @@ async function digest(bytes){
 // Hash the fitted buffers too. Two imported assets can have the same settings.
 export async function previewBodyKey({body,model,state,items=[],cuff,template,bakeVersion,bodyVersion},routine,legacy=false){
   const {head,...physics}=state
-  const separate=!legacy&&body.engine==='epic'&&body.anchor&&
-    !items.some(item=>['custom','sunveil','glasses','beanie'].includes(item.type))
+  const separate=!legacy&&body.engine==='epic'&&body.anchor&&!usesPortrait(items)
   const surface=p=>separate?bodySurface(p,body.anchor):p
   const signature=[revision,template,routine,body.engine,separate?physics:state,motionOutfit(items,template),cuff,
     model.stature,model.samples,bodyVersion??bakeVersion]
   const arrays=[body.triangles,surface(model.restPositions),model.restJoints,model.restRotations,surface(model.positions),
     model.rotations,model.joints]
+  if(body.edgeRotations)arrays.push(body.edgeRotations)
   if(!separate)arrays.push(model.head.anchor,model.head.raw)
   const hashes=await Promise.all(arrays.map(a=>a&&digest(a)))
   return digest(encoder.encode(JSON.stringify([signature,hashes],stable)))

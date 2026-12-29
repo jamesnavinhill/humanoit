@@ -1,8 +1,13 @@
+import {replacePartOffsets} from '../head/part-offsets.js'
+import {EYE} from '../head/archive.js'
 // A template operation commits exactly once. Read, validate, fit and
 // round-trip each attachment first. A bad part cannot replace an open character.
 import {calculate,faceSettings} from '../app/models.js'
+import {fittedSettings,replaceOptionalParts} from './face-settings.js'
+import {isRigged,lockMessage} from '../rig/schema.js'
 import {digitControls} from '../extremities/index.js'
 import {templatePackage,layout,slots} from './topology.js'
+import {usesCharacterPackage} from '../character/export-source.js'
 import {matchTemplate} from './match.js'
 import {conformFace,bakeFace} from './face.js'
 import {conformBody,bakeBody,rigFromFile} from './body.js'
@@ -17,7 +22,8 @@ export function neutralFrame(ctx){
 }
 export async function templates(ctx){
   const {s,restPositions}=neutralFrame(ctx)
-  return templatePackage(restPositions,ctx.runtime.root.head.neutral(s.head))
+  const body=ctx.runtime.root
+  return templatePackage(restPositions,body.head.neutral(s.head),usesCharacterPackage(body,s,'templates'))
 }
 const bounds=(p,k)=>{
   let lo=Infinity,hi=-Infinity
@@ -35,23 +41,47 @@ export function units(mesh,slot,mode='auto'){
   return [1,.1,100].sort((a,b)=>Math.abs(Math.log(a*span/target))-Math.abs(Math.log(b*span/target)))[0]
 }
 export async function preparePart(b,mesh,slot,options={}){
-  const t=await layout(slot)
+  const t=await layout(slot,mesh.triangles.length/3)
   const factor=units(mesh,slot,options.units)
   const p=factor===1?mesh.positions:mesh.positions.map(x=>x*factor)
-  const matched=matchTemplate({...mesh,positions:p},t,options)
+  const input={...mesh,positions:p}
+  let matched,legacyEye=false
+  try{
+    matched=matchTemplate(input,t,options)
+  }catch(error){
+    const eye=t.proceduralEye&&b.head?.migrateEye
+    if(!t.nativeSurface&&!eye||mesh.triangles.length!==3*t.triangleCount||p.length<3*t.count)throw error
+    const fallbacks=t.nativeSurface
+      ?[{previousFlow:true},{subdivision:true},{legacySurface:true}]:[{legacyEye:true}]
+    for(const revision of fallbacks){
+      const old=await layout(slot,t.triangleCount,revision)
+      if(!old)continue
+      try{matched=matchTemplate(input,old,options);break}catch{ /* try the next verified chart */ }
+    }
+    if(!matched)throw error
+    legacyEye=!!eye
+  }
   const spans=dimensions(matched.positions)
   const body=slot==='body'||slot==='combined'
   if(!spans.every(x=>x>.01&&Number.isFinite(x)))throw Error('This mesh is flat or has no size.')
   if(body&&(spans[1]<30||spans[1]>380))throw Error('Check the OBJ units. The body should be upright along Y.')
   const rig=body&&rigFromFile(b,mesh)
-  return {...matched,mesh,factor,spans,rig:!!rig,count:t.count}
+  let {positions}=matched
+  if(legacyEye)positions=await b.head.migrateEye(slot,positions)
+  if(slot==='teeth'&&t.legacyDental&&b.head?.migrateDental)positions=await b.head.migrateDental(positions,{sculpt:true})
+  return {...matched,positions,mesh,factor,spans,rig:!!rig,count:t.count}
 }
 export async function inferSlot(mesh,name=''){
   const n=mesh.triangles.length/3
+  // Recognize a globe without requesting any of the unrelated body records.
+  const eye=/right|_r\b/i.test(name+' '+mesh.name)?'eyeRight':'eyeLeft'
+  if(n===2*(EYE-2))return eye
   for(const slot of Object.keys(slots)){
     if((await layout(slot)).triangleCount!==n)continue
-    return slot==='eyeLeft'&&/right|_r\b/i.test(name+' '+mesh.name)?'eyeRight':slot
+    return slot==='eyeLeft'?eye:slot
   }
+  // Try the older dental topology only after all current parts, including eyes.
+  if((await layout('teeth',n)).triangleCount===n)return 'teeth'
   throw Error('This mesh has '+n.toLocaleString('en-US')+' triangles. Select a Creator LOD 0 template or download the template set.')
 }
 function applyBodyState(s,source,metadata){
@@ -64,10 +94,15 @@ function applyBodyState(s,source,metadata){
   s.attachments.body=metadata
 }
 export async function buildConform(ctx,parts,options={},progress=()=>{}){
-  const b=ctx.runtime.root,s=ctx.snapshot(),now=neutralFrame(ctx)
+  if(isRigged(ctx.s))throw Error(lockMessage)
+  const b=ctx.runtime.root,s=ctx.snapshot()
+  const fidelity=s.look?.faceFidelity===true
   const bodyPart=!options.isolate&&(parts.combined||parts.body)
   if(!bodyPart&&!['head','teeth','eyeLeft','eyeRight'].some(key=>parts[key]))throw Error('Choose a template to fit.')
   if(parts.combined&&parts.body)throw Error('Use a full character or a separate body.')
+  // An isolated face pass never needs to evaluate (or disturb) the body.
+  const now=bodyPart?neutralFrame(ctx):null
+  const currentHead=now?.s.head??{...s.head,expression:{},rawExpression:{}}
   const {saveAsset}=await import('../app/storage.js')
   const report={name:s.name,source:Object.keys(parts)}
   let body,face
@@ -83,13 +118,30 @@ export async function buildConform(ctx,parts,options={},progress=()=>{}){
   if(body&&parts.combined&&options.fitCombinedHead&&!input.head&&options.replaceMesh!==false){
     input.head=body.restPositionsCm.slice(0,24049*3)
   }
-  if(body?.face||parts.head?.customFace||Object.keys(input).length){
+  if(fidelity&&!input.head&&!body?.face&&!parts.head?.customFace&&Object.keys(input).length){
+    progress('Aligning face parts…')
+    face=await replaceOptionalParts(b.head,currentHead,input,{...options,alignLoose:true})
+    report.alignment=face.transforms
+    s.head={...face.head,expression:s.head.expression,rawExpression:s.head.rawExpression}
+  }else if(body?.face||parts.head?.customFace||Object.keys(input).length){
     progress(input.head?'Fitting 22 facial regions…':'Aligning face parts…')
-    const fit=body?.face??parts.head?.customFace??await conformFace(b,now.s.head,input,options)
+    const fit=body?.face??parts.head?.customFace??await conformFace(b,currentHead,input,options)
     report.face=fit.diagnostics;report.alignment=fit.transforms
     progress('Checking fitted face…')
-    face=await bakeFace(b,fit,s.name+' · Face')
-    s.head={...faceSettings(),...face.head,expression:s.head.expression,rawExpression:s.head.rawExpression}
+    // Store measured teeth relative to the predicted jaw, just like a
+    // standalone teeth import. This keeps their local sculpt separate from
+    // the fitted neutral and avoids applying the jaw placement twice.
+    const base=fidelity&&fit.predictedTeeth?{...fit,snapshot:{...fit.snapshot,teeth:fit.predictedTeeth}}:fit
+    face=await bakeFace(b,base,s.name+' · Face')
+    const head={...faceSettings(),...face.head}
+    s.head=fidelity?fittedSettings(s.head,head,options.neckInfluence,options.headScale)
+      :{...head,expression:s.head.expression,rawExpression:s.head.rawExpression}
+    if(base!==fit){
+      const offsets=replacePartOffsets(undefined,base.snapshot,{teeth:fit.snapshot.teeth},!!b.head.migrateDental)
+      if(offsets)s.head.partOffsets=offsets
+      const checked=b.head.neutral({...s.head,faceFidelity:true})
+      if(!checked.teeth.every((x,i)=>checked.teethMask?.[Math.floor(i/3)]===0||Math.abs(x-fit.snapshot.teeth[i])<.001))throw Error('Could not verify the fitted teeth.')
+    }
     s.attachments.face=face.format
       ?await saveAsset(face.bytes,face.name+'.hfit',{format:face.format})
       :await saveAsset(face.bytes,face.name+'.dna')
@@ -109,15 +161,18 @@ export async function buildConform(ctx,parts,options={},progress=()=>{}){
 }
 // A whole-body scan may still be fitted without its face. In that case,
 // omit the face vertices from DNA when committing from the dialog or MCP.
-export function commitCustomBody(ctx,fit,bodyDelta,progress,beforeCommit){
+export function commitCustomBody(ctx,fit,bodyDelta,progress,beforeCommit,neckInfluence){
   const body=fit.face?fit:{...fit,variant:'body'}
   const part={customFit:body,slot:body.variant}
-  return commitConform(ctx,{[part.slot]:part},{replaceMesh:true,fitCombinedHead:false,joints:'fit',bodyDelta},progress,beforeCommit)
+  return commitConform(ctx,{[part.slot]:part},{replaceMesh:true,fitCombinedHead:false,joints:'fit',bodyDelta,neckInfluence},progress,beforeCommit)
 }
 export async function commitConform(ctx,parts,options,progress,beforeCommit){
+  const original=ctx.s,id=ctx.saveId
   const {state,report,body,face}=await buildConform(ctx,parts,options,progress)
   progress?.('Restoring pose and wardrobe…')
   beforeCommit?.()
+  if(original!==ctx.s||id!==ctx.saveId)throw Error('The active project changed. Run the fit again.')
+  if(isRigged(ctx.s))throw Error(lockMessage)
   const committed=await ctx.replace(state,{id:ctx.saveId,keep:true,fit:body||face,tab:body?'Body':'Face',sub:body?'Params':'Shape'})
   if(committed===false)throw Error('Fit cancelled. Your character is unchanged.')
   ctx.marker=null;ctx.gauge=null;ctx.lastConform=report

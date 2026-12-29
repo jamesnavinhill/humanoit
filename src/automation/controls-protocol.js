@@ -1,4 +1,5 @@
 import {z} from 'zod'
+import {validAsset} from '../platform/project-file.js'
 import {animeFields,realisticFields} from '../studio/preview-fields.js'
 
 // Keep the MCP limits and labels in sync with the viewport without bundling
@@ -66,7 +67,7 @@ export const commands={
     }),outputSchema:preview
   },
   humanoit_list_controls:{
-    description:'Search sliders and color channels by ID, label or group. Query posture for local neck and head pitch. Query iris for the active eye material on each side, baseColor for skin, lipColor or browColor for face pigments. Returns values, ranges and units. For exact reads pass ids. Requires control.',
+    description:'Search sliders and color channels by ID, label or group. Query pose. for local pelvis, spine, arm, finger and leg rotations in degrees. Query posture for local neck and head pitch. Query iris for the active eye material on each side, baseColor for skin, lipColor or browColor for face pigments. Returns values, ranges and units. Query eyebrow for individual hairs, browFill for the skin tint under them, lidShade and lipDepth for shading, lashes for shape, grooms and dye, beard for fitted-head facial hair. Raise beardDensity for stubble. Use beardChin for chin coverage and beardMustacheDensity for independent mustache density (-1 links to beard). beardChin scales chin coverage. beardSoulPatchDensity sets local density directly below the lower lip, 0–100 or −1 to follow the chin. beardMustacheDensity 0–100 overrides beard density and beardMustache coverage, −1 restores linked behavior. Use appearance.faceFidelity 1 to enable fitted-face strands and expression detail. Set length in mm (0 for shaved) independently from density (0 for bare). Use fiberOutput for GLB export options. Legacy mesh exports omit facial hair. For exact reads pass ids. Requires control.',
     inputSchema:z.strictObject({
       query:z.string().max(100).optional(),ids:z.array(id).min(1).max(128).optional(),
       offset:int.default(0),limit:int.min(1).max(128).default(50)
@@ -77,6 +78,22 @@ export const commands={
     description:'Apply character sliders together as one undoable edit. Use IDs and units from humanoit_list_controls. Pass expected from the latest read to reject stale batches. Body measurements set pins. Sculpt edits enable sculpt. Hand and foot surface edits enable detail on that side. Color channels use whole sRGB bytes (0–255). Color edits select Studio shading and preserve the active eye material. Use innerMix, lipTint and lipLowerMix for pigment strength. Requires control.',
     inputSchema:z.strictObject({changes:z.array(change.extend({expected:z.number().optional()})).min(1).max(128)}),
     outputSchema:z.strictObject({applied:z.array(change).max(128)})
+  },
+  humanoit_set_pose:{
+    description:'Pose an editable Creator body in one undoable edit. Supply rotations to set named local offsets over the current stance, preserving other joints, or source to replace the body pose with a Projects GLB frame like Keep this frame. Stop motion first. Requires control, plus project files for source. Bake clothing after posing and export with preset rigged to keep the pose.',
+    inputSchema:z.strictObject({
+      rotations:z.record(z.string().regex(/^[a-z][a-z0-9_]{0,63}$/),z.array(z.number().min(-180).max(180)).length(3))
+        .optional().describe('Joint names from pose.<name>.x mapped to [x,y,z] local degrees. Example: {"spine_03":[0,0,-10]}.'),
+      space:z.literal('local').optional(),
+      source:z.string().max(255).refine(file=>validAsset(file)&&/\.glb$/i.test(file)).optional()
+        .describe('Self-contained animated GLB filename in Projects. Uses the first skeletal clip.'),
+      frame:int.optional().describe('Zero-based frame at 30 fps. Defaults to 0. Only with source.'),
+      rootOffsetMm:z.array(z.number().min(-4000).max(4000)).length(3).optional()
+        .describe('Set root translation [x,y,z] in mm, Y up, after grounding or imported motion.')
+    }).refine(a=>a.source?a.rotations===undefined:
+      a.frame===undefined&&(a.rotations?Object.keys(a.rotations).length>0:!!a.rootOffsetMm),
+      'Use source and optional frame, or local rotations. Either accepts rootOffsetMm.'),
+    outputSchema:z.strictObject({applied:z.literal(true),joints:int,frame:int.optional(),seconds:z.number().nonnegative().optional()})
   },
   humanoit_smooth_face:{
     description:'Smooth a local patch of facial skin or restore earlier brush work. One undoable edit. Requires control. Supply either a welded vertex or a point on exposed skin in a humanoit_capture image (also requires capture permission). Match the head, mouth or eyes focus, side and image dimensions. For a triptych use one tile and its angle. Preview first to check the location and displacement without editing.',
@@ -113,26 +130,47 @@ export const commands={
     }),readOnly:true
   },
   humanoit_check_garment_motion:{
-    description:'Check the visible sewn outfit in the current Body Dynamic routine. Open Body or Clothing and stop playback first. Returns three decoded poses, solver and pin counts. With wizard, publish front then left as review evidence and read the resulting images using wizard_image. Requires control and viewport capture.',
+    description:'Check the visible sewn and surface-bound project garments in the current Body Dynamic routine. Open Body or Clothing and stop playback first. Returns three decoded poses, solver and pin counts. With wizard, publish front then left as review evidence and read the resulting images using wizard_image. Requires control and viewport capture.',
     inputSchema:z.strictObject({
       version:z.uuidv4(),angle:z.enum(['front','left','right','back','threeQuarter']).default('front'),
       wizard:z.strictObject({wizardId:z.uuid(),revision:z.int().nonnegative(),nodeId:z.string().regex(/^(clothing|apparel-\d+)$/)}).optional()
     }).refine(a=>!a.wizard||['front','left'].includes(a.angle),'Use front or left for wizard motion evidence.'),
     outputSchema:z.strictObject({
       id:z.uuid().optional(),revision:z.int().nonnegative().optional(),
-      version:z.uuidv4(),routine:z.string(),backend:z.enum(['metal','cpu','cuda']),cached:z.boolean(),
+      version:z.uuidv4(),routine:z.string(),backend:z.enum(['metal','cpu','cuda','surface']),cached:z.boolean(),
       times:z.array(z.number()).length(3),angle:z.string(),
-      layers:z.array(z.strictObject({id,edges:int,pinnedEdges:int,pointPins:int})),
+      layers:z.array(z.strictObject({id,binding:z.literal('surface').optional(),edges:int,pinnedEdges:int,pointPins:int})),
       image:z.strictObject({mimeType:z.literal('image/png'),data:z.string().max(24*1024*1024)}).optional()
     })
   },
   humanoit_capture:{
-    description:'Render a PNG at the requested angle, focus and size, then restore the editor view. Use angle triptych for front, threeQuarter and left across one image (try 1536x512). Use handPair for both hands. Angle current skips auto-framing, ignores focus and side and uses the requested aspect. Pause playback and spin. Compare cameraKey across captures to detect camera drift. Requires control and viewport capture permission.',
+    description:'Render a PNG at the requested angle, focus and size, then restore the editor view. Use angle triptych for front, threeQuarter and left across one image (try 1536x512). Use handPair for both hands. Angle current skips auto-framing, ignores focus and side and uses the requested aspect. Pause playback and spin. Compare cameraKey across captures to detect camera drift. With Face fidelity enabled, current and single head, eyes or mouth captures return faceBrush for humanoit_paint_face_hair. Requires control and viewport capture permission.',
     inputSchema:z.strictObject({
       angle:capture.angle.default('front'),focus:capture.focus.default('full'),side:capture.side.default('both'),
       width:size.default(1024),height:size.default(1024)
     }),
-    outputSchema:z.strictObject({...capture,cameraKey:z.string().max(1024).optional(),image:z.strictObject({mimeType:z.literal('image/png'),data:z.string().max(24*1024*1024)})}),
+    outputSchema:z.strictObject({...capture,faceBrush:z.uuidv4().optional(),cameraKey:z.string().max(1024).optional(),image:z.strictObject({mimeType:z.literal('image/png'),data:z.string().max(24*1024*1024)})}),
     readOnly:true
+  }
+}
+
+const variationId=z.string().max(80).regex(/^(body\.\d+|face\.[A-Za-z0-9_]+)$/)
+const seed=z.int().min(0).max(0xffffffff)
+const proposed=z.array(change.extend({expected:z.number()})).max(128)
+export const variations={
+  humanoit_vary:{
+    description:'Preview a reproducible body and face variation of an editable Creator character. Returns a body and head PNG, changes and any new pins for kept measurements. Existing body pins stay fixed unless ranged. Use body.* and face.* IDs and limits from humanoit_list_controls. No project edits. Requires control and capture.',
+    inputSchema:z.strictObject({
+      seed,strength:z.number().positive().max(1).default(.65),scope:z.enum(['both','body','face']).default('both'),
+      keep:z.array(variationId).max(128).default([]),
+      ranges:z.record(variationId,z.tuple([z.number(),z.number()])).default({})
+    }),
+    outputSchema:z.strictObject({proposal:z.uuidv4(),seed,changes:proposed,anchors:proposed,
+      image:z.strictObject({mimeType:z.literal('image/png'),data:z.string().max(24*1024*1024)})}),readOnly:true
+  },
+  humanoit_apply_variation:{
+    description:'Apply the latest humanoit_vary proposal and its measurement pins in one undoable edit. Single use, on the unchanged character only. Requires control.',
+    inputSchema:z.strictObject({proposal:z.uuidv4()}),
+    outputSchema:z.strictObject({applied:z.array(change).max(128)})
   }
 }

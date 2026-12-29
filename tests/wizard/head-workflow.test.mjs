@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {createWizard,reduceWizard,previewSlots} from '../../src/wizard/model.js'
 import {checkHeadOrder,headStep} from '../../src/wizard/head.js'
+import {nodePhase} from '../../src/wizard/status.js'
 import {dispatchWizard} from '../../src/automation/wizard.js'
 import {commands} from '../../src/automation/wizard-protocol.js'
 import {wizardInstructions} from '../../src/wizard/handoff.js'
@@ -47,6 +48,7 @@ test('an enabled head scan takes precedence over the photo solve and cannot be s
   send({nodeId:'head',type:'surfaceApplied'})
   assert.equal(current().nodes.head.outputs.triptych,undefined)
   check('fitPortrait')
+  assert.match(headStep(current()).action,/front contours, side silhouette and curvature together.*lip-shape for photo-only geometry and lips for color/)
   assert.throws(done,/triptych, eyes, lips/)
   output('head','triptych')
   output('head','eyes')
@@ -119,18 +121,19 @@ test('next step follows the current grants and the handoff leads with the surfac
   send({nodeId:'head',type:'pause'})
   assert.equal((await read(true)).nextStep,undefined)
   const text=await wizardInstructions(current().id,'https://editor.test',{enabled:false})
-  assert.match(text,/autosave my work.*one verified working copy.*humanoit_save_project immediately.*expectedFile/)
+  assert.match(text,/autosave my work.*one verified working copy.*humanoit_save_project.*expectedFile.*mode:"autosave".*mode:"flush"/)
   assert.match(text,/Tripo.*head scan/i)
   assert.match(text,/guardMotion and refine/)
   assert.match(text,/humanoit:\/\/stylization.*humanoit_get_preview.*humanoit_set_preview/)
   assert.match(text,/fitPortrait/)
+  assert.match(text,/local 3D lip fit in humanoit:\/\/face.*lower-lip slope.*Preserve a reviewed 3D fit/)
   assert.match(text,/triptych, eyes and lips/)
   assert.match(text,/face-front.*fitted bald front.*face-side.*fitted bald left profile/)
   assert.match(text,/fit-preview/)
   assert.match(text,/all four are approved/)
   assert.match(text,/status:"review".*each garment/)
-  assert.match(text,/one specialist responsible for each fit/)
-  assert.match(text,/agents:\[\].*waiting|agents:\[\].*wait and next action/)
+  assert.match(text,/one owner per fit or related group/)
+  assert.match(text,/agents:\[\].*wait.for.*wait.action/)
   assert.match(text,/review-sheet/)
 })
 
@@ -142,4 +145,34 @@ test('only measured tool results can record applied geometry, and supported appe
   for(const stage of ['skin','complexion','eyes','brows','lighting','lips'])assert.equal(parsed({type:'fitPortrait',stage}),true)
   assert.equal(parsed({type:'fitPortrait',stage:'lips',imageId:'https://example.org'}),false)
   assert.equal(parsed({type:'fitPortrait',stage:'nose'}),false)
+})
+
+test('the artist can keep a face its critic did not pass, with the differences on record',()=>{
+  const {scanned,send,preview,current,output}=fixture()
+  const head=()=>current().nodes.head
+  const accept=(extra={})=>send({type:'acceptDraft',nodeId:'head',reviewImage:head().outputs['fit-preview'],...extra})
+  scanned()
+  preview()
+  send({nodeId:'head',type:'surfaceApplied'})
+  for(const slot of ['triptych','eyes','lips'])output('head',slot)
+  send({type:'fitPreview',nodeId:'head',images:[head().outputs.eyes]})
+  assert.throws(accept,/critique/)
+  send({type:'headVerdict',nodeId:'head',role:'critic',reviewer:'critic',verdict:'REWORK',
+    preview:head().outputs['fit-preview'],notes:'Lid fold too round',portrait:'Under-eye skin too smooth'})
+  assert.throws(()=>accept({stamp:'v2'}),/changed/)
+  assert.throws(()=>accept({reviewImage:'old'}),/latest/)
+  const sheet=head().outputs['fit-preview']
+  accept()
+  assert.equal(head().status,'approved')
+  assert.equal(nodePhase(current(),head()),'acceptedDraft')
+  assert.equal(head().outputs['review-sheet'],sheet)
+  assert.deepEqual(head().accepted.exceptions,['REWORK · Lid fold too round','Under-eye skin too smooth'])
+  assert.equal(head().headReviews.at(-1).verdict,'REWORK')
+  send({type:'reject',nodeId:'head',text:'Fix the eyes',reviewImage:sheet})
+  assert.equal(head().accepted,undefined)
+  assert.equal(head().status,'ready')
+  // The assistant can never send this decision itself.
+  const wizardId=crypto.randomUUID()
+  assert.equal(commands.humanoit_wizard_update.inputSchema.safeParse({wizardId,revision:1,
+    event:{type:'acceptDraft',nodeId:'head',reviewImage:sheet}}).success,false)
 })

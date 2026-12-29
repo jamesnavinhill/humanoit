@@ -1,7 +1,12 @@
 // Body and optional face solve options for 3D scan targets.
 // Image landmarks and viewport constraints belong to the camera workflow.
-import {faceVertexCount,controlGroups,pipelines,maskNames} from './presets.js'
+import {faceVertexCount,controlGroups,pipelines,maskNames,customKeypoints,customFaceLandmarks} from './presets.js'
 import {packViews} from './camera.js'
+import {scanSlot} from './regions.js'
+import {anchorTable} from './anchors.js'
+
+export const pinAnchors=anchorTable(customKeypoints,54412,faceVertexCount)
+export const cameraAnchors=anchorTable(customFaceLandmarks,faceVertexCount,faceVertexCount)
 
 export const customDefaults=Object.freeze({
   iterations:13, icp:70, icpEnd:70, icpCurve:0, icpTol:50, icpTolEnd:50, icpTolCurve:0,
@@ -191,7 +196,7 @@ export function prepareFit(b,positionsCm,triangles,options={}){
     check(!!options.aligned||!!alignHead||(!autoSolve&&!!initial),
       'Start with 3 matched head points or supply aligned:true for an already aligned head.')
     if(alignHead){
-      check(keypoints.length>=12||views.points+views.curveRays>=3,'Place at least 3 matched points on the head or use a combined scan.')
+      check(keypoints.length/4+views.points+views.curveRays>=3,'Place at least 3 matched points on the head or use a combined scan.')
       start.fill(0,444,450);start[580]=1
     }
     for(let i=0;i<keypoints.length;i+=4)check(keypoints[i]<faceVertexCount,'Place all pins on the head for a single head scan.')
@@ -220,7 +225,7 @@ export function prepareFit(b,positionsCm,triangles,options={}){
     ...(manual.iterations&&manual.applyNeckSeamSmoothing?[{...manual,kind:3,name:'AdaptNeck',mask:-1}]:[]),
     ...(solveFace?[{kind:1,name:'Face',mask:-1,settings:faceDefaults}]:[]),
     ...(solveFace&&manual.applyNeckSeamSmoothing?[{...manual,kind:3,name:'AdaptNeck',mask:-1}]:[]),
-    {kind:4,name:'Refine',mask:maskNames.indexOf(pipeline==='body'?'body_only':'full_refinement'),settings:refinementDefaults}
+    {kind:4,name:'Refine',mask:scanSlot(maskNames,pipeline==='body'?'bodySurface':'wholeSurface'),settings:refinementDefaults}
   ]
   const stages=[]
   for(const s of steps){
@@ -233,5 +238,7 @@ export function prepareFit(b,positionsCm,triangles,options={}){
   if(views.values.length)for(const stage of stages)stage.camera=viewSchedule(stage,options)
   check(stages.some(s=>s.kind===4||(s.kind===0&&s.settings.icp>0)||(s.kind===1&&s.values[2]>0))||keypoints.length>0||views.values.length>0,'Place pins or enable surface matching.')
   return {target,second,keypoints,start,stages,pipeline,variant:second?'combined':variant,angles,preview:!!options.preview,solveFace,faceSeed,priorFace,priorSeam,alignHead,views,
+    partialHead:headOnly&&options.partialHead===true,
+    headAlignment:{lockScale:!!options.lockScale,fitRotation:options.fitRotation!==false},
     alignBody:!headOnly&&(autoSolve||options.align===true),weld:options.weld!==false,flip:!!options.flipWinding,autoSolve:!!autoSolve}
 }

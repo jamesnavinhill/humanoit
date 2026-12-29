@@ -1,5 +1,6 @@
 // Head has its own order even while Body, Hair and Clothing are independent.
 // Both the live graph and the MCP poll use the same decision about what is next.
+export const lipGuidance='For a reviewed closed-mouth patch, follow the local 3D lip fit in humanoit://face. Check the cut, fit front contours, side silhouette and curvature together, then verify lower-lip slope and the full face. Use fitPortrait lip-shape for photo-only geometry and lips for color. Preserve a reviewed 3D fit.'
 export const faceViews=['triptych','eyes','lips']
 // Previously a Head render with three angles was stored under "comparison".
 // Keep that evidence on resume, but never present it as a matched sheet.
@@ -23,7 +24,7 @@ export function headStep(state){
   if(last&&last.verdict!=='PASS')return {label:'Rework Head',action:last.notes+' Recheck and publish a fresh fit-preview.'}
   const missing=missingViews(head)
   if(missing.length)return {label:'Eyes, lips and skin',
-    action:(head.surface?.orbit?'Recheck geometry edits with humanoit_verify_head using the intensive overviewId. ':'')+'Check pitch and scale first. Use fitPortrait lip-shape for geometry, lips for color. Check eyes, brows, skin, lighting and neck. Publish supporting Head captures in slots '+missing.join(', ')+'. '+compare}
+    action:(head.surface?.orbit?'Recheck geometry edits with humanoit_verify_head using the intensive overviewId. ':'')+'Check pitch and scale first. '+lipGuidance+' Check eyes, brows, skin, lighting and neck. Publish supporting Head captures in slots '+missing.join(', ')+'. '+compare}
   if(last?.role==='lead')return {label:'Head ready for review',action:'Keep the character unchanged. Request review with agents:[] and inspect the fresh review-sheet.'}
   if(last?.role==='critic')return {label:'Lead inspection',action:'Inspect this exact preview and crops personally. Record lead headVerdict with geometry, portrait and motion findings.'}
   return {label:'Check likeness and motion',
@@ -86,4 +87,30 @@ export function recordHeadVerdict(node,event){
   const entry={preview,role,reviewer,verdict,notes,geometry,portrait,motion}
   node.headReviews=role==='critic'?[entry]:[...previous.filter(r=>r.role==='critic'),entry]
   node.summary=verdict+' · '+notes.slice(0,470)
+}
+
+const openReviews=node=>(node.headReviews??[]).filter(r=>r.verdict!=='PASS'&&r.preview===node.outputs['fit-preview'])
+export const headExceptions=node=>openReviews(node)
+  .flatMap(r=>[r.verdict+' · '+r.notes,r.geometry,r.portrait,r.motion]).filter(Boolean)
+
+// Without a critique on this exact preview there is nothing to put on record.
+export function canAcceptHead(node){
+  return node.id==='head'&&!node.job&&['ready','working','error'].includes(node.status)&&openReviews(node).length>0
+}
+
+// The artist can keep a face that review did not pass. This records their
+// decision and the open differences. The verdict stays as the critic left it.
+export function acceptHead(node,event,revision){
+  const preview=node.outputs['fit-preview']
+  if(!canAcceptHead(node)||event.reviewImage!==preview)
+    throw Error('Check the latest Head fit-preview and its critique before accepting this draft.')
+  if(!event.stamp||event.stamp!==node.headStamp)
+    throw Error('The character changed. Publish and critique a new Head fit-preview first.')
+  const exceptions=headExceptions(node)
+  node.accepted={revision,preview,exceptions}
+  node.outputs={...node.outputs,'review-sheet':preview}
+  delete node.outputs['fit-preview']
+  node.summary='Accepted as shown. '+exceptions.join(' ').slice(0,470)
+  node.agents=[]
+  delete node.decision
 }

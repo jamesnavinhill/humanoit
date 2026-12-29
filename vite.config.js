@@ -1,9 +1,11 @@
+import {editorPreload} from './services/editor-preload.mjs'
 import {localPackages} from './services/package-service.mjs'
 import {localCharacter} from './services/epic-local.mjs'
 import {genesisService} from './services/genesis-service.mjs'
 import {dazService} from './services/daz-service.mjs'
 import {glbService} from './services/glb-service.mjs'
 import {localMotion} from './services/motion-local.mjs'
+import {motionPrompt} from './services/motion-prompt.mjs'
 import {projects} from './services/projects.mjs'
 import {wizardService} from './services/wizard.mjs'
 import {apiKeys} from './services/api-keys.mjs'
@@ -52,7 +54,7 @@ export default defineConfig(async ({mode,command})=>{
     const {loadProfile}=await import('./scripts/character-runtime/profile.mjs')
     profile=await loadProfile(undefined,{profileOnly:process.env.HUMANOIT_PROFILE_ONLY==='1'})
   }
-  const plugins=isolated?[await (await import('./scripts/character-runtime/isolated.mjs')).localModelOnly(process.env.HUMANOIT_HOME)]:web?[webAssets()]:profile?.profileOnly?[localCharacter(profile)]:
+  const plugins=isolated?[await (await import('./scripts/character-runtime/isolated.mjs')).localModelOnly(process.env.HUMANOIT_HOME)]:web?[webAssets(),editorPreload()]:profile?.profileOnly?[localCharacter(profile)]:
     [retireWebWorker(),localCharacter(profile),localPackages(profile),genesisService,dazService,glbService,apiKeys,wizardService,projects,localMotion,hairService,clothService,lipService,voiceService]
   if(command==='serve'&&(isolated||web)&&process.env.HUMANOIT_HOME){
     const {libraryPreview}=await import('./services/library-preview.mjs')
@@ -77,7 +79,7 @@ export default defineConfig(async ({mode,command})=>{
     esbuild:{jsx:'automatic'},
     cacheDir:'node_modules/.vite-humanoit-'+cacheKey,
     base:web?'/':'./',worker:{format:'es',plugins:()=>[previewVersionPlugin(web)]},
-    plugins:[previewVersionPlugin(web),...plugins,...(!web?[webAssets(false)]:[]),
+    plugins:[previewVersionPlugin(web),...(command==='serve'?[motionPrompt]:[]),...plugins,...(!web?[webAssets(false)]:[]),
       {name:'humanoit-coffee',configureServer:coffeeServer,configurePreviewServer:coffeeServer}],
     // Prebundle the lazy wizard’s development JSX runtime so the first open
     // cannot trigger a second Vite optimization and reload the active editor.

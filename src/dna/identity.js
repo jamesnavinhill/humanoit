@@ -1,3 +1,5 @@
+import {fittedHead} from '../head/performance.js'
+import {surfaceCoordinate} from '../epic/bind.js'
 import {restoreHeadFrame} from '../head/projection.js'
 import {poseTorso,shapeTorso} from '../epic/torso.js'
 import {activeDetail} from '../epic/breasts.js'
@@ -138,7 +140,7 @@ function fillHead(b,baseline,rig,lookup,p,exact){
 
 function stateOptions(s,prior){
   if(!s)return {source:'neutral',prior,reference:true,detail:{}}
-  return structuredClone({reference:s.reference,source:s.preset,blend:s.blend,detail:activeDetail(s),prior:s.prior,head:s.head,digits:s.digits,solved:s.solved,sourceRaw:s.sourceRaw,clean:s.custom!==false&&s.clean,scale:s.scale})
+  return structuredClone({reference:s.reference,source:s.preset,blend:s.blend,detail:activeDetail(s),prior:s.prior,head:fittedHead(s),digits:s.digits,solved:s.solved,sourceRaw:s.sourceRaw,clean:s.custom!==false&&s.clean,scale:s.scale})
 }
 function maxError(a,b){
   let e=0
@@ -249,8 +251,8 @@ export function createIdentity(b,rig,mesh,archive,editor){
         // in EvaluateState. Preserve the original attachment offset at
         // full strength and let it vanish at zero strength.
         if(joints!==restJoints)for(const [v,j] of b.surface)for(let c=0;c<3;c++){
-          const k=j*3+c,i=v*3+c
-          joints[k]=positions[i]+intensity*(restJoints[k]-restPositions[i])
+          const k=j*3+c
+          joints[k]=surfaceCoordinate(positions,v,c)+intensity*(restJoints[k]-surfaceCoordinate(restPositions,v,c))
         }
       }
       const cm=Float32Array.from(positions,v=>100*v),n=normals(positions,b.triangles)

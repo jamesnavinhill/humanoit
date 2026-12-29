@@ -1,3 +1,4 @@
+import {performanceSettings} from '../head/performance.js'
 import {faceSettings} from '../head/catalog.js'
 export {faceSettings}
 import {activeDetail} from '../epic/breasts.js'
@@ -10,6 +11,7 @@ import {defaultDazState} from '../daz/state.js'
 import {dazName} from '../daz/library.js'
 import {defaultGlbState} from '../glb/state.js'
 import {glbName} from '../glb/library.js'
+import {usesFootContact,requireFootContact} from '../extremities/foot-contact.js'
 
 import {bodyPreset,names,presetsFor,defaultPresetFor} from './studio-presets.js'
 export {names,order,presetsFor,defaultPresetFor,engines} from './studio-presets.js'
@@ -78,7 +80,12 @@ export function getEngine(key,onProgress){
 // Keep the starting ground correction relative to the fitted root. Still
 // allow the floor to push up, and preserve explicit root translations.
 export function calculate(body,s,extra={}) {
-  const m=evaluate(body,s,extra)
+  const source=body?.contactBody??body
+  // Preserve dormant digit settings when the character has no soles.
+  const savedDigits=source&&!source.soles?null:s.digits
+  const digits='digits' in extra?extra.digits:savedDigits
+  if(s.footContact||usesFootContact(digits))requireFootContact(source,s.engine)
+  const m=evaluate(body,s,extra,digits)
   if(s.engine!=='genesis'&&s.engine!=='daz'&&s.engine!=='glb'&&s.poseGround!=null&&!s.keepRootHeight&&Object.keys(s.angles).length){
     const offset=s.poseGround+(s.translations[s.engine==='epic'?'root':'body_world']?.[1]??0)
     const lift=m.restJoints[1]+offset-m.joints[1]
@@ -90,7 +97,7 @@ export function calculate(body,s,extra={}) {
   return m
 }
 
-function evaluate(body,s,extra) {
+function evaluate(body,s,extra,digits) {
   if(s.engine==='genesis'||s.engine==='daz'||s.engine==='glb')return body.evaluate(s,extra)
   // Only the survey's Studio pose was calibrated with the optional
   // contact relaxation. The rest pose, the A-pose and the other poses retain
@@ -99,7 +106,7 @@ function evaluate(body,s,extra) {
     surfaceRelief:s.pose==='study'&&s.custom&&s.detail?.survey?true:undefined,
     fittedArms:s.fittedArms===true&&s.pose==='relaxed'&&s.detail?.proportionVersion===2,
     reference:s.reference,creatorFit:s.ranges?.creatorFit===true,source:s.preset,blend:s.blend,detail:activeDetail(s),prior:s.prior,
-    clean:s.custom!==false&&s.clean,bodyDelta:s.bodyDelta??1,sourceRaw:s.sourceRaw,solved:s.solved,digits:s.digits,head:s.head,...extra,
+    clean:s.custom!==false&&s.clean,bodyDelta:s.bodyDelta??1,sourceRaw:s.sourceRaw,solved:s.solved,digits:s.digits,head:performanceSettings(s),...extra,
     ground:!(s.poseOffsets&&s.keepRootHeight===true),footContact:s.footContact,
     correctives:s.correctives,amount:s.amount/100,poseOffsets:s.poseOffsets,translations:s.translations,
     angles:Object.keys(s.angles).length?s.angles:undefined
@@ -107,7 +114,8 @@ function evaluate(body,s,extra) {
   const values={...body.defaults,...s.targets}
   const poseDeltas=new Float32Array(130)
   for(const [key,v] of Object.entries(s.angles))if(+key>=0&&+key<130)poseDeltas[+key]=Number(v)*Math.PI/180
-  const m=body.evaluate(values,s.pose,{correctives:s.correctives,poseDeltas,angles:s.angles,translations:s.translations,posePreview:extra.posePreview})
+  const contact=body.soles?{digits,footContact:s.footContact,ground:!(s.poseOffsets&&s.keepRootHeight===true)}:null
+  const m=body.evaluate(values,s.pose,{...contact,correctives:s.correctives,poseDeltas,angles:s.angles,translations:s.translations,posePreview:extra.posePreview})
   return {...m,values,stature:values.height}
 }
 

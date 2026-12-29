@@ -1,4 +1,5 @@
 import {customFaceCurves,customFaceLandmarks} from './presets.js'
+import {checkContourArc} from '../../character/contour-samples.js'
 
 const curveNames=new Map(customFaceCurves.map(x=>[x.name,x]))
 const byName=new Map(customFaceLandmarks.map(x=>[x.name,x.index]))
@@ -38,7 +39,7 @@ export function projectScanPoint(view,xyz){
 export function packViews(views=[],headOnly=false){
   requireView(Array.isArray(views)&&views.length<=64,'Expected at most 64 calibrated views.')
   let points=0,vertices=0,joints=0,curveRows=0,curveRays=0,curveCount=0
-  const values=[]
+  const values=[],curveArcs=[]
   for(const view of views){
     const {width,height,constraints=[],landmarks=[],curves=[],alignCurves=true,curveResampling=5}=view
     requireView(Array.isArray(constraints)&&Array.isArray(landmarks)&&Array.isArray(curves),'Invalid viewport constraints.')
@@ -76,7 +77,7 @@ export function packViews(views=[],headOnly=false){
       }
       requireView(Number.isInteger(curveResampling)&&curveResampling>=1&&curveResampling<=10,'Invalid curve resampling.')
       const used=new Set()
-      for(const {name,points:xy,confidence=1,confidences,weight=1} of curves){
+      for(const {name,points:xy,confidence=1,confidences,weight=1,reviewOnly=false} of curves){
         const def=curveNames.get(name)
         requireView(def&&!used.has(name),'Duplicate or invalid face curve.')
         used.add(name)
@@ -96,7 +97,7 @@ export function packViews(views=[],headOnly=false){
           if(Math.fround(p[0])!==Math.fround(xy[0][0])||Math.fround(p[1])!==Math.fround(xy[0][1]))good=true
         }
         requireView(good,'Use at least two distinct curve points.')
-        if(!rays&&!samples.some((v,i)=>i%3===2&&v>0))continue
+        if(reviewOnly||(!rays&&!samples.some((v,i)=>i%3===2&&v>0)))continue
         const flags=(curveResampling<<2)|(alignCurves?2:0)|(def.loop?1:0)
         // Header followed by integral mesh indices, then x,y,confidence
         // samples. Padding keeps every record 21 floats for the worker ABI.
@@ -104,11 +105,15 @@ export function packViews(views=[],headOnly=false){
         while(values.length%21)values.push(0)
         curveRows+=def.indices.length
         if(alignCurves)curveRays+=rays
+        // Pass calibrated path shifts separately to retain integer IDs
+        // and the 21-float camera record layout for legacy views.
+        checkContourArc(def.indices,def.arc)
+        curveArcs.push(def.arc)
         ++curveCount
         requireView(curveRows<=8192&&values.length<=8192*21,'Maximum number of contour samples exceeded.')
       }
     }
     requireView(values.length<=8192*21,'Maximum of 8,192 camera records per fit.')
   }
-  return {points,joints,vertices,curveCount,curveRows,curveRays,values:Float32Array.from(values)}
+  return {points,joints,vertices,curveCount,curveRows,curveRays,curveArcs,values:Float32Array.from(values)}
 }

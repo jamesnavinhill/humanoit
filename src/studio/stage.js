@@ -1,3 +1,6 @@
+import {previewFiberCulling} from '../portrait/fiber-culling.js'
+import {suspendFiberInspection} from '../portrait/fiber-contact.js'
+import {suspendSkinInspection} from '../skin/motion.js'
 import {resolvePipeline} from './preview-pipelines.js'
 import {previewMaterials} from './preview-materials.js'
 import {tearDetail} from '../clothing/tear-render.js'
@@ -7,11 +10,12 @@ import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
 import {createFigure,isDynamicFrame} from './figure.js'
 import {studioSeat} from './seat.js'
 import {createFloor} from './floor.js'
-import {makeLight,solidBackdrop} from './rig-light.js'
+import {makeLight,moods,solidBackdrop} from './rig-light.js'
 import {keyDiskScale} from './key-disk.js'
 import {studioLook} from './fabric.js'
 import {createWire} from './wire.js'
 import {fitGate,readOptics} from './optics.js'
+import {graphicsRecovery} from './graphics-recovery.js'
 import {qualityPipeline} from './quality-pipeline.js'
 
 // OrbitControls can move the target without emitting change until it has
@@ -69,19 +73,28 @@ export function syncComparisonPipeline(reference,appearance,pipeline){
   }
 }
 
-export async function createStage(host,body,{panOnDrag=false}={}){
+export async function createStage(host,body,{panOnDrag=false,safeGraphics=false,onGraphics}={}){
   if(body.engine==='genesis')return (await import('../genesis/stage.js')).createGenesisStage(host,body,{panOnDrag})
   if(body.engine==='daz')return (await import('../daz/stage.js')).createDazStage(host,body,{panOnDrag})
   if(body.engine==='glb')return (await import('../glb/stage.js')).createGlbStage(host,body,{panOnDrag})
   const scene=new T.Scene()
   let camera=new T.PerspectiveCamera(20,1,.012,80)
-  const renderer=new T.WebGLRenderer({antialias:true,alpha:true,powerPreference:'high-performance',preserveDrawingBuffer:true})
-  renderer.setPixelRatio(Math.min(devicePixelRatio,2))
+  const renderer=new T.WebGLRenderer({antialias:!safeGraphics,alpha:true,powerPreference:'high-performance',preserveDrawingBuffer:true})
+  renderer.setPixelRatio(safeGraphics?1:Math.min(devicePixelRatio,2))
+  let quality,safeMaterial,ready=false
+  const graphics=onGraphics&&graphicsRecovery(renderer,{
+    safe:safeGraphics,report:onGraphics,cancel:()=>quality?.cancel(),redraw:render
+  })
   renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap
   renderer.shadowMap.autoUpdate=false
   renderer.setClearColor(0x000000,0)
   const materials=previewMaterials()
-  const quality=qualityPipeline(renderer,materials.restore)
+  const ribbons=previewFiberCulling()
+  function restorePass(){
+    ribbons.restore()
+    materials.restore()
+  }
+  quality=qualityPipeline(renderer,restorePass)
   const detail=previewGeometry(()=>render())
   quality.stats.geometry=detail.stats
   host.appendChild(renderer.domElement)
@@ -105,7 +118,7 @@ export async function createStage(host,body,{panOnDrag=false}={}){
   figure.surface.material.addEventListener('bodytexture',()=>render())
   const seat=studioSeat(body)
   scene.add(figure.group,wire.lines,seat.group)
-  let state,appearance,ready=false,reference=null,sequence=0
+  let state,appearance,reference=null,sequence=0
   let pipeline,pipelineDraft
   function previewPipeline(draft){
     pipelineDraft=draft
@@ -123,6 +136,7 @@ export async function createStage(host,body,{panOnDrag=false}={}){
   }
   // Include each temporal quality sample, after camera and skull transforms.
   scene.onBeforeRender=(renderer,scene,camera)=>{
+    if(safeMaterial&&scene.overrideMaterial===safeMaterial)return
     quality.stats.tearSize=tearDetail(camera,quality.stats.height||renderer.domElement.height,orbit.getDistance())
     if(!quality.capture)detail.prepare(renderer,scene,camera)
     if(scene.overrideMaterial)return
@@ -135,11 +149,15 @@ export async function createStage(host,body,{panOnDrag=false}={}){
     // Resolve at draw time. A fit worker, a playback frame or a new hair
     // bake can insert meshes between two calls to figure.update().
     materials.prepare({pipeline,figure,reference:reference?.figure,seat:seat.group,renderer,camera})
-    quality.capture?.prepare(scene,figure,reference?.figure)
+    if(quality.capture)quality.capture.prepare(scene,figure,reference?.figure)
+    else{
+      ribbons.prepare(renderer,camera,figure)
+      ribbons.prepare(renderer,camera,reference?.figure)
+    }
   }
   scene.onAfterRender=()=>{
     quality.capture?.restore()
-    materials.restore()
+    restorePass()
   }
   let baseDistance=5,cameraState,cropDepth=0,cropGate=0,lensFar=camera.far
   const viewport=host.classList.contains('canvas-host')?host.parentElement:null
@@ -224,8 +242,39 @@ export async function createStage(host,body,{panOnDrag=false}={}){
     }
   }
   let preview=null,orbitFrame=0,lastFloor=0
+  // A lower resolution alone still compiles the shaders that may have
+  // failed. Use one unlit material for this draw only, with no shadow maps,
+  // offscreen buffers or temporal passes. Leave the actual scene intact.
+  function simplePreview(lens,studioOnly){
+    quality.cancel()
+    renderer.shadowMap.enabled=false
+    if(renderer.getPixelRatio()>1)renderer.setPixelRatio(1)
+    safeMaterial??=new T.MeshMatcapMaterial({side:T.DoubleSide})
+    const before=scene.overrideMaterial
+    const hidden=[]
+    try{
+      // Transparent overlays, hair cards and procedural ribbons need their
+      // own shaders. Their raw triangles would cover the eyes or face.
+      scene.traverseVisible(obj=>{
+        const m=obj.material
+        if(obj.isMesh&&(obj.userData.fiberLayer||!obj.geometry.attributes.normal||m.transparent||m.alphaTest>0)){
+          hidden.push(obj)
+          obj.visible=false
+        }
+      })
+      scene.overrideMaterial=safeMaterial
+      const stats=quality.stats
+      stats.width=renderer.domElement.width;stats.height=renderer.domElement.height
+      stats.samples=1;stats.processing=false
+      if(preview&&!studioOnly)preview()
+      else renderer.render(scene,lens)
+    }finally{
+      scene.overrideMaterial=before
+      for(const obj of hidden)obj.visible=true
+    }
+  }
   function render({studioOnly=false}={}){
-    if(!ready)return
+    if(!ready||graphics?.blocked)return
     if(orbitFrame){cancelAnimationFrame(orbitFrame);orbitFrame=0}
     syncProjection()
     if(cropDepth)syncCrop()
@@ -240,11 +289,14 @@ export async function createStage(host,body,{panOnDrag=false}={}){
     // Keep the live camera marked for all deferred temporal samples.
     // Stills, board views and library portraits use their full detail.
     const lens=camera
+    const restore=studioOnly?suspendSkinInspection(figure,reference?.figure):null
+    const restoreFibers=studioOnly?suspendFiberInspection(figure,reference?.figure):null
     lens.userData.studioViewport=!studioOnly
     try{
-      if(preview&&!studioOnly){quality.cancel();preview()}
+      if(graphics?.safe)simplePreview(lens,studioOnly)
+      else if(preview&&!studioOnly){quality.cancel();preview()}
       else quality.draw(scene,lens,orbit,pipeline.look,studioOnly)
-    }finally{lens.userData.studioViewport=true}
+    }finally{restoreFibers?.();restore?.();lens.userData.studioViewport=true}
     for(const fn of onRender)fn()
   }
   function padding(){
@@ -328,11 +380,25 @@ export async function createStage(host,body,{panOnDrag=false}={}){
     const topology=createWire(body,other.mesh)
     const next={figure:other,model,look,floor:shadow,wire:topology,caption,stature:model.values[body.engine==='epic'?0:'height']}
     syncComparisonPipeline(next,appearance??look,pipeline??resolvePipeline(look,pipelineDraft))
-    shadow.refresh(other.geometry)
+    if(!graphics?.safe&&!graphics?.blocked)shadow.refresh(other.geometry)
     shadow.surface.uniforms.deep.value=floor.surface.uniforms.deep.value
     scene.add(other.group,topology.lines)
     reference=next
     frame()
+  }
+  function paintBackdrop(look,mood=moods[look.light]??moods.nocturne){
+    const backdrop=solidBackdrop(look)
+    const deep=backdrop?new T.Color(backdrop).getHSL({}).l<.28:mood.deep>.5
+    host.parentElement.dataset.tone=deep?'dark':'light'
+    // Keep exported transparent pixels intact.
+    host.style.background=backdrop||mood.bg
+  }
+  function previewBackdrop(backdrop){
+    // A solid color drag only changes CSS. The picker ends without
+    // another draw, so keep the resolved look used by snapshots in sync.
+    appearance={...appearance,backdrop}
+    pipeline=resolvePipeline(appearance,pipelineDraft)
+    paintBackdrop(pipeline.look)
   }
   function previewSurface(frame){
     state={...state,positions:frame.positions,normals:frame.normals,values:frame.values??state.values}
@@ -356,18 +422,14 @@ export async function createStage(host,body,{panOnDrag=false}={}){
       render()
       return
     }
-    quality.apply(look)
+    if(!graphics?.safe&&!graphics?.blocked)quality.apply(look)
     figure.update(m,look)
     wire.update(look.shade==='wire',look.wireShading)
     const mood=light.setMood(look.light,look)
     const diskScale=keyDiskScale(light.activeKey,look.keyDiameter)
     figure.surface.keyDisk.update(diskScale,light.activeKey)
     if(reference)reference.figure.surface.keyDisk.update(diskScale,light.activeKey)
-    const backdrop=solidBackdrop(look)
-    const deep=backdrop?new T.Color(backdrop).getHSL({}).l<.28:mood.deep>.5
-    host.parentElement.dataset.tone=deep?'dark':'light'
-    // As with the mood gradients, leave exported transparent pixels intact.
-    host.style.background=backdrop||mood.bg
+    paintBackdrop(look,mood)
     floor.surface.uniforms.deep.value=mood.deep
     if(reference){
       reference.floor.surface.uniforms.deep.value=mood.deep
@@ -378,7 +440,7 @@ export async function createStage(host,body,{panOnDrag=false}={}){
     if(reference)reference.floor.floor.visible=floor.floor.visible
     // A local edit above the ground leaves the contact patch alone.
     // Keep the main shadow live and refresh ground contact on release.
-    if(!look.fixedGround)lastFloor=updateFloorShadow(floor,figure.geometry,m,lastFloor,performance.now(),figure.group)
+    if(!look.fixedGround&&!graphics?.safe&&!graphics?.blocked)lastFloor=updateFloorShadow(floor,figure.geometry,m,lastFloor,performance.now(),figure.group)
     renderer.shadowMap.needsUpdate=true
     ready=true
     if(fit)frame()
@@ -413,9 +475,10 @@ export async function createStage(host,body,{panOnDrag=false}={}){
   return {renderer,quality,setPreview,get camera(){return camera},setProjection,setLens,setOptics,padding,orbit,scene,frame,render,update,previewSurface,onRender,onUpdate,light,floor,figure,compare,clearComparison,
     setCropDepth,get cropDepth(){return cropDepth},get cropGate(){return cropGate},
     get floors(){return reference?[floor.floor,reference.floor.floor]:[floor.floor]},
-    get pipeline(){return pipeline},previewPipeline,
+    get pipeline(){return pipeline},previewPipeline,previewBackdrop,
     get baseDistance(){return baseDistance},get model(){return state},get look(){return appearance},get reference(){return reference},
     dispose(){
+      graphics?.dispose();safeMaterial?.dispose()
       viewport?.classList.remove('camera-gate');host.style.removeProperty('--gate')
       materials.dispose();seat.dispose();cancelAnimationFrame(orbitFrame);detail.dispose();quality.dispose();clearComparison();wire.dispose();observer.disconnect();orbit.dispose();figure.dispose();floor.destroy();light.dispose();renderer.dispose();renderer.domElement.remove()}}
 }

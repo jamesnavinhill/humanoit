@@ -10,6 +10,7 @@ import {photoGuide} from './precision-reference.js'
 import {digitSamples} from './digit-measure.js'
 import {handles,handleDrag,screenMove} from './face-gizmo.js'
 import {landmarkPicker} from './landmark-picker.js'
+import {landmarkPosition} from '../head/landmark-support.js'
 import {readStroke} from '../head/strokes.js'
 import {regionName} from './blend.js'
 import * as T from 'three'
@@ -233,9 +234,9 @@ export function overlay(ctx,root){
     let out='',selected=''
     for(const mark of markers){
       const {id,vertex,mirror}=mark
-      const a=point(m.positions,vertex)
+      landmarkPosition(p,m.positions,mark)
+      const a=pos(p.x,p.y,p.z)
       if(!visible(a))continue
-      p.fromArray(m.positions,3*vertex)
       normal.fromArray(m.normals,3*vertex)
       facing.copy(cam).sub(p).normalize()
       const active=id===ctx.marker,paired=ctx.s.head.symmetry&&mirror===ctx.marker
@@ -329,6 +330,15 @@ export function overlay(ctx,root){
   function markerDrag(event){
     if(event.button!==0)return
     if(event.target.dataset.poseHandle||event.target.dataset.bone||event.target.dataset.joint||event.target.classList.contains('joint-hit'))return pose.pointerDown(event)
+    // A zero point offset is a pin. Reapplying an initial transform can
+    // also mirror an asymmetric partner. Restore the entire press state.
+    const fidelity=ctx.s.look.faceFidelity===true
+    const restore=s=>{s.head=structuredClone(ctx.pending.s.head)}
+    const returned=e=>{
+      if(!fidelity||e.clientX!==event.clientX||e.clientY!==event.clientY)return false
+      if(ctx.pending)ctx.edit(restore,'drag')
+      return true
+    }
     if(event.target.dataset.precision){
       event.preventDefault();event.stopPropagation()
       const vertex=+event.target.dataset.precision
@@ -340,23 +350,29 @@ export function overlay(ctx,root){
       const enabled=orbit.enabled
       orbit.enabled=false;dragging=true
       const drag=e=>{
-        if(e.pointerId!==event.pointerId)return
+        if(e.pointerId!==event.pointerId||returned(e))return
         const d=delta(e)
         if(ctx.pending||Math.hypot(...d)>.025)movePoint(ctx,start,d)
       }
       const finish=e=>{
         if(e.pointerId!=null&&e.pointerId!==event.pointerId)return
+        if(e.type==='keydown'){
+          if(e.key!=='Escape')return
+          e.preventDefault();e.stopImmediatePropagation()
+        }
         window.removeEventListener('pointermove',drag)
         window.removeEventListener('pointerup',finish)
         window.removeEventListener('pointercancel',finish)
         window.removeEventListener('blur',finish)
+        window.removeEventListener('keydown',finish,true)
         orbit.enabled=enabled;dragging=false
-        if(ctx.pending)ctx.edit(()=>{},'end')
+        if(ctx.pending)ctx.edit(fidelity&&e.type!=='pointerup'?restore:()=>{},'end')
       }
       window.addEventListener('pointermove',drag)
       window.addEventListener('pointerup',finish)
       window.addEventListener('pointercancel',finish)
       window.addEventListener('blur',finish)
+      if(fidelity)window.addEventListener('keydown',finish,true)
       return
     }
     const region=event.target.dataset.bodyRegion
@@ -388,7 +404,7 @@ export function overlay(ctx,root){
     dragging=true;orbit.enabled=false
     if(dragKey)paint()
     const move=e=>{
-      if(e.pointerId!==event.pointerId)return
+      if(e.pointerId!==event.pointerId||returned(e))return
       if(axis){edited=!!axis(e)||edited;return}
       const d=screen(e)
       if(!edited&&Math.hypot(...d)<.025)return
@@ -408,7 +424,8 @@ export function overlay(ctx,root){
       window.removeEventListener('blur',end);window.removeEventListener('keydown',end,true)
       orbit.enabled=enabled;dragging=false;dragKey=undefined
       if(edited&&e.type!=='pointerup'&&ctx.pending){
-        ctx.s.head=ctx.pending.s.head;ctx.pending=null
+        // Undo entries share the press state. Live edits need their own copy.
+        ctx.s.head=structuredClone(ctx.pending.s.head);ctx.pending=null
         ctx.draw();ctx.panel(true);ctx.repaint()
       }
       else if(edited)ctx.edit(()=>{},'end',{panel:!sculpt})

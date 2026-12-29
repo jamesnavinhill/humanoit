@@ -1,3 +1,4 @@
+import {supportedSurface} from './partial.js'
 import {BufferAttribute,BufferGeometry,Triangle,Vector3} from 'three'
 import {MeshBVH,CENTER} from 'three-mesh-bvh'
 import {normals} from '../../math/mesh.js'
@@ -7,7 +8,8 @@ import {extendSeam} from '../fit-template.js'
 import {estimateEnds} from '../fit-volume.js'
 import {faceVertexCount} from './presets.js'
 import {prepareSurface} from './runtime.js'
-import {alignCustom,schedule} from './config.js'
+import {alignCustom,schedule,pinAnchors} from './config.js'
+import {scanPoint,constrainPoint,pullPoint} from './anchors.js'
 
 function surface(source,weld,flip){
   const {positions,triangles}=prepareSurface(source,weld,flip)
@@ -43,8 +45,8 @@ function measure(data,first,last,closest,keypoints){
     sum+=distance**2;count++;max=Math.max(distance,max)
   }
   for(let i=0;i<keypoints.length;i+=4){
-    const k=keypoints[i]*3
-    for(let j=0;j<3;j++)pins+=(data[k+j]-keypoints[i+j+1])**2
+    const id=keypoints[i],point=scanPoint(data,id,pinAnchors.get(id))
+    for(let j=0;j<3;j++)pins+=(point[j]-keypoints[i+j+1])**2
   }
   return [count,10*Math.sqrt(sum/count),10*max,keypoints.length?10*Math.sqrt(4*pins/keypoints.length):0]
 }
@@ -96,9 +98,9 @@ export function scanFitter(b,bytes){
     const {scanCamera}=await import('./scan-camera.js')
     return scanCamera(b,views,evaluate)
   }
-  async function align({keypoints,views,surface}){
+  async function align({keypoints,views,surface,headAlignment}){
     const cam=await camera(views)
-    return cam.align(keypoints,surface)
+    return cam.align(keypoints,surface,headAlignment)
   }
   async function run(cfg,progress=()=>{}){
     const t=performance.now(),passes=[],info=new Float32Array(32)
@@ -110,7 +112,7 @@ export function scanFitter(b,bytes){
     const cam=cfg.camera=cfg.views.values.length||cfg.alignHead?await camera(cfg.views):null
     let initial=Float64Array.from(start)
     if(cfg.alignHead){
-      const alignment=cam.align(keypoints,cfg.target)
+      const alignment=cam.align(keypoints,cfg.target,cfg.headAlignment)
       initial=alignment.state
       info[9]=alignment.alignmentPins
       info[13]=alignment.rayHits
@@ -179,12 +181,15 @@ export function scanFitter(b,bytes){
         const goal=reference.slice()
         for(let iter=1;iter<=total;iter++){
           const data=applySkin(frame.state,frame.rest,frame.blend,offsets(true))
+          const normal=cfg.partialHead?normals(data,b.triangles):null
+          if(cfg.partialHead)goal.set(reference)
           let count=0,cost=0,rejected=0
           for(let i=first;i<last;i++){
             const k=3*i,w=weight(i)
-            const {point,distance}=closest(data,k)
+            const hit=closest(data,k),{point,distance}=hit
             if(!w)continue
             if(distance>tolerance){rejected++;continue}
+            if(normal&&!supportedSurface(data,k,normal,hit))continue
             count++;cost+=distance**2
             const f=w*strength/(strength+regularizer||1)
             goal[k]=data[k]+f*(point.x-data[k])
@@ -192,8 +197,8 @@ export function scanFitter(b,bytes){
             goal[k+2]=data[k+2]+f*(point.z-data[k+2])
           }
           if(pin)for(let i=0;i<keypoints.length;i+=4){
-            const k=keypoints[i]*3
-            for(let c=0;c<3;c++)goal[k+c]+=(keypoints[i+1+c]-goal[k+c])*pin/(pin+strength)
+            const id=keypoints[i]
+            pullPoint(goal,id,pinAnchors.get(id),keypoints.subarray(i+1,i+4),pin,strength)
           }
           cam?.correct(data,goal,schedule2D,(iter-1)/Math.max(1,total-1),strength)
           const offset=residuals(frame.state,reference,goal,frame.blend)
@@ -224,15 +229,16 @@ export function scanFitter(b,bytes){
         let count=0
         const {change,cost}=step(frame,{active,penalty,poseChain:v[1],symmetry:!!v[3],damping:.000001},add=>{
           if(icp)for(const i of ids){
-            const k=3*i,{normal:m,point,distance}=closest(data,k)
+            const k=3*i,hit=closest(data,k),{normal:m,point,distance}=hit
             const dot=m.x*normal[k]+m.y*normal[k+1]+m.z*normal[k+2]
             if(distance>tolerance||dot<compatibility)continue
+            if(cfg.partialHead&&!supportedSurface(data,k,normal,hit))continue
             count++
             add(i,point.x,point.y,point.z,icp*weight(i)/ids.length,m.x,m.y,m.z)
           }
           if(schedule2D)count+=cam.constrain(data,joints(),schedule2D,ratio,add)
           if(pin)for(let h=0;h<keypoints.length;h+=4)
-            add(keypoints[h],keypoints[h+1],keypoints[h+2],keypoints[h+3],pin)
+            constrainPoint(data,keypoints[h],pinAnchors.get(keypoints[h]),keypoints[h+1],keypoints[h+2],keypoints[h+3],pin,add)
         })
         let amount=1
         for(let i=447;i<580;i++)if(Math.abs(change[i])>.65)amount=Math.min(amount,.65/Math.abs(change[i]))

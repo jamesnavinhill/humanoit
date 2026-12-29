@@ -34,7 +34,7 @@ const sources=[
   'src/math/mesh.js','src/platform/portrait-pigment.js','services/package-download.mjs','services/safe-hair-package.mjs',
   'services/content-catalog.mjs','services/accessory-catalog.json','services/content-store.mjs','services/package-catalog.mjs','services/anatomy-source.mjs','services/package-service.mjs','services/package-store.mjs','services/genesis-pack.mjs','services/pack-files.json',
   'services/epic-paths.mjs','services/epic-runtime.json','services/epic-tables.json',
-  'services/cloth-bake.mjs','services/speech.mjs','services/api-keys.mjs','services/wizard.mjs','services/hair-studio.mjs','services/lips.mjs',
+  'services/cloth-bake.mjs','services/speech.mjs','services/api-keys.mjs','services/gcloud.mjs','services/wizard.mjs','services/hair-studio.mjs','services/lips.mjs','services/motion-prompt.mjs',
   'services/glb-service.mjs','services/glb-library.mjs',
   'scripts/hair-studio/turnaround.mjs','services/safe-hair.mjs','scripts/hair-studio/safe-hair.py',
   'services/safe-hair-setup.mjs','services/safe-hair-assets.mjs','services/safe-hair-python.mjs',
@@ -45,7 +45,8 @@ const sources=[
     .map(file=>'scripts/cloth-bake/'+file),
   ...['lime','magenta'].flatMap(key=>['front','back','wearerLeft','wearerRight'].map(view=>'public/hair-bust/'+key+'-'+view+'.png')),
   'skills/humanoit-clothing/references/materials.md','skills/humanoit-clothing/SKILL.md',
-  'skills/humanoit-hair/references/photo.md','mcp/SKILL.md',...['wizard','fitting','face','tripo','smoothing','stylization','anime'].map(name=>'skills/humanoit-'+name+'/SKILL.md'),
+  'skills/humanoit-hair/references/photo.md',
+  'skills/humanoit-hair/references/beard.md','mcp/SKILL.md',...['wizard','fitting','body','hands','feet','face','tripo','smoothing','stylization','anime'].map(name=>'skills/humanoit-'+name+'/SKILL.md'),
   'skills/humanoit-fitting/references/first-pass.md','skills/humanoit-face/references/style.md','AUTHORS','LICENSE','LICENSES.md','public/body/NOTICE.txt','public/body/LICENSE.txt',
   'public/hair-solver/NOTICE.txt','public/hair-solver/LICENSE',
   ...['index.html','GroomLab-LICENSE.txt','GroomLab-NOTICE.txt','Humanoit.txt','Unreal-Engine.txt','OpenRigLogic.txt','NixieFX.txt','BodyParts3D.txt',
@@ -55,23 +56,24 @@ const sources=[
 // Use the actual bundle graph, including transitive packages the browser
 // build does not use. Never ship all of node_modules or host-native addons.
 const entries=['companion/unpack.mjs','mcp/server.mjs','services/package-convert.mjs','services/character-body/index.mjs','services/character-head/archive.mjs',
-  'services/character-tools/archive.mjs']
+  'services/character-tools/archive.mjs','services/projects.mjs']
 const kernelSources=['src/kernel/index.js','src/automation/kernel-protocol.js',...[
   'document/canonical.js','document/capabilities.js','document/index.js','document/json-schema.js','document/migrations.js','document/schema.js',
   'providers/catalog.js','providers/gltf-provider.js','providers/gnm-provider.js','providers/alive-provider.js','providers/index.js','providers/look-provider.js','providers/manifest.js','providers/registry.js','providers/vrm-provider.js',
   'operations/animation.js','operations/character.js','operations/core.js','operations/delivery.js','operations/errors.js','operations/index.js','operations/registry.js',
   'assets/access.js','assets/index.js','assets/store.js',
   'jobs/cache.js','jobs/companion.js','jobs/index.js','jobs/manifest.js',
-  'standards/alive.js','standards/arkit.js','standards/bvh.js','standards/delivery.js','standards/gltf.js','standards/gltf-optimize.js','standards/gnm.js','standards/gnm-body-presets.js','standards/gnm-body-face-shape.js','standards/gnm-face-shape.js','standards/gmr-fit.js','standards/index.js','standards/liminara-rig.js','standards/otio.js','standards/retarget.js','standards/soma.js','standards/spark.js','standards/spark-export.js','standards/utterance.js','standards/viseme-track.js','standards/visemes.js','standards/vrm.js','standards/vrm-export.js',
+  'standards/alive.js','standards/arkit.js','standards/bvh.js','standards/delivery.js','standards/gltf.js','standards/gltf-optimize.js','standards/gnm.js','standards/gnm-body-presets.js','standards/gnm-body-face-shape.js','standards/gnm-face-shape.js','standards/gmr-fit.js','standards/index.js','standards/liminara-rig.js','standards/openxr.js','standards/otio.js','standards/retarget.js','standards/soma.js','standards/spark.js','standards/spark-export.js','standards/utterance.js','standards/viseme-track.js','standards/visemes.js','standards/vrm.js','standards/vrm-export.js',
   'runtime/index.js','runtime/stage-adapter.js',
 ].map(name=>'src/kernel/'+name)]
-const bundledSources=new Set([...entries,'services/anatomy-source.mjs','companion/ports.mjs','mcp/bridge.mjs','mcp/paired-editor.mjs','mcp/discovery.mjs','src/automation/protocol.js',...kernelSources,
+const bundledSources=new Set([...entries,'services/humanoit-home.mjs','src/platform/hairstyles.js','services/anatomy-source.mjs','companion/ports.mjs','mcp/bridge.mjs','mcp/paired-editor.mjs','mcp/discovery.mjs','src/automation/protocol.js',...kernelSources,
   'src/clothing/shader-settings.js','src/automation/garment-maps-protocol.js','src/automation/sewing-protocol.js',
   'src/automation/garment-fit-protocol.js','src/automation/garment-capture-protocol.js',
   'src/automation/garment-import-protocol.js','src/automation/garment-bake-protocol.js',
   'src/automation/wizard-protocol.js','src/automation/groom-protocol.js','src/automation/outfit-protocol.js',
+  'src/automation/face-groom-protocol.js',
   'src/automation/tool-catalog.js','src/automation/hair-guidance.js','src/automation/design-protocol.js','src/hair-studio/design/schema.js',
-  'src/studio/preview-fields.js','src/automation/controls-protocol.js','src/automation/files-protocol.js','src/automation/fit-protocol.js','src/automation/headfit-protocol.js','src/platform/project-file.js','src/legacy/engine-ids.js',
+  'src/studio/preview-fields.js','src/automation/controls-protocol.js','src/automation/files-protocol.js','src/rig/bone-names.js','src/automation/fit-protocol.js','src/automation/headfit-protocol.js','src/platform/project-file.js',
   ...['dna','geometry','rig','archive'].map(name=>'services/character-body/'+name+'.mjs')])
 
 async function bundleMcp(stage){
@@ -130,7 +132,7 @@ export async function stageShared(stage,origin){
   await bundleMcp(stage)
   // A bundled module may parse differently from its source after a dependency
   // update. Exercise the actual entry point before creating any downloads.
-  for(const path of ['package-convert.mjs','character-body/index.mjs','character-install.mjs','character-tools/setup.mjs',
+  for(const path of ['package-convert.mjs','projects.mjs','character-body/index.mjs','character-install.mjs','character-tools/setup.mjs',
     ...['head','rig','dna','maps'].map(group=>'character-'+group+'/index.mjs')]){
     await import(pathToFileURL(join(stage,'services',path)))
   }

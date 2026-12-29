@@ -25,9 +25,16 @@ const routes=new Map([
   ['/api/humanoit/wizard/generate',['POST']],
   ['/api/humanoit/wizard/scan',['POST']],
   ['/api/humanoit/wizard/poll',['POST']],
-  ['/api/humanoit/keys',['GET','POST']]
+  ['/api/humanoit/keys',['GET','POST']],
+  ['/motion-prompt/status',['GET']],
+  ['/motion-prompt/motions',['POST']]
 ])
-const forwarded=['accept','content-type','cache-control','x-forma','x-humanoit']
+// Offered only when this computer's owner configured a Projects folder.
+export const projectRoutes=new Map([
+  ['/api/humanoit/projects',['GET','POST']],
+  ['/api/humanoit/projects/hairstyles',['GET']]
+])
+const forwarded=['accept','content-type','cache-control','x-forma','x-humanoit','x-project-version']
 const allowedHeaders=[...forwarded,'authorization','pragma']
 const identity={protocol:1,service:'humanoit-companion'}
 const selectedStatus=/^\/v1\/status\?feature=(cloth|garment|voice|keys|wizard|hair|lips|mcp|connection|packages|glb)$/
@@ -71,8 +78,7 @@ function dispatch(services,req,res,host){
   return services(req,res)
 }
 
-export function createCompanion({origins,capabilities,services,port=5868,grantFile,grants:shared,updates,prefixRoutes=[]}){
-  const allowed=new Set(origins.map(editorOrigin))
+export function createCompanion({origins,capabilities,services,port=5868,grantFile,grants:shared,updates,prefixRoutes=[],projects=false}){  const allowed=new Set(origins.map(editorOrigin))
   const grants=shared??pairing(grantFile)
   let updating=false,lastAttempt=0
   const description=grants.supportsRemember?{...identity,supportsRemember:true}:identity
@@ -95,7 +101,7 @@ export function createCompanion({origins,capabilities,services,port=5868,grantFi
     if(method==='GET'&&url==='/')return readyPage(res)
     if(method==='GET'&&url.startsWith('/connect?')){
       if(headers['sec-fetch-dest']&&headers['sec-fetch-dest']!=='document')return denied()
-      return connectPage(res,new URLSearchParams(url.slice('/connect?'.length)),allowed,grants)
+      return connectPage(res,new URLSearchParams(url.slice('/connect?'.length)),allowed,grants,projects)
     }
     // Only the companion's own approval page can redeem a one-time challenge.
     // This route never receives CORS headers or accepts a requested origin.
@@ -106,8 +112,9 @@ export function createCompanion({origins,capabilities,services,port=5868,grantFi
     }
     const feature=selectedStatus.exec(url)?.[1]
     const status=!!feature||url==='/v1/status'
+    const project=projects?projectRoutes.get(url.split('?')[0]):undefined
     const prefix=status?null:prefixRoutes.find(route=>url===route.prefix||url.startsWith(route.prefix+'/'))
-    const methods=prefix?prefix.methods:routes.get(status?'/v1/status':url)
+    const methods=project??(prefix?prefix.methods:routes.get(status?'/v1/status':url))
     if(!methods)return json(res,404,{error:'Unknown companion route.'})
     if(!allowed.has(origin))return denied()
     res.setHeader('Vary','Origin, Access-Control-Request-Method, Access-Control-Request-Headers, Access-Control-Request-Private-Network')
@@ -160,6 +167,7 @@ export function createCompanion({origins,capabilities,services,port=5868,grantFi
     active++
     res.once('close',()=>active--)
     if(url.startsWith('/api/forma-hair/'))res.setHeader('Access-Control-Expose-Headers','X-Hair-Edge')
+    if(project)res.setHeader('Access-Control-Expose-Headers','X-Project-Version, X-Project-Updated')
     return dispatch(services,req,res,host)
   }
 

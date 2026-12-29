@@ -13,3 +13,21 @@ export const presetsFor=engine=>engine==='epic'?order:engine==='genesis'?GENESIS
 export const donorsFor=engine=>engine==='genesis'||engine==='daz'||engine==='glb'?[]:presetsFor(engine).filter(id=>!bodyPreset(id).base)
 export const defaultPresetFor=engine=>presetsFor(engine)[0]
 export const engines={epic:'MetaHuman',momentum:'Momentum',genesis:'Genesis 9',daz:'DAZ Studio',glb:'Local GLB'}
+
+export function knownEngine(doc){
+  if(!Object.hasOwn(doc??{},'engine'))return 'epic'
+  if(typeof doc.engine==='string'&&Object.hasOwn(engines,doc.engine))return doc.engine
+}
+export class UnsupportedEngine extends Error{
+  constructor(engine){
+    super(typeof engine==='string'&&engine.trim()?
+      'This file needs the “'+engine+'” engine. Open it in a version of Humanoit that supports it.':
+      'Invalid engine ID. Open this file in the editor that created it.')
+    this.engine=engine
+  }
+}
+export function savedEngine(doc){
+  const id=knownEngine(doc)
+  if(!id)throw new UnsupportedEngine(doc.engine)
+  return id
+}

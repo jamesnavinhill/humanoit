@@ -30,7 +30,8 @@ const corner=point.extend({
 const offset=z.number().min(-5000).max(5000).optional()
 const spacing=z.number().min(5).max(100).optional()
 const panel=z.strictObject({
-  id:region,spacing,name:z.string().max(96).optional(),placement:z.enum(['front','back']).optional(),
+  id:region,spacing,name:z.string().max(96).optional(),placement:z.enum(['front','back','leftArm','rightArm']).optional()
+    .describe('Sleeves use wearer side. X wraps once with the center on the outer arm. Y runs from shoulder to wrist. Use rotation to turn around the arm.'),
   points:z.array(corner).min(3).max(256),grain:z.number().min(-360).max(360).optional(),
   offsetX:offset,offsetY:offset,offsetZ:offset,rotation:offset,layout:point.optional()
 })
@@ -86,7 +87,7 @@ export const commands={
     outputSchema:z.strictObject({version,id:id.optional(),applied:z.boolean(),vertices:z.number().int(),triangles:z.number().int(),meshBudget})
   },
   humanoit_list_outfit:{
-    description:'List included Clothing Library presets and current layers, outermost first. studioBase shows which halves of the painted Studio one-piece remain active. Sewn layers report baseCoverage. Pass a worn id and region for fit and material controls. Sewn patterns also expose physical settings per panel. NeDO averages warp, weft and shear into one isotropic stiffness. Each welded seam particle uses the earliest joined panel in pattern order. Returns the version required by outfit edits. Requires control.',
+    description:'List included Clothing Library presets and current layers, outermost first. studioBase shows which halves of the painted Studio one-piece remain active. Sewn layers and projectGarment report baseCoverage. Pass a worn id and region for fit and material controls. Sewn patterns also expose physical settings per panel. NeDO averages warp, weft and shear into one isotropic stiffness. Each welded seam particle uses the earliest joined panel in pattern order. Returns the version required by outfit edits. Requires control.',
     inputSchema:z.strictObject({id:id.optional(),region:region.optional()}),
     outputSchema:outfit.extend({presets:z.array(preset).max(256),details:details.optional()}),readOnly:true
   },
@@ -95,8 +96,13 @@ export const commands={
     inputSchema:z.strictObject({version,preset:id}),
     outputSchema:outfit.extend({added:id})
   },
+  humanoit_set_outfit_visibility:{
+    description:'Switch visible layers in one undoable edit. Pass version and unique instance IDs from humanoit_list_outfit. Omitted layers keep their visibility. Showing a layer enables Studio clothing. Requires control.',
+    inputSchema:z.strictObject({version,layers:z.array(z.strictObject({id,visible:z.boolean()})).min(1).max(32)}),
+    outputSchema:outfit
+  },
   humanoit_adjust_garment:{
-    description:'Adjust a worn layer in one undoable edit. Use controls from humanoit_list_outfit. Optional shader resets the optical finish before changes. Inspect overrides with humanoit_inspect_garment_material first. Whole material and physical changes apply across regions. For sewn patterns, set fabric before physical overrides, then bake again and inspect the drape. On a whole sewn layer, baseCoverage replaces parts of the Studio one-piece while visible. Check openings from every angle. Set visible to hide or show, or index to reorder (0 outermost). Requires control.',
+    description:'Adjust a worn layer in one undoable edit. Use controls from humanoit_list_outfit. Optional shader resets the optical finish before changes. Inspect overrides with humanoit_inspect_garment_material first. Whole material and physical changes apply across regions. For sewn patterns, set fabric before physical overrides, then bake again and inspect the drape. On a whole sewn layer or projectGarment, baseCoverage replaces parts of the Studio one-piece while visible. Check openings from every angle. Set visible to hide or show, or index to reorder (0 outermost). Requires control.',
     inputSchema:z.strictObject({version,id,region:region.default('whole'),shader:shader.optional(),changes:z.array(change).max(64).default([]),
       baseCoverage:baseCoverage.optional(),visible:z.boolean().optional(),index:z.number().int().min(0).max(31).optional()}),
     outputSchema:outfit.extend({details})

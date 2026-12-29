@@ -1,4 +1,5 @@
 import {predict} from '../character/student.js'
+import {sculptOrigin} from '../character/sculpt-blend.js'
 import {Matrix4,Quaternion} from 'three'
 
 // Bind the full precision fitting data to this editor's landmark rows.
@@ -9,12 +10,10 @@ export function bindFaceModel(db,model){
     const template=db.patches[i]
     if(template?.id!==p.id||template.modes!==p.modes||template.ids.length!==p.ids.length||
       !template.ids.every((v,k)=>v===p.ids[k]))throw Error('Face regions do not match the loaded template.')
-    const origin=new Float32Array(3)
-    for(const v of p.ids)for(let k=0;k<3;k++)origin[k]+=mean[3*v+k]
-    for(let k=0;k<3;k++)origin[k]/=p.ids.length
-    return {...p,origin,row:template.row,quant:new Float32Array(p.modes).fill(1)}
+    const origin=sculptOrigin(p,mean,true)
+    return {...p,origin:template.fitOrigin??origin,row:template.row,quant:new Float32Array(p.modes).fill(1)}
   })
-  return {patches,mean,best:db.best}
+  return {patches,mean,best:db.best,markerSamples:db.markerSamples}
 }
 
 export function blendPatch(p,state,sources,mode,relative,meanRotation,reference=state){
@@ -22,7 +21,9 @@ export function blendPatch(p,state,sources,mode,relative,meanRotation,reference=
   const sum=sources.reduce((a,t)=>a+t.weight,0)
   if(!(sum>0))return
   const norm=Math.max(1,sum),opacity=Math.min(1,sum)
-  if(mode!=='proportions'){
+  // In placement/volume mode size belongs to local shape. The original
+  // proportions/features split keeps size with the patch transform.
+  if(mode!=='proportions'&&mode!=='placement'){
     const details=[]
     function append(list,w){
       if(w)for(const {patch,amount} of list)details.push({patch,amount:amount*w})
@@ -37,14 +38,18 @@ export function blendPatch(p,state,sources,mode,relative,meanRotation,reference=
     }
   }
   if(mode==='features')return
+  if(mode!=='placement'){
+    let scale=out.scale*(1-opacity)
+    for(const {src,weight} of sources)scale+=src[p.index].scale*weight/norm
+    out.scale=scale
+  }
+  if(mode==='volume')return
   const q=meanRotation||new Quaternion(0,0,0,0)
-  let scale=out.scale*(1-opacity)
   const delta=[0,0,0]
   for(const {src,weight} of sources){
     const w=weight/norm,t=src[p.index]
     const rot=t.quaternion
     if(!meanRotation){q.x+=rot.x*w;q.y+=rot.y*w;q.z+=rot.z*w;q.w+=rot.w*w}
-    scale+=t.scale*w
     for(let k=0;k<3;k++){
       let d=t.translation[k]-out.translation[k]
       if(relative&&p.neighbours.length){
@@ -54,7 +59,6 @@ export function blendPatch(p,state,sources,mode,relative,meanRotation,reference=
     }
   }
   for(let k=0;k<3;k++)out.translation[k]+=delta[k]
-  out.scale=scale
   out.quaternion.slerp(meanRotation??q.normalize(),opacity)
 }
 

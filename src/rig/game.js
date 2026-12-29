@@ -32,9 +32,14 @@ for(const [side,s] of [['Left','l'],['Right','r']]){
   }
 }
 
+// Mixamo's own FBX files separate the prefix with a colon. Three.js removes
+// it from animation paths, so the colon-free names stay the default.
+const withColon=names=>Object.fromEntries(Object.entries(names).map(([key,name])=>[key,name.replace('mixamorig','mixamorig:')]))
+const mixamoTwistNames=Object.fromEntries(
+  ['l','r'].flatMap(s=>twistBase.map(t=>[t+'_'+s,'mixamorig'+(s==='l'?'Left':'Right')+mixamoTwists[t]])))
 export const gameRigProfiles={
-  mixamo:{id:'mixamo',naming:'Mixamo',names:mixamo,twists:Object.fromEntries(
-    ['l','r'].flatMap(s=>twistBase.map(t=>[t+'_'+s,'mixamorig'+(s==='l'?'Left':'Right')+mixamoTwists[t]])))},
+  mixamo:{id:'mixamo',naming:'Mixamo',names:mixamo,twists:mixamoTwistNames},
+  mixamoColon:{id:'mixamoColon',naming:'Mixamo (mixamorig: prefix)',names:withColon(mixamo),twists:withColon(mixamoTwistNames)},
   godot:{id:'godot',naming:'Godot Humanoid',names:godot,twists:Object.fromEntries(
     ['l','r'].flatMap(s=>twistBase.map(t=>[t+'_'+s,(s==='l'?'Left':'Right')+godotTwists[t]])))},
   ue5:{id:'ue5',naming:'UE5 Mannequin',names:ue5,twists:Object.fromEntries(
@@ -58,8 +63,10 @@ function remapSkin(geometry,palette){
       while(k<end&&ids[k]!==id)k++
       if(k===end){ids[k]=id;weights[k]=w;end++}
       else weights[k]+=w
-      total+=w
     }
+    // Re-read after merging into float32. The unrounded source sum can
+    // leave a collapsed single-joint row just above the glTF limit of 1.
+    for(let k=i;k<end;k++)total+=weights[k]
     if(!total)throw Error('Missing game skin influences.')
     for(let k=i;k<end;k++)weights[k]/=total
     for(let k=end;k<i+4;k++)ids[k]=weights[k]=0
@@ -68,7 +75,7 @@ function remapSkin(geometry,palette){
 
 // Only the temporary export scene is modified. Its expression deltas are
 // already fitted to the face, eyes, teeth and lashes in neutral space.
-export function reduceGameRig(out,{root,bones,skeleton},{profile='mixamo',preserveTwists=false}={}){
+export function reduceGameRig(out,{root,bones,skeleton,segmentDrivers},{profile='mixamo',preserveTwists=false}={}){
   const spec=gameRigProfiles[profile]
   if(!spec)throw Error('Unsupported game rig profile: '+profile)
   const required=spec.names
@@ -86,7 +93,9 @@ export function reduceGameRig(out,{root,bones,skeleton},{profile='mixamo',preser
     while(bone?.isBone&&!index.has(bone))bone=bone.parent
     return bone
   }
-  const palette=bones.map(bone=>index.get(ancestor(bone))??index.get(hips))
+  // When a twist is retained, collapse its response weights onto that
+  // control even if the full rig binds them directly to the segment.
+  const palette=bones.map((bone,i)=>index.get(ancestor(bones[segmentDrivers?.[i]]??bone))??index.get(hips))
   const converted=new Set()
   out.traverse(mesh=>{
     if(!mesh.isSkinnedMesh||converted.has(mesh.geometry))return

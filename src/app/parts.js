@@ -1,6 +1,8 @@
+import {groomMismatch,bindGroom} from '../portrait/fiber-recipe.js'
 import {hasClothing} from '../clothing/visibility.js'
 import {toeOutline} from './toe-outline.js'
 import {footTestsPanel} from './foot-tests.js'
+import {footContactSupport} from '../extremities/foot-contact.js'
 import {responseDefaults} from '../extremities/foot-response.js'
 import {liftButtons,footStudies,restPanel} from './foot-identity.js'
 import {footDetailPanel,resetFootSurface,copyFootSurface} from './foot-detail-panel.js'
@@ -17,6 +19,10 @@ import {Color} from 'three'
 import {creatorOn,skinFor} from '../skin/creator.js'
 import {defaults} from '../portrait/complexion.js'
 import {copyDigitValue,restoreKeys,restoreNailPolish} from './reset.js'
+import {faceFidelityStudy} from '../content/face-fidelity.js'
+import {naturalHandNails,naturalFootNails} from '../content/nail-looks.js'
+import {groomBrushPanel} from './groom-brush.js'
+import {fidelitySwitch,fiberPanel} from './fidelity-panel.js'
 import {lashPanel} from './dental-panel.js'
 import {makeupPanel} from './makeup-panel.js'
 import {measurePanel} from './digit-measure.js'
@@ -25,14 +31,14 @@ import {texturePanel} from './texture-panel.js'
 import {qualityPanel} from './quality-panel.js'
 import {closeLightPanel} from './close-light-panel.js'
 import {templateFor} from '../posing/templates.js'
-import {div,h,span,button,tool,choose,toggle,select,row,titleRow,info,note,slider,section,component,groupBy,picker,colorPicker,pressed,fmt,attr} from './ui.js'
+import {div,h,span,button,tool,choose,toggle,select,row,titleRow,info,slider,section,component,groupBy,picker,colorPicker,pressed,fmt,attr} from './ui.js'
 import {hairPanel} from '../hair-studio/panel.js'
 import {skinPanel} from '../skin/panel.js'
 import {appearanceControls} from '../studio/fabric.js'
 import {moods,defaultKeyElevation,localLights} from '../studio/rig-light.js'
 import {wardrobeItems} from '../wardrobe/index.js'
 import {digitControls,digitPresets} from '../extremities/index.js'
-import {lookFor,poseChoices,poseLabels} from './models.js'
+import {project,lookFor,poseChoices,poseLabels} from './models.js'
 import {transferPose} from './transfer-pose.js'
 const hair=['#161618','#352729','#583c35','#7b4731','#975b3d','#ce9c67','#d7c4a7','#d3d1ca']
 const fabric=['#242431','#474e5d','#755a78','#557777','#294a64','#8c374b','#c89e76','#e5dfd7']
@@ -78,26 +84,38 @@ export function stylePanel(ctx){
   else if(ctx.tab!=='Clothing'&&ctx.s.look.shade!=='studio')panel.append(div('pad',button('View materials',()=>ctx.edit(visible,'commit',{panel:true}),'Eye','secondary fill')))
   if(ctx.sub==='Makeup')return makeupPanel(ctx)
   if(ctx.sub==='Skin'){
-    if(ctx.s.look.shade!=='studio')return panel
-    ctx.skinInspector=skinPanel({
+    if(ctx.s.look.shade!=='studio'){
+      if(epic)panel.append(fidelitySwitch(ctx))
+      return panel
+    }
+    ctx.skinInspector=skinPanel({ctx,
       packages:()=>ctx.preferences('packages'),
       saved:()=>ctx.origin.state.look,resetLabel:()=>ctx.resetLabel,
       stage:ctx.stage,view:ctx.view,read:()=>ctx.s.look,base:()=>ctx.library?.get(ctx.s.preset)?.look?.skin||lookFor(ctx.s.preset,ctx.s.engine).skin,
       focus:id=>ctx.focus(id),onMacro:()=>{if(ctx.isolatedHands)ctx.crop='head'},open:ctx.open,
       change:(fn,phase)=>ctx.edit(s=>{
+        const lastSkin=s.look.skin
         fn(s.look)
         ctx.stage.figure.surface.update(s.look)
+        if(s.look.faceFidelity===true&&s.look.eyeSource==='creator'&&s.look.skin!==lastSkin)
+          ctx.stage.figure.portrait?.previewEyes(s.look)
         ctx.stage.render()
       },phase,{scene:false})
     })
     ctx.watch(ctx.skinInspector.refresh)
     if(creatorOn(ctx.s.look))ctx.skinInspector.root.prepend(info('This project uses a retired skin library. Its original settings are preserved. The preview uses procedural skin.'))
+    if(epic)ctx.skinInspector.root.prepend(fidelitySwitch(ctx))
     return ctx.skinInspector.root
   }
   if(ctx.sub==='Textures'){panel.append(texturePanel(ctx));return panel}
   if(ctx.sub==='Materials'){
-    const groups=groupBy(appearanceControls.filter(c=>c.group!=='Skin'))
+    const groups=groupBy(appearanceControls.filter(c=>c.group!=='Skin'&&(c.id!=='lipWetness'||s.look.faceFidelity===true)))
     for(const [key,list] of Object.entries(groups)){
+      if(key==='Beard'&&!epic)continue
+      if(epic&&s.look.faceFidelity===true&&['Brows','Beard'].includes(key)){
+        if(key==='Brows')panel.append(div('pad',button('Edit facial hair',()=>ctx.switchTab('Hair',false,'Brows & lashes'),'Scissors','secondary fill')))
+        continue
+      }
       if(key==='Nails'){
         const fields=creatorOn(s.look)?[...polishControls(ctx,'Fingernail'),...polishControls(ctx)]:polishControls(ctx)
         panel.append(section(ctx,key,fields))
@@ -114,11 +132,40 @@ export function stylePanel(ctx){
   }
   if(ctx.sub==='Hairstyle')return hairPanel(ctx,hair)
   if(ctx.sub==='Brows & lashes'){
-    panel.append(div('pad stack',titleRow('Eyebrows',epic?button('Shape and thickness',()=>{
+    const editShape=()=>{
       Object.assign(precisionState(ctx),{mode:'Regions',region:'Brows'})
       ctx.switchTab('Face',false,'Precision')
-    },'','link'):null),style('browColor','Brow color',hair),
-      field('browDensity','Density',0,100,68),field('browLength','Brow length'),field('browSoftness','Brow softness')),lashPanel(ctx))
+    }
+    if(epic){
+      const open=()=>ctx.task('Opening stubble study…',async()=>{
+        const state=faceFidelityStudy(project('neutral'),ctx.body)
+        if(!await ctx.replace(state,{newProject:true,tab:'Hair',sub:'Brows & lashes'}))return
+        ctx.origin.study='face-fidelity'
+        ctx.files.remember()
+        ctx.focus('head',false)
+      })
+      const controls=fidelitySwitch(ctx)
+      controls.append(button('Open stubble study',open,'FilePlus2','link','Open an editable portrait in a new project tab'))
+      panel.append(controls)
+    }
+    if(epic&&s.look.faceFidelity===true){
+      const mismatch=groomMismatch(s.look,ctx.body)
+      if(mismatch){
+        const rebind=()=>ctx.edit(s=>bindGroom(s.look,ctx.body),'commit',{panel:true})
+        panel.append(div('pad stack',
+          info(mismatch+' Brush and photo edits are paused. Rebind to apply them at their saved positions. Check the result and use Undo if they moved.'),
+          button('Rebind groom',rebind,'RotateCcw','secondary')))
+      }else panel.append(groomBrushPanel(ctx))
+      panel.append(...fiberPanel(ctx,hair,editShape),lashPanel(ctx))
+      return panel
+    }
+    panel.append(div('pad stack',titleRow('Eyebrows',epic?button('Shape and thickness',editShape,'','link'):null),style('browColor','Brow color',hair),
+      field('browDensity','Density',0,100,68),epic?field('browFill','Brow fill'):null,
+      field('browLength','Brow length'),field('browSoftness','Brow softness')),lashPanel(ctx))
+    if(epic)panel.append(div('pad stack',titleRow('Facial hair'),
+      info('Lower chin coverage for sparse stubble. Set mustache density independently or use −1 to follow beard density and linked coverage. Use the fitted head in Realistic or Anime fill. Saved in projects only. Mesh exports omit facial hair.'),
+      style('beardColor','Beard color',hair),
+      ...appearanceControls.filter(c=>c.group==='Beard'&&c.type==='range').map(c=>component(ctx,c,look,{onSet:visible}))))
     return panel
   }
   if(ctx.sub==='Scene'){
@@ -190,9 +237,11 @@ export function partsPanel(ctx){
   if(ctx.sub==='Measure')return measurePanel(ctx)
   const area=ctx.tab,pose=ctx.sub==='Pose',kind=pose?'pose':'shape'
   const surface=area==='Feet'&&!pose&&ctx.s.engine==='epic'
+  const contact=area==='Feet'&&footContactSupport(ctx.runtime.root,ctx.s.engine)
   const hands=area==='Hands'&&!pose&&ctx.s.engine==='epic'
   const nail=hands?'Fingernail':'Toenail',plate=hands?'fingerPlate':'toePlate'
-  const subset=digitControls.filter(x=>x.area===area&&(x.kind===kind||surface&&x.kind==='response'))
+  const subset=digitControls.filter(x=>x.area===area&&(x.kind===kind||surface&&x.kind==='response'||
+    !pose&&contact.status==='available'&&x.group==='Plantar response'))
   const read=id=>ctx.s.digits[ctx.side==='right'?'right':'left']?.[id]??ctx.s.digits[id]??responseDefaults[id]??0
   const put=(s,id,v)=>{
     const d=s.digits
@@ -219,9 +268,9 @@ export function partsPanel(ctx){
       }else copyDigitValue(s.digits,side,base.digits,side,id)
     }
   })
-  function preset(values){
+  function preset(values,fields=subset){
     ctx.edit(s=>{
-      for(const {id} of subset){
+      for(const {id} of fields){
         if(side!=='both'&&values[id]==null&&s.digits[id]==null)delete s.digits[side][id]
         else put(s,id,values[id]??0)
       }
@@ -245,7 +294,7 @@ export function partsPanel(ctx){
     for(const {id} of subset)copyDigitValue(s.digits,to,s.digits,ctx.side,id)
   }),'FlipHorizontal2','secondary fill'))
   if(area==='Feet')top.append(liftButtons(ctx))
-  if(area==='Feet'&&ctx.s.engine==='epic')top.append(footTestsPanel(ctx))
+  if(contact&&(ctx.runtime.root?.soles?.motion||ctx.s.engine==='epic'))top.append(footTestsPanel(ctx,footContactSupport(ctx.runtime.root,ctx.s.engine,{motion:true})))
   if(surface)top.append(footStudies(ctx))
   if(hands)top.append(handLibrary(ctx))
   if(pose){
@@ -265,7 +314,7 @@ export function partsPanel(ctx){
   const groups=Object.entries(groupBy(subset))
   // Surface the opt-in plate switch before the individual nail parameters.
   if(!pose){
-    const priority=['Proportions','Toe gaps','Plantar response','Toe springs','Individual springs','Nails']
+    const priority=['Proportions','Toe gaps','Plantar response','Lower leg','Toe springs','Individual springs','Nails']
     const rank=group=>priority.includes(group)?priority.indexOf(group):priority.length
     groups.sort(([a],[b])=>rank(a)-rank(b))
   }
@@ -304,11 +353,13 @@ export function partsPanel(ctx){
       }
       return slider(ctx,c,()=>read(c.id),(v,p)=>ctx.edit(s=>put(s,c.id,v),p),{
         inspect:{side,valid:()=>ctx.side===side},aria:group+' '+c.label,saved:s=>saved(s,c.id),restore:()=>restore([c]),
-        disabled:c.plate||c.fingerPlate?plateOff:undefined,
+        disabled:contact&&contact.status!=='available'&&(group==='Plantar response'||c.id==='padCompression')?()=>true:
+          c.plate||c.fingerPlate?plateOff:undefined,
         title:()=>(c.plate||c.fingerPlate)&&plateOff()?'Enable raised '+nail.toLowerCase()+'s in Nails':group+' · '+c.label
       })
     })
     if(group==='Plantar response')list.unshift(info('Raise pressure deformation to soften the heel, ball and toe pads under load.'))
+    if(group==='Lower leg')list.unshift(info('Lengthen either head towards the ankle. Raise the soleus junction to expose more tendon. Fat padding softens the relief. Tissue stiffness is relative: 0% keeps the base response. Compare Sit on heels or a landing with Muscle response on. Knee response moves the kneecap relief and spreads a planted knee.'))
     if(group==='Toe springs')list.unshift(info('Raise spring response to let unloaded toes bend and flatten against the floor. Posed bends stay locked.'))
     if(group==='Individual springs')list.unshift(info('Each toe scales the resting curvature in Toe springs.'))
     if(group==='Toe gaps')list.unshift(info('Master and pair adjustments multiply from the resting gaps, limited to 0.25–2×. Contact can change the result.'))
@@ -316,6 +367,16 @@ export function partsPanel(ctx){
       const scope=creatorOn(ctx.s.look)?hands?'both hands':'both feet':'all fingernails and toenails'
       list.splice(1,0,...polishControls(ctx,nail),info('Polish applies to '+scope+'. '+(hands?
         'Adjust the free edge, tilt and taper in each finger section.':'Adjust raised plates in each toe section. Hosiery hides the plates.')))
+      const natural=hands?naturalHandNails:surface?naturalFootNails:null
+      if(natural){
+        // Per-digit nail controls live in the other sections, so the chip
+        // covers every nail control rather than only this group.
+        const nails=subset.filter(c=>c[hands?'fingerPlate':'plate'])
+        const chip=button(natural.name,()=>preset(natural.values,nails),'','chip',natural.description)
+        chip.dataset.id=natural.id
+        ctx.watch(()=>pressed(chip,nails.every(c=>saved(ctx.s,c.id).every(v=>v===(natural.values[c.id]??0)))))
+        list.unshift(div('chip-grid',chip))
+      }
       if(!hands&&ctx.s.look.clothing!==false&&ctx.s.look.stockings>0)
         list.push(button('Remove hosiery',()=>ctx.edit(s=>{s.look.stockings=0},'commit',{panel:true}),'Eye','secondary fill'))
     }

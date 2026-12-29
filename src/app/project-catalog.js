@@ -1,5 +1,6 @@
 import {web} from '../platform/host.js'
 import {validHairstyle,hairstyleBytes} from '../platform/hairstyles.js'
+import {communityCharacters} from './community.js'
 import {presetPreview} from '../epic/package-reader.js'
 import {bodyPreset,presetsFor,engines,presetLabel} from './studio-presets.js'
 import {listProjects} from './project-library.js'
@@ -75,14 +76,13 @@ export function recordVisit(origin){
 }
 
 // Resolve optional thumbnail URLs only after the workspace has mounted its package reader.
-import {migratedURL} from '../character/compatibility.js'
 import {genesisFileUrl} from '../genesis/assets.js'
 import {dazFileUrl} from '../daz/assets.js'
 import {dazCharacter} from '../daz/library.js'
 import {glbFileUrl} from '../glb/assets.js'
 import {glbCharacter} from '../glb/library.js'
 export const presetThumbnail=(id,engine)=>engine==='epic'?
-  bodyPreset(id)?.thumb??(id==='asian'?migratedURL('petite.jpg'):null)??presetPreview('epic-'+id):engine==='genesis'?
+  bodyPreset(id)?.thumb??presetPreview('epic-'+id):engine==='genesis'?
     genesisFileUrl('thumbs/'+id+'.png'):engine==='daz'?
     (dazCharacter(id)?.thumb?dazFileUrl(id,'thumb.png'):null):engine==='glb'?
     (glbCharacter(id)?.thumb?glbFileUrl(id,'thumb.png'):null):'./thumbs/'+engine+'-'+id+'.jpg'
@@ -91,7 +91,8 @@ const templates=()=>Object.keys(engines).flatMap(engine=>presetsFor(engine).map(
   path:engines[engine]+(engine==='epic'?' · Full character':' · Body and pose')
 })))
 export async function catalog(source='recent'){
-  if(source==='templates')return templates()
+  if(source==='templates')return [...templates(),...(await communityCharacters()).map(({id,name,author,thumb})=>(
+    {community:id,name,thumb,path:'Community · by '+author}))]
   const browser=async()=>(await listProjects()).map(({state,id,thumb,updated})=>({
     id,name:state.name,thumb,updated,path:'Saved in this browser'
   }))

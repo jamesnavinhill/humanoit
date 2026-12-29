@@ -20,7 +20,7 @@ await page.goto(base + 'editor.html?qa=1&preset=' + encodeURIComponent(preset) +
 await page.waitForFunction(() => window.humanoit && !humanoit.loading, null, {timeout: 120000})
 await page.waitForTimeout(2500)
 const res = await page.evaluate(async () => {
-  const {ENGINE_GLB} = await import('/src/legacy/engine-ids.js')
+  const ENGINE_GLB = 'glb'
   const {exportAsset} = await import('/src/app/export.js')
   const {runEditorCommand} = await import('/src/automation/editor.js')
   const call = (name, args = {}) => runEditorCommand(humanoit, 'control', 'humanoit_' + name, args, {capture: false, files: false})

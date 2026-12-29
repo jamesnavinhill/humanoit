@@ -1,3 +1,5 @@
+import {armPanel,sleeveLayout} from './pattern-sleeve.js'
+import {trouserLayout} from './trousers.js'
 import {followLap,constrainLap} from './seated-pleats.js'
 import {Matrix4,Vector3} from 'three'
 import {bodyColliders} from './cloth-contact.js'
@@ -122,22 +124,33 @@ export function arrangement(pattern,{body,frame,item,layer=0}={}){
     if(pattern.kind==='shirt')return curve(184,235,235,363,430,519)
     return dy<=555?curve(184,235,254,363,430,555):lerp(254,342,555,905)
   }
+  const trousers=custom&&pattern.trousers&&frame?.joints&&body?trouserLayout(pattern,body,frame,fit):null
   function panelLayout(panel){
+    const wrap=trousers?.(panel)
     const points=panel.points
     const center=panel.layout?.x??(Math.min(...points.map(p=>p.x))+Math.max(...points.map(p=>p.x)))*.5
     const origin=panel.layout?.y??Math.min(...points.map(p=>p.y))
+    const sleeve=armPanel(panel)?sleeveLayout(pattern,panel,body,frame,center,origin,sx*ease*.001,sy*.001,extra):null
     const side=Number(panel.placement==='back'),sign=side?-1:1
     const rotation=(panel.rotation||0)*Math.PI/180,c=Math.cos(rotation),s=Math.sin(rotation)
     const grain=(panel.grain||0)*Math.PI/180,cg=Math.cos(grain),sg=Math.sin(grain)
     return p=>{
       const dx=p.x-center,dy=p.y-origin,localX=dx*sx*.001*ease,localY=dy*sy*.001
+      if(sleeve){
+        const {x,y,z}=sleeve(dx,dy)
+        return {x:x+(panel.offsetX||0)*.001,y:y+(panel.offsetY||0)*.001,z:z+(panel.offsetZ||0)*.001,
+          u:cg*localX+sg*localY,v:sg*localX-cg*localY}
+      }
       const vertical=top-localY,below=waist-vertical
       const lowerPart=smooth((below/scale-.155)/.35)
       const width=nominalWidth(dy)
       const u=.5+dx/(2*width)
       const pos=at(Math.min(high-.08,Math.max(waist-.205*scale,vertical)),u,side)
       let x=pos.x,z=pos.z,y=vertical,restY=localY
-      if(custom){
+      if(wrap){
+        const point=wrap(dx,dy)
+        x=point.x;y=point.y;z=point.z
+      }else if(custom){
         x=localX
         z=at(vertical,.5,side).z+sign*.016
       }else{

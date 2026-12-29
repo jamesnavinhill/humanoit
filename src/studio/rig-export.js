@@ -1,4 +1,11 @@
+import {globalScale} from '../character/global-scale.js'
 import {portableDentition} from './enamel-export.js'
+import {portableEye} from '../portrait/cornea.js'
+import {performanceSettings} from '../head/performance.js'
+import {bindLashCards,facialHairExport,portableLashCards,writeFiberMorphs} from './fiber-export.js'
+import {expressionAtlas} from './expression-atlas.js'
+import {expressionMetadata,faceCapabilities} from './face-capabilities.js'
+import {imageCard,removeTextures} from './plain-materials.js'
 import {portableTangents,shapeNormals} from '../rig/surface.js'
 import {neutralStockings,stockingBinder,visibleGarments,garmentReport,isFittedStocking} from '../rig/garments.js'
 import {portableNailFilm} from '../extremities/finger-nail-film.js'
@@ -8,6 +15,7 @@ import {exportGeometry,bakeOutfit} from './bake.js'
 import {readyGarmentMaps} from '../clothing/shader.js'
 import {withTearPixels} from '../clothing/tear-render.js'
 import {epicExportNotice} from '../epic/export-terms.js'
+import {usesCharacterPackage} from '../character/export-source.js'
 import {garmentBinder,importBinder,garmentCoverage,garmentMaterials,garmentOwner,garmentName,compactGarment,refineExportSurface} from '../clothing/export.js'
 
 // Transform each world-space bind into a local transform without assuming
@@ -52,26 +60,41 @@ function prepare(stage,...args){
   const collect=()=>prepareSource(stage,...args)
   return stage.figure.withSourcePortrait?stage.figure.withSourcePortrait(collect):collect()
 }
-function prepareSource(stage,title,resolution,rigged,assembly,shapes,items=[]){
+function prepareSource(stage,title,resolution,rigged,assembly,shapes,items=[],textures=true,gameHair){
   const figure=stage.figure,b=figure.body,m=stage.model
   const out=new T.Group()
   out.name=title
   const {root,bones,skeleton}=assembly??posedRig(b,m)
   if(rigged)out.add(root)
   const g=exportGeometry(figure)
-  const material=rigged?bakeOutfit(stage,g,resolution):new T.MeshStandardMaterial({name:'Body'})
+  // Without a skin image there is nothing to project hair onto. Keep the strands.
+  const look=textures||!['bake','both','hybrid'].includes(stage.look?.fiberOutput)?stage.look:{...stage.look,fiberOutput:'strands'}
+  const fibers=facialHairExport(look,b,g,rigged?skeleton:null,assembly?'neutral':'posed',assembly?.fiberFit)
+  if(fibers){
+    out.userData.faceHair=fibers.manifest
+    if(!textures)fibers.manifest.shading='Plain material without vertex color or opacity.'
+  }
+  const atlas=assembly&&textures&&expressionAtlas(stage,resolution)
+  const material=rigged&&textures?bakeOutfit(stage,g,resolution,{
+    expressionAtlas:atlas,
+    onGroom:atlas=>{if(fibers)fibers.manifest.atlas=atlas}
+  }):new T.MeshStandardMaterial({name:'Body'})
   if(rigged)skinSurface(g,b,m)
   if(!assembly&&m.refinement)refineExportSurface(g,m.refinement)
   const bind=(geometry,mat,name,garment=false)=>{
+    let cards
     // Only known body parts participate in name-based face and shape layouts.
     if(!garment){
       assembly?.skin(geometry,name,shapes)
-      assembly?.multi?.apply(geometry,name)
+      if(rigged&&name==='Eyelash cards')portableLashCards(geometry,m.head?.layout.lashAtlas?.fans)
+      if(rigged&&geometry.userData.lashBindings)cards=bindLashCards(geometry,b,g,assembly?.fiberFit)
+      else assembly?.multi?.apply(geometry,name)
       if(assembly&&mat.normalMap)portableTangents(geometry,name==='Fitted body'?b.originalLayout:null)
       if(shapes&&name==='Fitted body')shapeNormals(geometry,b,m)
     }
     const mesh=rigged&&geometry.attributes.skinWeight?new T.SkinnedMesh(geometry,mat):new T.Mesh(geometry,mat)
     mesh.name=name;out.add(mesh)
+    if(cards)mesh.userData.faceHair=cards
     if(mesh.isSkinnedMesh){
       mesh.bind(skeleton,new T.Matrix4())
       if(garment||!assembly?.multi||!assembly.mapping.has(name))mesh.normalizeSkinWeights()
@@ -94,8 +117,31 @@ function prepareSource(stage,title,resolution,rigged,assembly,shapes,items=[]){
     owners.push(mesh.userData.ultrahumanGarment)
     return mesh
   }
+  const collectHair=gameHair?.(figure,look,g,skeleton,local,mesh=>{
+    geometries.push(mesh.geometry)
+    baked.push(mesh.material)
+    if(mesh.userData.faceHair)fibers?.manifest.layers.push(mesh.userData.faceHair)
+    out.add(mesh)
+  })
   function accessory(obj){
+    if(collectHair?.(obj))return
     if(!obj.isMesh||obj===figure.mesh||obj.userData.eyePreview)return
+    if(obj.userData.faceFibers){
+      // Peach fuzz is almost clear. As a solid mesh it would cover the face.
+      if(!textures&&obj.userData.faceFibers.layer==='vellus')return
+      const mesh=fibers?.collect(obj,new T.Matrix4().multiplyMatrices(local,obj.matrixWorld))
+      if(mesh){
+        geometries.push(mesh.geometry);baked.push(mesh.material)
+        out.add(mesh)
+      }
+      return
+    }
+    if(obj.userData.portraitPreview)return
+    if(!textures&&imageCard(obj.material)&&!garmentOwner(obj,origin))return
+    if(obj.name==='Eyelash cards'&&fibers){
+      if(fibers.manifest.output==='none')return
+      fibers.manifest.layers.push({layer:'lashes',representation:'cards'})
+    }
     const garment=garmentOwner(obj,origin)
     // stage.update has already fitted the outfit to the exported body.
     // Only stockings need the dedicated neutral shell and seam support.
@@ -157,9 +203,11 @@ function prepareSource(stage,title,resolution,rigged,assembly,shapes,items=[]){
       if(rigged)bones[b.jointNames.indexOf(plateJoint)].attach(plate)
       return
     }
-    const dental=rigged&&geometry.userData.dental&&portableDentition(geometry,obj.material)
-    if(dental)baked.push(dental)
-    const mesh=bind(geometry,dental?.mat??obj.material,obj.name||'Accessory')
+    const portable=geometry.userData.dental?(rigged&&portableDentition(geometry,obj.material)):
+      (obj.name==='Left eye'||obj.name==='Right eye')&&portableEye(obj.material)
+    if(!assembly&&portable?.mat?.normalMap)portableTangents(geometry)
+    if(portable)baked.push(portable)
+    const mesh=bind(geometry,portable?.mat??obj.material,obj.name||'Accessory')
     if(rigged&&head&&!mesh.isSkinnedMesh)head.attach(mesh)
   }
   function dispose(){
@@ -170,7 +218,12 @@ function prepareSource(stage,title,resolution,rigged,assembly,shapes,items=[]){
     material.dispose();skeleton.dispose()
   }
   try{
-    bind(g,material,'Fitted body')
+    const bodyMesh=bind(g,material,'Fitted body')
+    if(atlas?.active){
+      bodyMesh.userData.faceSkin=true
+      assembly.skinSampler=atlas.sample
+      assembly.writeFaceSkin=atlas.write
+    }
     origin.updateMatrixWorld(true)
     local.copy(origin.matrixWorld).invert()
     origin.traverseVisible(accessory)
@@ -186,19 +239,30 @@ function prepareSource(stage,title,resolution,rigged,assembly,shapes,items=[]){
         addGarment(geometry,mat,item,name,inactiveMarks)
       })
     }
+    if(!textures)baked.push(...removeTextures(out))
     out.updateMatrixWorld(true)
     const garments=garmentReport(items,owners,assembly?.multi?'multi':assembly?'neutral':'posed')
     return {out,garments,dispose}
   }catch(error){dispose();throw error}
 }
-export async function glb(stage,title,resolution,rig,{state=rig?.state,onGarments}={}){
+// Transform the export group once, after binding. The skeleton and every
+// attachment inherit the same scale without changing the live scene.
+function scaleExport(out,state){
+  const scale=globalScale(state)
+  if(scale===1)return
+  out.scale.setScalar(scale)
+  out.updateMatrixWorld(true)
+}
+
+export async function glb(stage,title,resolution,rig,{state=rig?.state,onGarments,textures=true}={}){
   await stage.figure.surface.library.ready()
   const {GLTFExporter}=await import('three/addons/exporters/GLTFExporter.js')
   let assembly,stats
   const b=stage.figure.body,m=stage.model
   if(rig){
     const [{joinRig},{reduceWeights}]=await Promise.all([import('../rig/combined.js'),import('../rig/reduce.js')])
-    assembly=joinRig(posedRig(b,m),b,m,rig.state.head)
+    const head=performanceSettings(rig.state)
+    assembly=joinRig(posedRig(b,m),b,m,head)
     if(rig.game){
       stats={changed:0}
     }else if(rig.multi){
@@ -210,24 +274,50 @@ export async function glb(stage,title,resolution,rig,{state=rig?.state,onGarment
       await rig.progress?.('Reading motion samples…')
       const basis=await bodyMotionBasis(b,m,rig.state,t=>rig.progress?.('Sampling body motion · '+Math.round(t*100)+'%'))
       const metric=motionMetric(assembly,m,basis)
+      if(stage.look?.faceFidelity===true&&stage.look.fiberOutput!=='none'){
+        const {portableFiberFit}=await import('../rig/fiber-fit.js')
+        assembly.fiberFit=portableFiberFit(assembly,rig.motion||rig.poseMix?null:basis)
+      }
       const body=await metric.body(t=>rig.progress?.('Fitting body weights · '+Math.round(t*100)+'%'))
-      stats=await reduceWeights(assembly,b,m,rig.state.head,{metric,progress:t=>rig.progress?.('Fitting facial weights · '+Math.round(t*100)+'%')})
+      stats=await reduceWeights(assembly,b,m,head,{metric,progress:t=>rig.progress?.('Fitting facial weights · '+Math.round(t*100)+'%')})
       stats.changed+=body
     }
     await rig.progress?.('Baking materials…')
   }
   await readyGarmentMaps(stage.figure.group)
   const items=visibleGarments(state)
-  const {out,garments,dispose}=await withTearPixels(items,()=>prepare(stage,title,resolution,true,assembly,rig?.shapes,items))
+  const hairOptions=rig?.game
+  const gameHair=hairOptions?.hair||hairOptions?.cards?
+    (await import('./game-hair.js')).gameHair.bind(null,hairOptions):null
+  const {out,garments,dispose}=await withTearPixels(items,()=>prepare(stage,title,resolution,true,assembly,rig?.shapes,items,textures,gameHair))
   try{
     const animations=[]
     if(rig){
       const {animation,shapeReel}=await import('../rig/animation.js')
       if(rig.motion)animations.push(await animation(assembly,b,m,rig.state,rig.motion,(f,n)=>rig.progress?.('Sampling motion · '+(f+1)+' / '+n)))
-      if(rig.reel&&rig.shapes?.length)animations.push(shapeReel(out))
+      let mix
+      if(rig.poseMix){
+        const {exportPoseMix}=await import('../rig/pose-mix-export.js')
+        mix=await exportPoseMix(assembly,b,m,rig.state,rig.poseMix,rig.progress,rig.motion?null:assembly.fiberFit)
+      }
+      if(assembly.fiberFit&&out.userData.faceHair)out.userData.faceHair.motionFit=await assembly.fiberFit.finish(rig.progress,animations[0]??mix?.clip,out)
+      if(rig.reel&&rig.shapes?.length)animations.push(shapeReel(out,rig.poseGrid))
       out.userData.ultrahuman={version:1,units:'metres',bind:'A',...assembly.stats,optimized:stats.changed,
-        maxInfluences:assembly.multi?.maximum||4,weightSets:assembly.multi?.sets||1,shapes:rig.shapes?.length||0,shapeSource:'UE 5.9 MetaHuman ARKit poses on fitted neutral face',
-        limitations:['Local calibration','No independent Mouth Close pose','No tongueRoll channel','Use joint motion and expression shapes separately']}
+        maxInfluences:assembly.multi?.maximum||4,weightSets:assembly.multi?.sets||1,...expressionMetadata(rig)}
+      if(rig.poseGrid)out.userData.ultrahuman.poseGrid=rig.poseGrid
+      if(rig.gameMix){
+        const {reducedMixClip}=await import('../rig/pose-mix-export.js')
+        out.userData.ultrahuman.poseMix=rig.gameMix
+        animations.push(reducedMixClip(out,rig.gameMix,b.head,assembly.skinSampler))
+      }
+      if(mix){
+        out.userData.ultrahuman.poseMix=mix.model
+        animations.push(mix.clip)
+      }
+      for(const layer of out.userData.faceHair?.layers??[]){
+        const rigInfo=out.userData.ultrahuman
+        rigInfo.maxInfluences=Math.max(rigInfo.maxInfluences,layer.maxInfluences??0)
+      }
       if(rig.game){
         const {reduceGameRig}=await import('../rig/game.js')
         reduceGameRig(out,assembly,typeof rig.game==='object'?rig.game:undefined)
@@ -239,21 +329,45 @@ export async function glb(stage,title,resolution,rig,{state=rig?.state,onGarment
       await rig.progress?.('Writing animation rig…')
     }
     if(garments.included.length||garments.omitted.length)out.userData.ultrahumanGarments=garments
+    if(out.userData.faceHair){
+      const kind=rig?.game?'game':rig?.performance?'performance':rig?'animation':'glb'
+      const capabilities=faceCapabilities(stage.look,kind,{textures})
+      if(!out.getObjectByName('Left eye')&&!out.getObjectByName('Right eye'))capabilities.eyes='Omitted'
+      if(!out.getObjectByName('Teeth'))capabilities.mouth='Omitted'
+      if(out.userData.faceHair.layers.some(l=>l.representation==='solid'))capabilities.hair='Solid brows or lashes with facial blendshapes'
+      if(!out.userData.faceHair.layers.length)capabilities.hair='Omitted'
+      capabilities.clips=animations.length
+      capabilities.shapes=rig?.shapes?.length??0
+      out.userData.faceFidelity=capabilities
+    }
     onGarments?.(garments)
-    const credits=state?.engine==='epic'?epicExportNotice:[]
+    const credits=usesCharacterPackage(b,state,rig?.speech?'voice':'glb')?epicExportNotice:[]
     const exporter=new GLTFExporter()
     exporter.register(writer=>({
-      beforeParse(){writer.json.asset.copyright=credits.join('\n').trim()}
+      beforeParse(){
+        if(credits.length)writer.json.asset.copyright=credits.join('\n').trim()
+        assembly?.writeFaceSkin?.(writer)
+      },
+      writeMesh(mesh,definition){
+        // Some importers name a skinned object after its mesh data and
+        // keep the glTF node name only on an empty parent.
+        if(out.userData.faceHair&&(mesh.name==='Fitted body'||mesh.userData.faceHair))definition.name=mesh.name
+        writeFiberMorphs(writer,mesh,definition)
+      }
     }))
+    scaleExport(out,state)
     const bytes=new Uint8Array(await exporter.parseAsync(out,{binary:true,onlyVisible:true,trs:true,animations}))
-    if(!rig)return bytes
+    const orderTextures=stage.look?.faceFidelity===true
+    if(!rig&&!orderTextures)return bytes
     const {compactGlb}=await import('../rig/sparse.js')
-    return compactGlb(bytes)
+    return compactGlb(bytes,{orderTextures,posed:!rig})
   }finally{dispose()}
 }
-export async function obj(stage,title){
+export async function obj(stage,title,state){
   const {OBJExporter}=await import('three/addons/exporters/OBJExporter.js')
   const {out,dispose}=prepare(stage,title,null,false)
-  try{return new OBJExporter().parse(out)}
-  finally{dispose()}
+  try{
+    scaleExport(out,state)
+    return new OBJExporter().parse(out)
+  }finally{dispose()}
 }

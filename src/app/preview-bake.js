@@ -1,13 +1,14 @@
+import {performanceSettings} from '../head/performance.js'
 import {footMotionInputs} from '../motion/foot-material.js'
 import {attachPack} from '../platform/pack-reader.js'
-import {motionOutfit} from '../motion/preview-outfit.js'
+import {motionOutfit,usesPortrait} from '../motion/preview-outfit.js'
 import {captureTake} from '../motion/take.js'
 import {fitKey,fullFitKey} from '../clothing/drape.js'
 import {garmentBackend,garmentDevice,garmentKey,rememberBackend,pulloverOptimizer,pulloverKey,
   rememberOptimizer,solvedOptimizer} from '../clothing/cloth-host.js'
 import {usesPulloverGrid} from '../clothing/definitions.js'
 import {attachCompanionWorker} from '../platform/companion.js'
-import {previewInput,previewOutfit} from '../motion/preview-input.js'
+import {previewInput,previewOutfit,setPreviewTake} from '../motion/preview-input.js'
 import {motionSettings} from '../motion/preview-rest-settings.js'
 import {previewBodyKey,previewHairKey,loadLockClipChannels} from '../motion/preview-store.js'
 import {routines} from '../motion/routines.js'
@@ -23,7 +24,7 @@ function inputs(ctx,template){
   const {look}=s
   const digits=template==='Footsie'?footMotionInputs(s.digits):s.digits
   const outfit=previewOutfit(s,ctx.clothing.previewSnapshot())
-  const custom=outfit.items.some(i=>i.type==='custom'||i.type==='sunveil')
+  const custom=usesPortrait(outfit.items)
   const surface=fitKey(model.restPositions,ctx.runtime.root,{type:custom?'custom':'body'})
   const studio=ctx.stage.figure.studio
   return JSON.stringify([template,s.pose,s.amount,s.angles,s.translations,s.poseOffsets,s.poseGround,s.fittedArms,model.raw,surface,model.head.scale,s.detail,s.custom,digits,s.correctives,s.dynamics,
@@ -69,7 +70,7 @@ export function previewBake(ctx,swap,failed,live=liveRoutine){
     return {...channels,clipName:routines[template].label,fps:clip.fps/clip.stride,loop:true}
   }
   let player,active,faceTimer,liveTemplate,generation=0
-  const identity=()=>JSON.stringify([ctx.s.head,ctx.s.attachments.face?.id])
+  const identity=()=>JSON.stringify([performanceSettings(ctx.s),ctx.s.attachments.face?.id])
   function refreshFace(template){
     clearTimeout(faceTimer)
     if(!player||identity()===active.face)return
@@ -200,7 +201,7 @@ export function previewBake(ctx,swap,failed,live=liveRoutine){
             if(take){
               input.state.dynamics=settings
               input.state.controls=controls
-              input.take=captureTake(ctx,take.clip,take)
+              setPreviewTake(input,ctx.model,captureTake(ctx,take.clip,take))
             }
             else input.state.sittingBodyOnly=bodyOnly
           }

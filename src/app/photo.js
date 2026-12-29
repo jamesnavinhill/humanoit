@@ -48,7 +48,7 @@ function drawPhoto(ctx,max,square,transparent){
   }else g.drawImage(image,0,0,out.width,out.height)
   return out
 }
-function paintBackground(ctx,g,out){
+export function paintBackground(ctx,g,out){
   const look=ctx.s.look,color=solidBackdrop(look)
   if(color){
     g.fillStyle=color
@@ -66,19 +66,26 @@ function paintBackground(ctx,g,out){
   g.restore()
 }
 export function thumbnail(ctx){
+  const restoreGroom=ctx.groomInspection?.suspend()
   try{return photo(ctx,240,true).toDataURL('image/jpeg',.88)}
-  finally{if(ctx.dom?.references?.active)ctx.stage.render()}
+  finally{
+    restoreGroom?.()
+    const debug=ctx.s.look.fiberDebug
+    if(ctx.dom?.references?.active||!restoreGroom&&debug&&debug!=='off')ctx.stage.render()
+  }
 }
 export function capture(ctx,{size=preference('captureSize'),transparent=preference('transparentPNG')}={}){
   return new Promise((resolve,reject)=>{
     const {stage}=ctx,{renderer}=stage
     const res=[2048,3840,6144].includes(size)?Math.min(size,renderer.capabilities.maxTextureSize):0
     const floors=stage.floors||[stage.floor.floor],show=floors.map(floor=>floor.visible)
+    const restoreGroom=ctx.groomInspection?.suspend()
     try{
       if(transparent)for(const floor of floors)floor.visible=false
       const canvas=photo(ctx,Infinity,false,transparent,res)
       canvas.toBlob(v=>v?resolve(v):reject(Error('PNG encoding failed')),'image/png')
     }finally{
+      restoreGroom?.()
       floors.forEach((floor,i)=>floor.visible=show[i])
       stage.render()
     }

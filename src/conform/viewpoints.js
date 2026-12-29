@@ -1,3 +1,4 @@
+import {scanPoint} from './custom/anchors.js'
 import {Matrix4,OrthographicCamera,PerspectiveCamera,Vector3} from 'three'
 import {packViews,cameraForScan,projectScanPoint} from './custom/camera.js'
 import {customFaceLandmarks,customKeypoints} from './custom/presets.js'
@@ -76,14 +77,15 @@ export function cameraSummary(views){
   const points=new Set()
   let joints=0,surfaces=0,faces=0,curves=0
   for(const v of views){
-    if(v.curves)curves+=v.curves.filter(c=>c.confidence>0).length
+    if(v.curves)curves+=v.curves.filter(c=>!c.reviewOnly&&c.confidence>0).length
     for(const m of v.landmarks)if(m.confidence>0&&m.weight>0){points.add(m.index);faces++}
     for(const m of v.constraints)if(m.weight>0){if(m.isJoint)joints++;else surfaces++}
   }
   return {joints,surfaces,faces,curves,unique:points.size,all:joints+surfaces+faces+curves}
 }
-export function saveViews(s){
-  return {format:'humanoit.views/1',variant:s.target.variant,matrix:s.target.matrix.toArray(),viewports:s.viewports}
+export function saveViews(s,includePins=false){
+  return {format:'humanoit.views/1',variant:s.target.variant,matrix:s.target.matrix.toArray(),viewports:s.viewports,
+    ...(includePins?{unit:'cm',keypoints:Array.from(s.pins,([index,position])=>({index,position})),cameraWeight:s.cameraWeight}:{})}
 }
 export function loadViews(input,target){
   const payload=typeof input==='string'?JSON.parse(input):input
@@ -122,7 +124,7 @@ export function exampleMarkers(view,target,known){
   const marks=[]
   for(const m of customFaceLandmarks){
     if(!/^pt_(eye_corner_|mouth_corner_|lip_|mentolabial_fold_|browmiddle_)/.test(m.name))continue
-    const p=new Vector3().fromArray(known,3*m.index).applyMatrix4(target.matrix)
+    const p=new Vector3().fromArray(scanPoint(known,m.index,m.anchor)).applyMatrix4(target.matrix)
     const xy=projectScanPoint(view,p.toArray())?.position
     if(xy&&xy[0]>=0&&xy[0]<=view.width&&xy[1]>=0&&xy[1]<=view.height)marks.push({...m,position:xy})
   }
@@ -138,11 +140,12 @@ export function curveLabel(name){
 export function checkedCurves(view,curves){
   check(Array.isArray(curves)&&curves.length<=curveNames.length,'Invalid number of contours.')
   const seen=new Set()
-  return curves.map(({name,points,confidence=1})=>{
+  return curves.map(({name,points,confidence=1,reviewOnly=false})=>{
     check(curveNames.includes(name)&&!seen.has(name),'Unknown or duplicate face curve.')
     seen.add(name)
     check(Number.isFinite(confidence)&&confidence>=0&&confidence<=1&&Array.isArray(points)&&points.length>=2&&points.length<=256,'Invalid face contour.')
-    return {name,confidence,points:points.map(p=>{
+    check(typeof reviewOnly==='boolean','Invalid curve mode.')
+    return {name,confidence,...(reviewOnly?{reviewOnly}:{}),points:points.map(p=>{
       check(Array.isArray(p)&&p.length===2&&p.every((x,i)=>Number.isFinite(x)&&x>=0&&x<=(i?view.height:view.width)),'Contour outside this view.')
       return p.slice()
     })}
