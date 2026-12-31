@@ -5,7 +5,8 @@ const entries={
   editor:async (choice,previousEntry)=>(await import('./app/editor.js')).start(choice,previousEntry),
   body:()=>import('./main.js'),
   lab:()=>import('./lab.js'),
-  face:()=>import('./precision/studio.js')
+  face:()=>import('./precision/studio.js'),
+  canon:()=>import('./canon-lab/main.js')
 }
 async function start(){
   const entry=document.querySelector('#app[data-entry]').dataset.entry
@@ -48,11 +49,14 @@ async function start(){
     await prepareLocalFiles()
   }
   if(web){
-    const {openWebWorkspace}=await import('./platform/web/start.js')
     const {setPackageInventory}=await import('./platform/pack-reader.js')
     setPackageInventory([])
-    if(!await openWebWorkspace(entry))return
-  }else if(!await prepareLocalCharacter())return
+    // Entries that don't need character data (canon rig lab) skip workspace load.
+    if(entry!=='canon'){
+      const {openWebWorkspace}=await import('./platform/web/start.js')
+      if(!await openWebWorkspace(entry))return
+    }
+  }else if(entry!=='canon'&&!await prepareLocalCharacter())return
   // Start low-priority preloads only once the visitor opens a workspace.
   const preload=document.getElementById('editor-preload')
   if(web&&preload)document.head.append(preload.content)
