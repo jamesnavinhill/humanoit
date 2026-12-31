@@ -18,6 +18,8 @@ import {webAssets} from './services/web-assets.mjs'
 import {coffeeRoutes} from './deploy/coffee.mjs'
 import {defineConfig} from 'vite'
 import {fileURLToPath} from 'node:url'
+import {createReadStream, existsSync, statSync} from 'node:fs'
+import {resolve} from 'node:path'
 // Several studios launch Vite against the same package. A second optimizer
 // must never replace a running editor's lazy export and worker chunks.
 const portIndex=process.argv.indexOf('--port')
@@ -35,6 +37,28 @@ self.addEventListener('activate',event=>event.waitUntil((async()=>{
   await self.registration.unregister()
   for(const client of await self.clients.matchAll({type:'window'}))client.navigate(client.url)
 })()))`
+// Canon Lab proof assets: the native MHR GLB exports live in the git-ignored
+// proof folder (_ops/proof/mhr-v1/phase1/glb). Serve them in dev/preview without
+// copying 29 MB into the repo; a production build can fall back to
+// public/body/mhr/mhr_body_lod1_probe.glb if one is copied there.
+function mhrProofAssets(){
+  const humanRoot=resolve(fileURLToPath(new URL('.',import.meta.url)),'../..')
+  const files={
+    '/body/mhr/mhr_body_lod1.glb':resolve(humanRoot,'_ops/proof/mhr-v1/phase1/glb/mhr_body_lod1.glb'),
+    '/body/mhr/mhr_body_lod1_probe.glb':resolve(humanRoot,'_ops/proof/mhr-v1/phase1/glb/mhr_body_lod1_probe.glb'),
+  }
+  const serve=(req,res,next)=>{
+    const path=(req.url||'').split('?')[0]
+    const file=files[path]
+    if(!file||!existsSync(file))return next()
+    res.statusCode=200
+    res.setHeader('Content-Type','model/gltf-binary')
+    res.setHeader('Content-Length',String(statSync(file).size))
+    res.setHeader('Cache-Control','no-store')
+    createReadStream(file).pipe(res)
+  }
+  return {name:'humanoit-mhr-proof-assets',configureServer(server){server.middlewares.use(serve)},configurePreviewServer(server){server.middlewares.use(serve)}}
+}
 function retireWebWorker(){
   const serve=(req,res,next)=>{
     if((req.url||'').split('?')[0]!=='/pack-worker.js')return next()
@@ -55,7 +79,7 @@ export default defineConfig(async ({mode,command})=>{
     profile=await loadProfile(undefined,{profileOnly:process.env.HUMANOIT_PROFILE_ONLY==='1'})
   }
   const plugins=isolated?[await (await import('./scripts/character-runtime/isolated.mjs')).localModelOnly(process.env.HUMANOIT_HOME)]:web?[webAssets(),editorPreload()]:profile?.profileOnly?[localCharacter(profile)]:
-    [retireWebWorker(),localCharacter(profile),localPackages(profile),genesisService,dazService,glbService,apiKeys,wizardService,projects,localMotion,hairService,clothService,lipService,voiceService]
+    [retireWebWorker(),mhrProofAssets(),localCharacter(profile),localPackages(profile),genesisService,dazService,glbService,apiKeys,wizardService,projects,localMotion,hairService,clothService,lipService,voiceService]
   if(command==='serve'&&(isolated||web)&&process.env.HUMANOIT_HOME){
     const {libraryPreview}=await import('./services/library-preview.mjs')
     if(web)plugins.push(await (await import('./scripts/character-runtime/isolated.mjs')).localModelOnly(process.env.HUMANOIT_HOME,true))

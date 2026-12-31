@@ -41,6 +41,7 @@ export const mixamoFingers = {
     thumb_01:'mixamorigLeftHandThumb1',
     thumb_02:'mixamorigLeftHandThumb2',
     thumb_03:'mixamorigLeftHandThumb3',
+    thumb_04:'mixamorigLeftHandThumb4',
     index_01:'mixamorigLeftHandIndex1',
     index_02:'mixamorigLeftHandIndex2',
     index_03:'mixamorigLeftHandIndex3',
@@ -62,6 +63,7 @@ export const mixamoFingers = {
     thumb_01:'mixamorigRightHandThumb1',
     thumb_02:'mixamorigRightHandThumb2',
     thumb_03:'mixamorigRightHandThumb3',
+    thumb_04:'mixamorigRightHandThumb4',
     index_01:'mixamorigRightHandIndex1',
     index_02:'mixamorigRightHandIndex2',
     index_03:'mixamorigRightHandIndex3',
@@ -345,8 +347,50 @@ export function unmappedBones(adapterId) {
   return canonBoneNames.filter(n => !(n in adapter));
 }
 
-// Check whether an adapter covers all canon bones.
+// Game-engine adapter required sets. Face and jiggle bones are Canon-specific
+// controllers, not game-engine humanoid bones, so they are not required by
+// these adapters. Scapula has no counterpart on the legacy target skeletons;
+// thumb_04 exists only where the external skeleton has four thumb bones.
+const LEGACY_BODY_REQUIRED = ['hips', 'spine', 'spine1', 'spine2', 'spine3', 'neck', 'head',
+  'clavicle_l', 'clavicle_r', 'upperarm_l', 'upperarm_r', 'lowerarm_l', 'lowerarm_r',
+  'hand_l', 'hand_r', 'thigh_l', 'thigh_r', 'calf_l', 'calf_r', 'foot_l', 'foot_r', 'toe_base_l', 'toe_base_r'];
+const LEGACY_HAND_REQUIRED = canonBoneNames.filter(n => /^(thumb|index|middle|ring|pinky)_0[1-4]_[lr]$/.test(n));
+const LEGACY_SPECS = {
+  mixamo: {
+    required: [...LEGACY_BODY_REQUIRED, ...LEGACY_HAND_REQUIRED],
+    unsupported: ['scapula_l', 'scapula_r'],
+  },
+  godot: {
+    required: [...LEGACY_BODY_REQUIRED, ...LEGACY_HAND_REQUIRED],
+    // legacy Canon has 4 spine segments after hips; Godot's profile has 3
+    unsupported: ['scapula_l', 'scapula_r', 'spine3', 'thumb_04_l', 'thumb_04_r'],
+  },
+  ue5: {
+    required: [...LEGACY_BODY_REQUIRED, ...LEGACY_HAND_REQUIRED],
+    unsupported: ['scapula_l', 'scapula_r', 'thumb_04_l', 'thumb_04_r'],
+  },
+  humanoit: {
+    required: [...LEGACY_BODY_REQUIRED, ...LEGACY_HAND_REQUIRED],
+    unsupported: ['scapula_l', 'scapula_r', 'thumb_04_l', 'thumb_04_r'],
+  },
+};
+export const adapterSpecs = LEGACY_SPECS;
+
+// Check coverage of every required bone for a legacy adapter. Every required
+// bone must be either mapped or explicitly listed as unsupported.
 export function adapterCoverage(adapterId) {
-  const missing = unmappedBones(adapterId);
-  return {total: canonBoneNames.length, mapped: canonBoneNames.length - missing.length, missing};
+  const adapter = adapters[adapterId];
+  const spec = LEGACY_SPECS[adapterId];
+  if (!adapter || !spec) throw new Error('Unknown legacy Canon adapter: ' + adapterId);
+  const unsupported = spec.required.filter((name) => spec.unsupported.includes(name));
+  const missing = spec.required.filter((name) => !(name in adapter) && !spec.unsupported.includes(name));
+  const mapped = spec.required.length - unsupported.length - missing.length;
+  return {
+    total: spec.required.length,
+    mapped,
+    unsupported: unsupported.length,
+    unsupportedNames: unsupported,
+    missing,
+    ok: missing.length === 0,
+  };
 }

@@ -242,85 +242,9 @@ export function setAffect(raw, emotion, intensity = 1, channelMap) {
   return raw
 }
 
-// Autonomous face life layer: blink timers, micro-expressions, eye contact,
-// speak/idle states, grapheme-to-viseme.
-// Returns an object with:
-//   setState(s) - 'idle' | 'speak'
-//   setGaze(yaw, pitch) - eye contact / gaze tracking
-//   blinkOnce() - single blink pulse
-//   step(dt, raw, channelMap) - advances one frame, writes channels into raw
-export function createFaceLife() {
-  let state = 'idle' // 'idle' | 'speak'
-  let blinkTimer = 0
-  let blinkDuration = 0
-  let microTimer = 0
-  let gazeX = 0, gazeY = 0
-  let targetGazeX = 0, targetGazeY = 0
-
-  return {
-    // Set face life state: 'idle' (blink + micro-expressions) or 'speak'
-    // (viseme talk timeline drives mouth channels).
-    setState(s) { state = s; return this; },
-    // Eye contact / gaze tracking. Sets target lookX/lookY.
-    setGaze(yaw, pitch) {
-      targetGazeX = Math.max(-1, Math.min(1, yaw))
-      targetGazeY = Math.max(-1, Math.min(1, pitch))
-      return this
-    },
-    // Single blink pulse.
-    blinkOnce() { blinkDuration = 0.12; return this },
-    // Advance one frame. Writes eyeBlinkL/R, lookX/lookY channels into raw.
-    step(dt, raw, channelMap) {
-      dt = Math.max(0, dt)
-
-      // --- Blink timers ---
-      let blink = 0
-      if (blinkDuration > 0) {
-        // Active blink: close then open over ~120ms
-        const t = 1 - blinkDuration / 0.12
-        blink = Math.sin(Math.PI * t) // 0 -> 1 -> 0
-        blinkDuration = Math.max(0, blinkDuration - dt)
-      } else {
-        blinkTimer += dt
-        if (blinkTimer > 3 + Math.random() * 4) {
-          blinkDuration = 0.12
-          blinkTimer = 0
-        }
-      }
-
-      // --- Micro-expressions (brief pulses on idle) ---
-      if (state === 'idle') {
-        microTimer += dt
-        if (microTimer > 6 + Math.random() * 5) {
-          microTimer = 0
-          const idx = channelMap['browRaiseIn']
-          if (idx !== undefined) {
-            const t0 = raw[idx]
-            raw[idx] = clamp01(t0 + 0.4)
-            // Decay the pulse over ~0.5s by scheduling a restore
-            setTimeout(() => { raw[idx] = clamp01(raw[idx] - 0.4); }, 500)
-          }
-        }
-      }
-
-      // --- Eye contact / gaze smoothing ---
-      gazeX += (targetGazeX - gazeX) * Math.min(1, dt * 6)
-      gazeY += (targetGazeY - gazeY) * Math.min(1, dt * 6)
-      const idxX = channelMap['lookX']
-      const idxY = channelMap['lookY']
-      if (idxX !== undefined) raw[idxX] = clamp((gazeX + 1) / 2, 0, 1)
-      if (idxY !== undefined) raw[idxY] = clamp((-gazeY + 1) / 2, 0, 1)
-
-      // --- Blink channels ---
-      const blinkIdxL = channelMap['eyeBlinkL']
-      const blinkIdxR = channelMap['eyeBlinkR']
-      if (blinkIdxL !== undefined) raw[blinkIdxL] = clamp(raw[blinkIdxL] + blink * 0.8, 0, 1)
-      if (blinkIdxR !== undefined) raw[blinkIdxR] = clamp(raw[blinkIdxR] + blink * 0.8, 0, 1)
-
-      return raw
-    },
-  }
-}
+// createFaceLife() was retired in Phase 2. Face life is the deterministic,
+// seeded alive layer in src/kernel/standards/alive.js, mapped to MHR by
+// src/rig/canon-alive-mhr.js. No timers, no Math.random.
 
 // Port of GNM Director.tick smoothing into rig.apply(). Call once per frame:
 //   const smoothed = smoothExpression(raw, dt)

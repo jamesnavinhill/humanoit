@@ -23,7 +23,7 @@ import * as T from 'three';
 import {canonBones, canonBoneCount, canonBoneNames, canonBoneParents, canonBoneIndex, CANON_ROOT, canonGroups} from './canon-bones.js';
 import {adapters, canonToExternal, externalToCanon, adapterCoverage, unmappedBones} from './canon-adapters.js';
 import {createJiggle, jiggleBones, applyJiggleToSkeleton} from './canon-jiggle.js';
-import {faceBoneToChannels, applyFaceChannels, applyViseme, buildChannelMap, channelsToFaceBone, signedChannels, setAffect, smoothExpression, createFaceLife} from './canon-face.js';
+import {faceBoneToChannels, applyFaceChannels, applyViseme, buildChannelMap, channelsToFaceBone, signedChannels, setAffect, smoothExpression} from './canon-face.js';
 
 const rad = Math.PI / 180;
 
@@ -130,6 +130,7 @@ export function createCanonRig({
     },
     // Set expression channel(s) directly by name (0-1, or -1..1 for signed).
     setChannel(name, value) {
+      if (!raw) return this;
       const idx = channelMap[name];
       if (idx === undefined) return this;
       if (signedChannels.includes(name)) {
@@ -141,6 +142,7 @@ export function createCanonRig({
     },
     // Get a channel's current value.
     getChannel(name) {
+      if (!raw) return null;
       const idx = channelMap[name];
       if (idx === undefined) return null;
       return raw[idx];
@@ -148,6 +150,7 @@ export function createCanonRig({
     // Apply face bone expression channels from a bone's current local rotation.
     // Call after rig.controls.set('jaw', ...) etc.
     applyBoneChannels(boneName) {
+      if (!raw) return this;
       const bone = boneMap[boneName];
       if (!bone) return this;
       const e = new T.Euler().setFromQuaternion(bone.quaternion, 'ZYX');
@@ -212,7 +215,9 @@ export function createCanonRig({
     raw,
     get channels() { return raw; },
     get talk() { return {active: talkIndex < talkTimeline.length, index: talkIndex, total: talkTimeline.length}; },
-    // Autonomous face life layer (blink timers, micro-expressions, eye contact).
+    // Legacy autonomous face life was retired: the deterministic alive layer
+    // (src/kernel/standards/alive.js -> canon-alive-mhr.js) is the only face
+    // life path. Kept as a null field so older callers do not crash.
     life: null,
     // Public API: set an emotion preset additively on raw[263].
     setAffect(emotion, intensity = 1) {
@@ -221,8 +226,6 @@ export function createCanonRig({
       return this;
     },
   };
-  // Instantiate the autonomous face life layer.
-  face.life = createFaceLife();
 
   // ------------------------------------------------------------
   // Code-driven motion controls
@@ -299,28 +302,27 @@ export function createCanonRig({
       face.stepTalkTimeline(dt);
     }
 
-    // Autonomous face life layer - blink timers, micro-expressions, eye contact.
-    if (face.life && face.life.step) {
-      face.life.step(dt, raw, channelMap);
-    }
+    // Optional face database: when absent the rig is body/hands only and all
+    // face channel steps below are skipped (no null-face crash).
+    if (raw) {
+      // Affect/emotion preset layer - additive channel weights over the 263
+      // channel db, layered on top of viseme targets and manual expression
+      // channels. Applied before smoothing.
+      if (affectEmotion && affectIntensity > 0) {
+        setAffect(raw, affectEmotion, affectIntensity, channelMap);
+      }
 
-    // Affect/emotion preset layer - additive channel weights over the 263
-    // channel db, layered on top of viseme targets and manual expression
-    // channels. Applied before smoothing.
-    if (affectEmotion && affectIntensity > 0) {
-      setAffect(raw, affectEmotion, affectIntensity, channelMap);
-    }
+      // Exponential smoothing on the raw expression buffer (τ = 30 ms).
+      // Called after talk timeline and affect so all channels are smoothed
+      // together before the poser evaluates the face mesh.
+      if (dt > 0) {
+        raw = smoothExpression(raw, dt, prevRaw);
+        prevRaw.set(raw);
+      }
 
-    // Exponential smoothing on the raw expression buffer (τ = 30 ms).
-    // Called after talk timeline, life, and affect so all channels are
-    // smoothed together before the poser evaluates the face mesh.
-    if (dt > 0) {
-      raw = smoothExpression(raw, dt, prevRaw);
-      prevRaw.set(raw);
+      // Apply all face bone channels before the skeleton update
+      face.applyAllBoneChannels();
     }
-
-    // Apply all face bone channels before the skeleton update
-    face.applyAllBoneChannels();
 
     // Update world matrices
     root.updateMatrixWorld(true);
@@ -398,6 +400,7 @@ export function createCanonRig({
     // Stats
     stats: {
       joints: canonBoneCount,
+      mesh: 'legacy skeleton-only shim — Canon v2 over MHR is canon-mhr.js',
       body: canonGroups.body.length,
       hands: canonGroups.hands.length,
       face: canonGroups.face.length,
@@ -442,6 +445,7 @@ export function attachCanonToMesh(mesh, adapterId = 'humanoit', options = {}) {
       return this;
     },
     setChannel(name, value) {
+      if (!raw) return this;
       const idx = channelMap[name];
       if (idx === undefined) return this;
       if (signedChannels.includes(name)) raw[idx] = clamp((value + 1) / 2, 0, 1);
@@ -449,6 +453,7 @@ export function attachCanonToMesh(mesh, adapterId = 'humanoit', options = {}) {
       return this;
     },
     getChannel(name) {
+      if (!raw) return null;
       const idx = channelMap[name];
       if (idx === undefined) return null;
       return raw[idx];
