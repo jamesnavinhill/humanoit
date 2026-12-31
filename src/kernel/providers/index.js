@@ -6,6 +6,7 @@ import {gltfProvider} from './gltf-provider.js'
 import {vrmProvider} from './vrm-provider.js'
 import {lookProvider} from './look-provider.js'
 import {gnmProvider} from './gnm-provider.js'
+import {mhrProvider} from './mhr-provider.js'
 import {aliveProvider} from './alive-provider.js'
 import {catalogProviders} from './catalog.js'
 
@@ -15,11 +16,12 @@ export * from './gltf-provider.js'
 export * from './vrm-provider.js'
 export * from './look-provider.js'
 export * from './gnm-provider.js'
+export * from './mhr-provider.js'
 export * from './alive-provider.js'
 export * from './catalog.js'
 
 export function createDefaultProviderRegistry() {
-  return createProviderRegistry([gltfProvider, vrmProvider, lookProvider, gnmProvider, aliveProvider, ...catalogProviders])
+  return createProviderRegistry([gltfProvider, vrmProvider, lookProvider, gnmProvider, mhrProvider, aliveProvider, ...catalogProviders])
 }
 
 let shared = null

@@ -111,3 +111,42 @@ face DB; counts are 25 body / 40 hands (incl. `thumb_04_l/r`) / 15 face / 11
 jiggle = 91; `canonGroups` is derived from names, not wrong slice indices;
 `createFaceLife` (Math.random + setTimeout) is removed and `face.life` is
 null. The deterministic alive layer is the only face-life path.
+
+## Kernel provider and CharacterEngine contract (Phase 2B)
+
+- **Kernel provider `mhr`** (`src/kernel/providers/mhr-provider.js`, registered in
+  the default registry next to `gnm-v4` and `humanoit-alive`): kind `body`,
+  MHR v1.2.2, Apache-2.0, capabilities `body.mhr`, `body.parametric`,
+  `body.correctives`, `rig.mhr`, `rig.canon`, `rig.adapters`,
+  `face.expressions`, `face.gaze`, `alive.mhr`, `motion.handcraft`.
+  Methods: `faceExpressions()` (the 72 native blendshape names),
+  `adapterCoverage()` (6 adapters, every required bone mapped or explicitly
+  unsupported), `aliveTarget(document, time)`, and
+  `resolveFace(document, {aliveTime})` which returns the 72-blendshape weight
+  map from `document.expressions.weights` plus the deterministic alive overlay
+  and joint deltas. The provider is pure kernel code (no imports outside
+  `src/kernel`; `tests/kernel/architecture.test.mjs` passes).
+- **CharacterEngine contract** (`src/character/engine-contract.js`): the
+  lightweight registry from `docs/character-engines.md` — one entry per editor
+  engine (`epic`, `momentum`, `genesis`, `daz`, `glb`) with `support(op)`
+  answers (`available`, `requires-package`, `unsupported`, `incompatible`),
+  per-operation requirements and copy/icon. `dialogs.js` builds the
+  `Change body engine` copy from the registry and `models.js getEngine()`
+  rejects unregistered engines. Momentum advertises the Phase 2 native MHR
+  stack (`body.parametric`, `body.pose`, `body.correctives`,
+  `face.expressions`, `rig.canon`, `rig.handcraft`, `alive.mhr`) and marks
+  the unresolved optional studio maps (`Addons/studio/momentum.skin`,
+  `momentum.ao`) as `requires-package` with their requirements; wardrobe/hair
+  stay `unsupported`.
+- **Hand lab MHR target** (`apps/gnm-web`): `sync-handcraft.mjs` now also
+  produces `handcraft_mhr.glb` (64 takes × 2 sides, locked
+  `thumb_01..03 → thumb1..3` map), `bone-maps/mhr.json`, `fit/mhr.glb` and
+  copies `mhr_body_lod1.glb` to `site/public/models/mhr/`; the Hand lab body
+  picker gained an `MHR native (Momentum Human Rig)` group. `verify-hand-lab`
+  is 75/75 (MHR play + Fit a rig + exported wrist layer).
+- **SOMA-X motion proof** (`apps/body-lab/scripts/mhr/phase2b_soma_motion_proof.py`):
+  the two helper assets SOMA-X's `MHRPoseInversion` expects
+  (`MHR_base_rig.npz`, `parameter_transform.npz`) are rebuilt from the
+  official MHR `rig.npz` + `lod1.npz` (main-joint skeleton, `*_proc` twist
+  weights folded onto their main ancestors). Results and limits are in
+  `_ops/proof/mhr-v1/phase2b/phase2b_summary.md`.

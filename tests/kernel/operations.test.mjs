@@ -107,7 +107,7 @@ test('core provider and capability operations read the registry', async () => {
   const registry = core()
   const ctx = {providers: createDefaultProviderRegistry()}
   const all = await registry.call('providers.list', {}, ctx)
-  assert.equal(all.total, 21)
+  assert.equal(all.total, 22)
   const hair = await registry.call('providers.list', {kind: 'hair'}, ctx)
   assert.deepEqual(hair.providers.map(provider => provider.id), ['mesh-2-hair', 'humanoit-hair-studio']) // active providers sort first
   const fallback = await registry.call('providers.list', {status: 'fallback'}, ctx)
@@ -125,10 +125,10 @@ test('core provider and capability operations read the registry', async () => {
   assert.deepEqual(caps.available['body.morphs'], ['gltf', 'gnm-v4'])
   assert.deepEqual(caps.offered['body.morphs'].includes('gnm-v4'), true)
   const fallbackRegistry = await registry.call('providers.list', {}, {providers: createDefaultProviderRegistry()})
-  assert.equal(fallbackRegistry.total, 21)
+  assert.equal(fallbackRegistry.total, 22)
   const viaDefault = await registry.call('providers.list', {kind: 'look'})
   assert.equal(viaDefault.providers[0].id, 'humanoit-studio')
-  assert.ok(defaultProviderRegistry().size() === 21)
+  assert.ok(defaultProviderRegistry().size() === 22)
 })
 
 test('characterParts derives a deterministic part tree and validates StageAdapter contract', () => {

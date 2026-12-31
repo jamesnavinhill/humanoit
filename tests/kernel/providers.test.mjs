@@ -47,8 +47,10 @@ test('provider registry rejects duplicates and resolves by kind and capability d
 
 test('default registry registers active implementations plus the U1 catalog', () => {
   const registry = createDefaultProviderRegistry()
-  assert.equal(registry.size(), 21)
-  assert.deepEqual(registry.implementations().map(provider => provider.manifest.id), ['gltf', 'gnm-v4', 'humanoit-alive', 'humanoit-studio', 'vrm'])
+  assert.equal(registry.size(), 22)
+  assert.deepEqual(registry.implementations().map(provider => provider.manifest.id), ['gltf', 'gnm-v4', 'humanoit-alive', 'humanoit-studio', 'mhr', 'vrm'])
+  assert.equal(registry.get('mhr').manifest.status, 'active')
+  assert.deepEqual(registry.byCapability('body.mhr').map(provider => provider.manifest.id), ['mhr'])
   assert.equal(registry.get('gnm-v4').manifest.status, 'active')
   assert.equal(registry.get('gnm-v4').implemented, true)
   assert.equal(registry.get('humanoit-alive').manifest.status, 'active')
@@ -169,3 +171,28 @@ test('look provider serves the studio and clay presets', () => {
   assert.equal(lookProvider.implemented, true)
 })
 
+test('mhr provider exposes native face blendshapes, adapter coverage and alive target', () => {
+  const registry = createDefaultProviderRegistry()
+  const mhr = registry.get('mhr')
+  assert.equal(mhr.manifest.status, 'active')
+  assert.equal(mhr.implemented, true)
+  assert.ok(mhr.manifest.capabilities.includes('body.mhr') && mhr.manifest.capabilities.includes('rig.canon') && mhr.manifest.capabilities.includes('alive.mhr'))
+  assert.equal(mhr.faceExpressions().length, 72)
+  const coverage = mhr.adapterCoverage()
+  assert.deepEqual(Object.keys(coverage).sort(), ['godot', 'handcraft', 'mixamo', 'soma', 'ue5', 'vrm'])
+  for (const [id, entry] of Object.entries(coverage)) {
+    assert.equal(entry.ok, true, id)
+    assert.equal(entry.mapped + entry.unsupported.length, entry.required, id)
+  }
+  assert.deepEqual(coverage.mixamo.unsupported, ['mixamorigLeftToe_End', 'mixamorigRightToe_End'])
+  assert.deepEqual(coverage.soma.unsupported, [])
+  const resolved = mhr.resolveFace({expressions: {weights: {jawDrop: 0.4, eyesClosed_L: 0.2, notABlend: 1}}})
+  assert.equal(resolved.blendshapes, 72)
+  assert.deepEqual(resolved.weights, {eyesClosed_L: 0.2, jawDrop: 0.4})
+  const alive = mhr.resolveFace({alive: {seed: 7}}, {aliveTime: 1.17})
+  assert.ok(alive.alive && alive.alive.layers)
+  assert.ok(Object.keys(alive.weights).length > 0)
+  const a = mhr.aliveTarget({alive: {seed: 7}}, 1.17)
+  const b = mhr.resolveFace({alive: {seed: 7}}, {aliveTime: 1.17})
+  for (const [k, v] of Object.entries(a.face)) assert.ok(Math.abs((b.weights[k] || 0) - Math.min(1, v)) < 1e-9, k)
+})

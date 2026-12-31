@@ -7,6 +7,7 @@ import {hairstyleLimit} from '../platform/hairstyles.js'
 import {isRigged} from '../rig/schema.js'
 import {$,all,div,h,span,attr,icon,button,tool,select,info,titleRow,download,slug,readFile} from './ui.js'
 import {engines,faceSettings} from './models.js'
+import {characterEngineCopy} from '../character/engine-contract.js'
 import {stateFor} from './runtime.js'
 import {savedEngine} from './studio-presets.js'
 import {sharedKey,draftKey,openFaceDocument,applyFace,faceDocument,faceJSON} from '../precision/document.js'
@@ -166,7 +167,7 @@ export function bindDialogs(ctx){
   }
   ctx.changeEngine=()=>{
     const {main,close}=modal('Choose a body engine')
-    const engineCopy={epic:['MetaHuman body, face, rig and wardrobe','UserRound'],momentum:['Momentum parametric body and pose preview','PersonStanding'],genesis:['DAZ Genesis 9 body, GNM face, strand hair and outfits','PersonStanding'],daz:['Daz Studio characters exported through the DAZ character bridge','PersonStanding'],glb:['Local GLB characters with their own rig, materials, morphs and clips','FileBox']}
+    const engineCopy=Object.fromEntries(Object.keys(engines).map(key=>[key,characterEngineCopy(key)]))
     for(const [key,name] of Object.entries(engines))main.append(action(name,...(engineCopy[key]||['','PersonStanding']),async()=>{
       close()
       if(key!==ctx.s.engine)ctx.task('Preparing model…',()=>ctx.replace(stateFor(undefined,key),{newProject:true,tab:'Body',sub:'Params'}))

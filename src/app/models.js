@@ -12,6 +12,7 @@ import {dazName} from '../daz/library.js'
 import {defaultGlbState} from '../glb/state.js'
 import {glbName} from '../glb/library.js'
 import {usesFootContact,requireFootContact} from '../extremities/foot-contact.js'
+import {characterEngine} from '../character/engine-contract.js'
 
 import {bodyPreset,names,presetsFor,defaultPresetFor} from './studio-presets.js'
 export {names,order,presetsFor,defaultPresetFor,engines} from './studio-presets.js'
@@ -46,6 +47,7 @@ export function project(key,engine='epic'){
 
 const cache={}
 export function getEngine(key,onProgress){
+  if(!characterEngine(key))throw Error('Unknown character engine: '+key)
   if(!cache[key])cache[key]=Promise.resolve().then(async()=>{
     if(key==='genesis'){
       const {loadGenesis}=await import('../genesis/index.js')
