@@ -178,11 +178,15 @@ eye-joint frame (scale 1.03975, midpoint translation; donor eye centre 0.006 cm 
 | eyeballs L/R | 335 sclera (636 tris) + 162 iris (288 tris) + 29-vertex round pupil disc | `l_eye` / `r_eye` centre | gaze: rigid rotation about the eye centre; per-blendshape angle fitted to the native `eyesLook*` socket-dome displacement (`eyesLookUp` 21.3 deg, `eyesLookDown` 28.2 deg, `eyesLookLeft/Right` 8.3 / 5.1 deg) |
 | upper teeth+gums | 934 teeth + 702 gum | `c_head` | rigid with the head |
 | lower teeth+gums | 934 teeth + 702 gum | `c_jaw` | calibrated rigid `c_jaw` transform per jaw blendshape (`jawDrop` 15.84 deg about +X, `jawSidewaysLeft/Right` ~2.3 deg, `jawThrust` 1.23 deg) — the `jawDrop` blendshape vs `c_jaw` joint resolution |
-| tongue | 933 / 1,824 | `c_tongue0..4` FK chain + jaw share 1.0 root -> 0.8 tip; rest pitch +6 deg cumulative, 1-2 mm down/back so the lower incisors show in front when the jaw opens | tongue joints pose directly (no MHR pose channels) |
+| tongue | 933 / 1,824 | `c_tongue0..4` FK chain + jaw share 1.0 root -> 0.8 tip; rest pitch +6 deg cumulative, 1-2 mm down/back so the lower incisors show in front when the jaw opens | tongue joints pose directly (no MHR pose channels); tongue-out adds a tip-weighted forward translation, width taper and base-flange tuck (no lip crossing) |
+| mouth lining bag | 406 / 752 | GNM `mouth_sock`, mucosa material; narrowed and pushed 16 mm back behind the native lips/teeth; floor blended to the calibrated `c_jaw` transform (y smoothstep) | jaw blendshape rigid transform |
+| brows L/R | 100 ribbon strands per brow | native MHR brow ridge; each hair copies its root skin vertex's 72 face-blendshape deltas | brow raise/lower blends follow the native skin |
 | lashes L/R | 52 ribbon strands, 564 v / 460 tris each | lid-margin root (rim vertex or edge midpoint) | each strand copies its root's 72 face-blendshape deltas, so it follows blink / lid raise / squint |
 
 Proof plates and numbers: `_ops/proof/mhr-v1/phase3/phase3_summary.md`,
 `_ops/proof/mhr-v1/phase3/calibration.json`, `_ops/proof/mhr-v1/phase3/layer/`,
-`_ops/proof/mhr-v1/visual/phase3_face_probe/`.  Not attached in this slice: brows
-(hair fibres), fingernails/toenails (GNM/PR #150 plates need MHR fingertip fit), 5-toe
-foot graft (gated).
+`_ops/proof/mhr-v1/visual/phase3_face_probe/`.  Not attached in this slice:
+fingernails/toenails (GNM/PR #150 plates need MHR fingertip fit), 5-toe foot graft
+(gated).  Brows are procedural ribbon hairs (100 strands per brow) on the native MHR
+brow ridge, not GNM hair fibres; lashes are 52 ribbon strands per eye — both are clay-proof
+level, a look-slice pass can upgrade them to fibre cards.
