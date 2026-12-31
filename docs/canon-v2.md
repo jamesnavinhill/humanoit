@@ -159,13 +159,15 @@ eyes/teeth/tongue need two small derived face edits (native vertices, rig, weigh
 117 shape vectors and 72 blendshapes are untouched):
 
 - **eye aperture** — remove the zipper faces inside the eyeball equator (LOD1: 44
-  faces per eye, leaving a closed 32-vertex lid-margin loop; the corner faces beyond
-  the eyeball equator stay to close the canthus).  The native rim loop (37 verts) is
+  faces per eye; LOD1 body faces 36,874 -> 36,786; the corner faces beyond the eyeball
+  equator stay to close the canthus).  The native rim loop (37 verts) is
   recovered from the sharp-dihedral loop; `upperLidRaiser`, `eyesClosed`,
   `lidTightener` and the cheek blends drive the lids over the opening as authored.
-- **mouth seam** — remove the 36 faces spanning the `c_jaw`-weighted lower lip ring
-  and the `c_head`-weighted upper lip ring (closed 38-vertex lip opening, 3.7 cm
-  wide); `jawDrop` opens it and reveals the donor arches.
+- **mouth pocket** — no faces are cut: the 38 verts of the 36 seam-spanning faces
+  (between the `c_jaw`-weighted lower lip ring and the `c_head`-weighted upper lip ring)
+  are shifted 2.8 cm back in rest space, so the native `jawDrop` bowl becomes a deep
+  pocket behind the donor arches/tongue while the native lips, vermilion and mouth
+  corners keep their authored shapes (smooth oval opening).
 
 Donors (GNM v4 published head `gnm_head.npz`, Apache-2.0) are aligned to MHR by the
 eye-joint frame (scale 1.03975, midpoint translation; donor eye centre 0.006 cm from
@@ -176,7 +178,7 @@ eye-joint frame (scale 1.03975, midpoint translation; donor eye centre 0.006 cm 
 | eyeballs L/R | 335 sclera (636 tris) + 162 iris (288 tris) + 29-vertex round pupil disc | `l_eye` / `r_eye` centre | gaze: rigid rotation about the eye centre; per-blendshape angle fitted to the native `eyesLook*` socket-dome displacement (`eyesLookUp` 21.3 deg, `eyesLookDown` 28.2 deg, `eyesLookLeft/Right` 8.3 / 5.1 deg) |
 | upper teeth+gums | 934 teeth + 702 gum | `c_head` | rigid with the head |
 | lower teeth+gums | 934 teeth + 702 gum | `c_jaw` | calibrated rigid `c_jaw` transform per jaw blendshape (`jawDrop` 15.84 deg about +X, `jawSidewaysLeft/Right` ~2.3 deg, `jawThrust` 1.23 deg) — the `jawDrop` blendshape vs `c_jaw` joint resolution |
-| tongue | 933 / 1,824 | `c_tongue0..4` FK chain + `jaw` share 1.0 root -> 0.5 tip (deforms with jaw blendshapes, no MHR tongue blendshapes exist) | tongue joints pose directly (no MHR pose channels) |
+| tongue | 933 / 1,824 | `c_tongue0..4` FK chain + jaw share 1.0 root -> 0.8 tip; rest pitch +6 deg cumulative, 1-2 mm down/back so the lower incisors show in front when the jaw opens | tongue joints pose directly (no MHR pose channels) |
 | lashes L/R | 52 ribbon strands, 564 v / 460 tris each | lid-margin root (rim vertex or edge midpoint) | each strand copies its root's 72 face-blendshape deltas, so it follows blink / lid raise / squint |
 
 Proof plates and numbers: `_ops/proof/mhr-v1/phase3/phase3_summary.md`,
