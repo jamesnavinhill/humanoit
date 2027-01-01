@@ -165,7 +165,7 @@ function createBody(data) {
   function evaluate(
     values,
     pose = 'a',
-    { correctives = true, expressions, poseDeltas, angles, translations, posePreview, identityDelta, computeNormals = true } = {}
+    { correctives = true, expressions, poseDeltas, angles, translations, posePreview, identityDelta, shapeDelta, computeNormals = true } = {}
   ) {
     if (expressions) checkCoefficients(expressions, 72, 'face')
     if (identityDelta) checkCoefficients(identityDelta, 45, 'identity')
@@ -175,12 +175,13 @@ function createBody(data) {
     }
     const u = normalized(values)
     const headScale = 1 + 0.123 * u.headSize
-    const key = [Object.values(u).join(','), correctives, expressions, identityDelta].join('|')
+    const key = [Object.values(u).join(','), correctives, expressions, identityDelta, shapeDelta ? shapeDelta.byteLength : 0].join('|')
     if (cache !== key) {
       configure(u, 'a', p, id)
       m.identity.set(id)
       if (identityDelta) for (let i = 0; i < 45; i++) m.identity[i] += identityDelta[i]
       state.blend(m.identity, expressions, shape)
+      if (shapeDelta) for (let i = 0; i < shape.length; i++) shape[i] += shapeDelta[i]
       sculpt(shape, base, map, u)
       forefoot.refine(shape)
       alignLips(shape)
