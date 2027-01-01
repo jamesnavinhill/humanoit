@@ -243,3 +243,37 @@ lookUp 18.10/17.85 deg (`*0.85` lab preset scale), blinkL drives lash_l `eyesClo
 browRaise drives `innerBrowRaiser_L`, surprise couples jaw 7.41 deg.  The earlier Canon Lab QA
 (`scripts/qa/canon-mhr.mjs`, 12 checks) still passes on the donor GLB (alive saccade/lookAt
 now also rotate the donor eyes).
+
+
+## First Look identity + official portrait look layer (2027-01-01)
+
+Supersedes the mouth-recess / four-part notes in the v1 face section above for the current GLB.
+
+- **Identity:** MHR native 45-dim identity blendshapes at `scripts/mhr/mhr_look.py`
+  (`LOOK_IDENTITY`, body + face weights) are the single source for the donor layer, anchors and
+  GLB.  The body mesh's default morph weights carry the identity, so `mhr_face_lod1.glb` opens on
+  the "first look" avatar.  Shape deltas (vs identity-0): waist 363 -> 288 mm, shoulder 516 -> 491,
+  jaw 130 -> 96 mm, lower face shortened 33 mm, nose slightly projected.
+- **Donor refit:** the mouth seam affine (width x0.947, +9.3 mm Y, +2.9 mm Z) carries teeth/gums,
+  tongue, mouth_sock and the tongue FK chain; lower arch pulled back 3.5 mm to clear the chin at
+  jawDrop 1.0.  Eyeballs follow the socket rim centroid (centres 32.08 -> 30.94 mm x) and scale
+  0.9825 to the refitted rim.  Lashes/brows/rim arcs are rebuilt on the morphed skin.
+- **Mouth seam cut:** 36 lip-seam faces removed (body is 1 primitive, no recess, no mucosa
+  pocket primitive); cavity reads dark via the mucosa/tongue/gum materials.
+- **Official portrait look (`src/canon-lab/mhr-portrait.js`):** official `portrait/cornea.js` +
+  `iris.js` eyes (hazel: `#6b735d` outer, `#9a7a4a` inner mix 36, iris 96, pupil 34, ring 86),
+  official lashes (108 upper + 68 lower/eye), official `createBrows`/`browWarp`/`browStyle`
+  groom (anatomy-tuned, density 100, softness 18, dark colour), official `complexion.js` lip-mask
+  formula and `extremities/nails.js` nail-bed proportions as vertex-colour tints on the body
+  (warm tan base).  `createSkinSource` evaluates the default identity morphs on the CPU so brow /
+  lash / lip / nail positions follow the look; expression morphs only are applied to the strands.
+- **Runtime:** `canon-mhr-donors.js` adds `tongueDrop` (jawDrop tongue pitch without tongue-out);
+  donor mouth/eye parts no longer cast shadows in Canon Lab (shadow-acne fix); internal mucosa,
+  tongue, gum and skin materials overridden in the look layer.
+- **Verification:** GLB validator 25/25 PASS; browser QA `scripts/qa/canon-mhr-face.mjs`
+  **21/21 checks** (adds look layer, hidden stand-ins, default identity, skin vertex colours);
+  kernel 79/79; canon rig suites 25/25 (donor suite 11 tests).  Proof plates live under
+  `_ops/proof/mhr-v1/phase3/plates/` (`*_web.png`, `_inspect/sheet_look3_*.png`).
+- **Open:** hair/clothing deliberately not started; nose width/neck thickness, seat depth/bust
+  projection; runtime identity switching; fibre-card lashes/brows; nail gloss/plate geometry;
+  5-toe foot graft.

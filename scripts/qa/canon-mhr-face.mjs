@@ -40,12 +40,12 @@ async function setCamera(kind) {
   await page.evaluate((k) => {
     const c = window.__canon, cam = c.camera, orbit = c.orbit;
     orbit.minDistance = 0.05;
-    if (k === 'face') { orbit.target.set(0, 1.605, 0.06); cam.position.set(0.10, 1.63, 0.64); }
-    else if (k === 'face34') { orbit.target.set(0, 1.60, 0.05); cam.position.set(0.34, 1.64, 0.56); }
-    else if (k === 'mouth') { orbit.target.set(0, 1.545, 0.12); cam.position.set(0.015, 1.55, 0.40); }
-    else if (k === 'mouth34') { orbit.target.set(0, 1.545, 0.115); cam.position.set(0.17, 1.565, 0.33); }
-    else if (k === 'eye') { orbit.target.set(0.0321, 1.625, 0.11); cam.position.set(0.04, 1.627, 0.335); }
-    else if (k === 'brow') { orbit.target.set(0.026, 1.655, 0.115); cam.position.set(0.03, 1.658, 0.42); }
+    if (k === 'face') { orbit.target.set(0, 1.60, 0.06); cam.position.set(0.08, 1.615, 0.62); }
+    else if (k === 'face34') { orbit.target.set(0, 1.60, 0.055); cam.position.set(0.34, 0.02 + 1.60, 0.47); }
+    else if (k === 'mouth') { orbit.target.set(0, 1.560, 0.125); cam.position.set(0.01, 1.558, 0.36); }
+    else if (k === 'mouth34') { orbit.target.set(0, 1.560, 0.12); cam.position.set(0.16, 1.565, 0.29); }
+    else if (k === 'eye') { orbit.target.set(0.031, 1.623, 0.112); cam.position.set(0.035, 1.628, 0.26); }
+    else if (k === 'brow') { orbit.target.set(0.028, 1.652, 0.112); cam.position.set(0.03, 1.656, 0.36); }
     else { orbit.target.set(0, 0.93, 0); cam.position.set(1.35, 1.28, 3.05); }
     cam.updateProjectionMatrix();
     orbit.update();
@@ -87,6 +87,22 @@ try {
   report.checks.browMorphs = !!meshes.browTargets && meshes.browTargets.includes('innerBrowRaiser_L') && meshes.browTargets.includes('browLowerer_L');
   report.checks.tongueMorph = !!meshes.tongueTargets && meshes.tongueTargets.length === 1 && meshes.tongueTargets[0] === 'tongueOut';
 
+  const look = await page.evaluate(() => {
+    const c = window.__canon, p = c.portrait; const names = [];
+    c.scene.traverse((o) => { if (/^MHR_Portrait_/.test(o.name || '')) names.push(o.name); });
+    const body = c.scene.getObjectByName('MHR_Body_LOD1');
+    const dict = body?.morphTargetDictionary || {}, inf = body?.morphTargetInfluences || [];
+    const identity = {};
+    for (let i = 0; i < 45; i++) { const w = inf[dict['identity_' + String(i).padStart(2, '0')]] || 0; if (Math.abs(w) > 1e-6) identity['identity_' + String(i).padStart(2, '0')] = +w.toFixed(3); }
+    return {portrait: !!p, skinLook: p?.skinLook || null, hidden: p?.hidden || [], portraitMeshes: names.sort(), identity,
+      bodyColor: !!body?.geometry?.attributes?.color, bodyMaterial: body?.material?.name || null, bodyVertexColors: !!body?.material?.vertexColors};
+  });
+  report.look = look;
+  report.checks.lookLayerActive = look.portrait && !!look.skinLook && look.skinLook.lipVerts > 100 && look.skinLook.nailVerts > 30;
+  report.checks.lookDonorsHidden = look.hidden.length === 10 && look.portraitMeshes.includes('MHR_Portrait_Eye_l_eye') && look.portraitMeshes.includes('MHR_Portrait_Eye_r_eye') && look.portraitMeshes.some((n) => n.startsWith('MHR_Portrait_Lashes_')) && look.portraitMeshes.includes('MHR_Portrait_BrowGroup');
+  report.checks.lookIdentityDefault = look.identity.identity_00 === -2 && look.identity.identity_20 === -2.1 && look.identity.identity_39 === 2.2;
+  report.checks.lookSkinVertexColors = look.bodyColor && look.bodyVertexColors && look.bodyMaterial === 'MHR_Clay_Proof';
+
   // isolate the face: no clip, no hand take, no alive, no skeleton overlay
   await page.uncheck('#cl-alive');
   await page.uncheck('#cl-skel');
@@ -98,7 +114,7 @@ try {
   // 1) neutral
   const dRest = await page.evaluate(() => window.__canon.donorState());
   report.checks.restJawZero = dRest.report.jawDeg === 0 && near(dRest.report.gazeDeg.l_eye, 0, 1e-9);
-  await setCamera('face'); await shot('face_neutral_web', 'donor GLB rest: native MHR face + GNM eyes/teeth/tongue + ribbon lashes/brows (Canon Lab, LBS)');
+  await setCamera('face'); await shot('face_neutral_web', 'first-look identity + official portrait layer (cornea/iris eyes, strand lashes, groom brows, lip/nail vertex tint)');
   await setCamera('face34'); await shot('face_neutral_34_web', 'donor GLB rest 3/4');
   await setCamera('eye'); await shot('eye_neutral_web', 'donor GLB rest eye close-up: sclera/iris/pupil + lashes, brow above');
 

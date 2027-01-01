@@ -167,6 +167,10 @@ export function createMhrDonorRuntime({gltf, rig, fallback = MHR_FACE_DONOR_LAYE
     });
   }
   const tongueOutInfo = extras.tongue?.tongueOut || {target: 'tongueOut', jawDrop: 0.8};
+  // Tongue drop when the jaw opens without tongue-out: MHR has no tongue blendshape, so the
+  // tongue joints pitch down / sink with jawDrop (calibrated like the GNM tongue controls).
+  const tongueBones = ['c_tongue0', 'c_tongue1', 'c_tongue2', 'c_tongue3', 'c_tongue4'].map(bone);
+  const tongueDrop = {rotZ: [-4, -3, -2, -1, 0], shift: [0, -0.0015, 0]};
 
   function apply(face = {}, {tongueOut = 0} = {}) {
     const report = {jawDeg: 0, gazeDeg: {l_eye: 0, r_eye: 0}, tongueOut: Math.max(0, Math.min(1, Number(tongueOut) || 0))};
@@ -193,6 +197,24 @@ export function createMhrDonorRuntime({gltf, rig, fallback = MHR_FACE_DONOR_LAYE
       report.gazeDeg[side] = d.deg;
     }
     if (tongueMesh && tongueOutIndex >= 0) tongueMesh.morphTargetInfluences[tongueOutIndex] = report.tongueOut;
+    const open = Math.max(0, Math.min(1.2, Number(face.jawDrop) || 0)) * (1 - Math.min(1, report.tongueOut));
+    if (open > 1e-4) {
+      for (let i = 0; i < tongueBones.length; i++) {
+        const tb = tongueBones[i];
+        const restQ = rest['c_tongue' + i]?.quaternion;
+        if (!tb || !restQ) continue;
+        const angle = (tongueDrop.rotZ[i] || 0) * open * Math.PI / 180;
+        if (angle) {
+          const qd = qFromRotvec([0, 0, angle]);
+          const out = qMul([restQ.x, restQ.y, restQ.z, restQ.w], qd);
+          tb.quaternion.set(out[0], out[1], out[2], out[3]);
+        }
+        if (i === 0) {
+          const restP = rest['c_tongue0'].position;
+          tb.position.set(restP.x + tongueDrop.shift[0] * open, restP.y + tongueDrop.shift[1] * open, restP.z + tongueDrop.shift[2] * open);
+        }
+      }
+    }
     return report;
   }
 
@@ -202,6 +224,7 @@ export function createMhrDonorRuntime({gltf, rig, fallback = MHR_FACE_DONOR_LAYE
     tongue: extras.tongue || null,
     parts: extras.parts,
     tongueOutPreset: tongueOutInfo,
+    tongueDrop,
     source: extras.source || fallback?.source || null,
     has: {jaw: !!jawBone, eyes: !!(eyeBones.l_eye && eyeBones.r_eye), tongueOut: !!tongueMesh},
     apply,

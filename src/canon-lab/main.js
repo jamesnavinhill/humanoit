@@ -23,6 +23,7 @@ import {createCanonMhrRig, CANON_MHR_GROUPS, CANON_FACE_CONTROLS, canonMhrStats,
 import {adapterCoverageReport} from '../../src/rig/canon-mhr-adapters.js';
 import {aliveMhrTarget} from '../../src/rig/canon-alive-mhr.js';
 import {createMhrDonorRuntime} from '../../src/rig/canon-mhr-donors.js';
+import {createMhrPortrait} from './mhr-portrait.js';
 import {ALIVE_DEFAULT_LAYERS, normalizeAliveLayers} from '../../src/kernel/standards/alive.js';
 
 const params = new URLSearchParams(location.search);
@@ -131,7 +132,7 @@ const state = {
 };
 const SAMPLE = {data: null, error: null};
 let rig = null, gltf = null, overlay = null;
-let donorRuntime = null, donorReport = null;
+let donorRuntime = null, donorReport = null, portraitRuntime = null;
 let bodyTracks = [], bodyDuration = 1, bodyClipName = null;
 const tmpEuler = new THREE.Euler();
 const tmpQuat = new THREE.Quaternion();
@@ -145,7 +146,9 @@ async function loadAll() {
   scene.add(root);
   root.traverse((o) => {
     if (o.isMesh) {
-      o.castShadow = true;
+      // internal mouth/eye donor parts do not cast shadows: a protruding tongue or close
+      // lower incisors otherwise shadow-map acnes onto the chin/lip in the studio light
+      o.castShadow = !/^MHR_Donor_(eye_|lash_|brow_|teeth_|mouth_sock|tongue)/.test(o.name || '');
       o.receiveShadow = true;
       o.frustumCulled = false;
       const mats = Array.isArray(o.material) ? o.material : [o.material];
@@ -163,6 +166,7 @@ async function loadAll() {
   const coverage = rig.coverage();
   if (coverage.missingNative.length) throw new Error('GLB is missing native MHR joints: ' + coverage.missingNative.join(', '));
   donorRuntime = createMhrDonorRuntime({gltf, rig});
+  portraitRuntime = createMhrPortrait({gltf, rig});
 
   // Body clip from the probe GLB (probe_action) or any embedded clip. Tracks
   // are sampled directly each frame (rest -> clip -> Handcraft -> alive), which
@@ -201,7 +205,7 @@ async function loadAll() {
       rig.controls.reset();
     },
     setFacePreset(name) { state.facePreset = name; refreshControls(); },
-    donorRuntime,
+    donorRuntime, portrait: portraitRuntime,
     setTongueOut(v) {
       state.tongueOut = !!v;
       // the tongueOut target is authored for the jawDrop 0.8 preset: snap the jaw so they stay paired
@@ -344,6 +348,7 @@ function evaluateFrame(dt) {
   rig.face.set(face);
   // donor layer coupling: c_jaw (jaw blendshapes), l_eye/r_eye (gaze blendshapes), tongueOut target
   if (donorRuntime) donorReport = donorRuntime.apply(face, {tongueOut: state.tongueOut ? 1 : 0});
+  if (portraitRuntime) portraitRuntime.update(face);
   gltf.scene.updateMatrixWorld(true);
 }
 

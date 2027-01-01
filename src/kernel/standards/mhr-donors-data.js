@@ -4,7 +4,7 @@ export const MHR_FACE_DONOR_LAYER = Object.freeze({
  "schema": "mhr-face-donors/1",
  "lod": 1,
  "glb": "body/mhr/mhr_face_lod1.glb",
- "glbBytes": 30733844,
+ "glbBytes": 30758116,
  "source": "MHR v1.2.2 native body (Apache-2.0) + GNM v4 donor eyes/teeth+gums/tongue/mouth_sock (Apache-2.0, google/gnm-v4) + PR #150-style ribbon lashes/brows (Humanoit MIT)",
  "units": "metres; Y-up; +Z front; character left = +X; MHR A-pose rest",
  "calibration": {
@@ -111,6 +111,64 @@ export const MHR_FACE_DONOR_LAYER = Object.freeze({
    }
   }
  },
+ "identity": {
+  "identity_00": -2.0,
+  "identity_01": 2.8,
+  "identity_02": 1.8,
+  "identity_03": 0.8,
+  "identity_04": -1.6,
+  "identity_06": 1.0,
+  "identity_09": -1.2,
+  "identity_10": 0.6,
+  "identity_12": 0.6,
+  "identity_13": 0.6,
+  "identity_14": 0.6,
+  "identity_20": -2.1,
+  "identity_21": 0.9,
+  "identity_22": -1.8,
+  "identity_25": -1.5,
+  "identity_26": -0.8,
+  "identity_27": 1.2,
+  "identity_28": -0.6,
+  "identity_30": 1.2,
+  "identity_33": -0.6,
+  "identity_34": 1.0,
+  "identity_35": 1.0,
+  "identity_36": 0.8,
+  "identity_37": -1.2,
+  "identity_39": 2.2
+ },
+ "refit": {
+  "mouth": {
+   "sx": 0.9471295388354439,
+   "ty": 0.00928863525390633,
+   "tz": 0.0029099369049072066,
+   "seamY0": 1.557707748413086,
+   "seamZ0": 0.13598777294158937,
+   "seamY1": 1.5669963836669922,
+   "seamZ1": 0.13889770984649658,
+   "width0": 0.04064832210540772,
+   "width1": 0.03849922657012939
+  },
+  "eyes": {
+   "l_eye": {
+    "centre": [
+     0.03094404222944599,
+     1.62326085199223,
+     0.10455497255334986
+    ],
+    "scale": 0.9824560823496169
+   },
+   "r_eye": {
+    "centre": [
+     -0.030941707920117106,
+     1.6232074246164407,
+     0.1046489622803835
+    ],
+    "scale": 0.9820836626032232
+   }
+  }
+ },
  "tongue": {
   "joints": [
    "c_tongue0",
@@ -195,7 +253,7 @@ export const MHR_FACE_DONOR_LAYER = Object.freeze({
   "eye_r_sclera": {
    "material": "DonorSclera",
    "verts": 335,
-   "faces": 636,
+   "faces": 635,
    "joints": [
     "r_eye"
    ],
@@ -380,6 +438,7 @@ export const MHR_FACE_DONOR_LAYER = Object.freeze({
     "lidTightener_L",
     "lidTightener_R",
     "lipCornerPuller_L",
+    "lipPressor_L",
     "noseWrinkler_L",
     "noseWrinkler_R",
     "outerBrowRaiser_L",
@@ -412,6 +471,7 @@ export const MHR_FACE_DONOR_LAYER = Object.freeze({
     "lidTightener_L",
     "lidTightener_R",
     "lipCornerPuller_R",
+    "lipPressor_R",
     "noseWrinkler_L",
     "noseWrinkler_R",
     "outerBrowRaiser_L",
@@ -431,7 +491,8 @@ export const MHR_FACE_DONOR_LAYER = Object.freeze({
  "notes": [
   "gaze: rotate l_eye/r_eye joints about their rest origin by the fitted eyesLook* rotvecs (world axes of the MHR rest space)",
   "jaw: rotate c_jaw about its rest origin by the summed jaw blendshape rigid transform (jawDrop/jawSideways*/jawThrust)",
-  "lashes/brows carry morph targets whose names match native MHR face blendshapes; drive them with the same face weights as the body"
+  "lashes/brows carry morph targets whose names match native MHR face blendshapes; drive them with the same face weights as the body",
+  "the body mesh default weights carry the look identity (identity_XX); donor eyes/teeth/tongue/lining and lashes/brows are refitted to it. Changing identity weights at runtime requires rebuilding the donor layer"
  ],
  "glbChecks": {
   "pass": 25,

@@ -148,7 +148,8 @@ function mockBones() {
       quaternion: {x: q[0], y: q[1], z: q[2], w: q[3]},
     }];
   }));
-  return {controls: {restLocal, boneByNative: {c_jaw: mk(), l_eye: mk(), r_eye: mk()}}};
+  const tongue = Object.fromEntries([0, 1, 2, 3, 4].map((i) => ['c_tongue' + i, mk()]));
+  return {controls: {restLocal, boneByNative: {c_jaw: mk(), l_eye: mk(), r_eye: mk(), ...tongue}}};
 }
 
 test('createMhrDonorRuntime drives c_jaw, l_eye/r_eye and tongueOut on mock bones', () => {
@@ -192,4 +193,45 @@ test('createMhrDonorRuntime drives c_jaw, l_eye/r_eye and tongueOut on mock bone
 test('createMhrDonorRuntime returns null for a body-only GLB (no donor extras)', () => {
   assert.equal(createMhrDonorRuntime({gltf: {asset: {extras: {}}, scene: {traverse() {}}}, rig: mockBones()}), null);
   assert.equal(createMhrDonorRuntime({gltf: {asset: {}}, rig: mockBones()}), null);
+});
+
+test('donor layer data carries the look identity and refit (eyes + mouth)', () => {
+  const layer = MHR_FACE_DONOR_LAYER;
+  assert.ok(layer.identity && Object.keys(layer.identity).length > 20);
+  assert.equal(layer.identity.identity_00, -2);
+  assert.equal(layer.identity.identity_20, -2.1);
+  assert.equal(layer.identity.identity_39, 2.2);
+  assert.ok(layer.refit?.eyes?.l_eye?.centre?.length === 3);
+  assert.ok(layer.refit.eyes.l_eye.scale > 0.9 && layer.refit.eyes.l_eye.scale <= 1.12);
+  assert.ok(layer.refit?.mouth && layer.refit.mouth.ty > 0.004 && layer.refit.mouth.sx < 0.97);
+});
+
+test('createMhrDonorRuntime tongueDrop pitches c_tongue0..4 with jawDrop unless tongueOut is on', () => {
+  const mkRt = () => {
+    const rig = mockBones();
+    const tongueMesh = {isMesh: true, morphTargetDictionary: {tongueOut: 0}, morphTargetInfluences: [0]};
+    const extras = {schema: MHR_DONOR_SCHEMA, source: 'mock', calibration: CAL, tongue: MHR_FACE_DONOR_LAYER.tongue, parts: MHR_FACE_DONOR_LAYER.parts};
+    const gltf = {asset: {extras: {mhrDonors: extras}}, scene: {traverse(fn) { fn(tongueMesh); }}};
+    return {rt: createMhrDonorRuntime({gltf, rig}), rig, tongueMesh};
+  };
+  const a = mkRt();
+  assert.deepEqual(a.rt.tongueDrop.rotZ, [-4, -3, -2, -1, 0]);
+  assert.deepEqual(a.rt.tongueDrop.shift, [0, -0.0015, 0]);
+  a.rt.apply({jawDrop: 1}, {tongueOut: 0});
+  const t0 = a.rig.controls.boneByNative.c_tongue0;
+  const rq0 = restQuat('c_tongue0');
+  const dot0 = Math.abs(t0.quaternion.x * rq0[0] + t0.quaternion.y * rq0[1] + t0.quaternion.z * rq0[2] + t0.quaternion.w * rq0[3]);
+  near(2 * Math.acos(Math.min(1, dot0)) * 180 / Math.PI, 4.0, 0.02);
+  near(t0.position.y, restPos('c_tongue0')[1] - 0.0015, 1e-7);
+  const t4 = a.rig.controls.boneByNative.c_tongue4;
+  arrNear([t4.quaternion.x, t4.quaternion.y, t4.quaternion.z, t4.quaternion.w], restQuat('c_tongue4'), 1e-9);
+  // tongueOut snaps the jaw and disables the jaw-driven tongue drop
+  const b = mkRt();
+  const bt0 = b.rig.controls.boneByNative.c_tongue0;
+  const bq = restQuat('c_tongue0');
+  bt0.quaternion.x = bq[0]; bt0.quaternion.y = bq[1]; bt0.quaternion.z = bq[2]; bt0.quaternion.w = bq[3];
+  bt0.position.y = restPos('c_tongue0')[1];
+  b.rt.apply({jawDrop: 1}, {tongueOut: 1});
+  arrNear([bt0.quaternion.x, bt0.quaternion.y, bt0.quaternion.z, bt0.quaternion.w], restQuat('c_tongue0'), 1e-9);
+  near(bt0.position.y, restPos('c_tongue0')[1], 1e-9);
 });
