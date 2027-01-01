@@ -8,7 +8,7 @@ import { gunzipSync } from 'fflate'
 import { createIdentity } from '../dna/identity.js'
 import { blendFields } from '../epic/regions.js'
 import { deform } from '../epic/shape.js'
-import { tapeSamples, readMeasures } from '../epic/tapes.js'
+import { tapeSamples, readMeasures, namedTapes } from '../epic/tapes.js'
 import { normals, extent } from '../math/mesh.js'
 import { createPoser } from '../posing/index.js'
 import { stanceSolver } from '../epic/stance.js'
@@ -407,7 +407,7 @@ function isBaseHead(head, source) {
     'expression',
     'rawExpression',
     'teeth',
-    'precision',
+    'precision','wrap',
     'smoothing','localSmoothing',
     'neckFit',
     'anatomy',
@@ -547,6 +547,7 @@ function blendFile(body, desc, data, composition) {
       positions: world,
       joints: out.joints.slice(),
       rotations: out.rotations.slice(),
+      skinMatrices: out.skinMatrices?.slice() ?? null,
       normals: normals(world, body.triangles),
       restPositions: projected.positions,
       restJoints: projected.joints,
@@ -556,6 +557,7 @@ function blendFile(body, desc, data, composition) {
       head,
       values,
       samples,
+      tapes: namedTapes(rest),
       stature,
       raw,
       globals,

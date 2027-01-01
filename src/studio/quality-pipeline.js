@@ -11,13 +11,13 @@ const shader=(fragmentShader,bindings)=>{
   return new T.ShaderMaterial({uniforms,vertexShader,fragmentShader,depthTest:false,depthWrite:false,
     blending:T.NoBlending,transparent:false,toneMapped:false})
 }
-export function qualityPipeline(renderer,restoreMaterials){
+export function qualityPipeline(renderer,restoreMaterials,onPreviewRefresh){
   const glasses=glassesPass(renderer)
   const float=renderer.extensions.has('EXT_color_buffer_float')
   const type=float?T.HalfFloatType:T.UnsignedByteType
-  function target(depth=false){
+  function target(depth=false,count=1){
     const depthTexture=depth?new T.DepthTexture(1,1,T.UnsignedIntType):null
-    return new T.WebGLRenderTarget(1,1,{type,depthBuffer:depth,depthTexture})
+    return new T.WebGLRenderTarget(1,1,{type,depthBuffer:depth,depthTexture,count})
   }
   const full=[target(true),target(),target()],fast=[target(true),target(),target()]
   // Unprocessed Studio blends transparent fibers and fabric in display
@@ -110,7 +110,9 @@ export function qualityPipeline(renderer,restoreMaterials){
       }
     }
     try{paint(pressure)}finally{if(adaptive)budget.end(start)}
-    if(pressure&&!dragging)delayed=setTimeout(()=>{request=requestAnimationFrame(()=>paint(0))},145)
+    if(pressure&&!dragging)delayed=setTimeout(()=>{request=requestAnimationFrame(()=>{
+      paint(0);if(adaptive)onPreviewRefresh?.()
+    })},145)
   }
   function renderScene(scene,camera,orbit,look,still,pressure,output){
     const profile=currentQuality(look?.quality)
@@ -249,6 +251,7 @@ export function qualityPipeline(renderer,restoreMaterials){
         try{pass(resolve,buffer[0])}finally{renderer.setRenderTarget(output)}
       }
       sample()
+      if(!still&&!output)onPreviewRefresh?.()
       if(refinements<sceneSamples.length)request=requestAnimationFrame(step)
     }
     sample()

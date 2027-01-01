@@ -1,5 +1,5 @@
 import {envelope} from './preview-bounds.js'
-import {restoreFaceKey} from './take.js'
+import {restoreFaceKey,takeFace} from './take.js'
 import {blendContacts} from '../hair-studio/follower-contact.js'
 import {Quaternion} from 'three'
 import {createPatch,finishPatch} from '../dynamics/refine.js'
@@ -7,6 +7,7 @@ import {normals} from '../math/mesh.js'
 import {layerLightTrack} from '../clothing/layer-light.js'
 import {validFan} from './preview-fan.js'
 import {knitLength,samePreviewLayout} from './preview-layout.js'
+import {seamNormals} from '../clothing/own-skin.js'
 
 function mix(out,a,b,t){
   if(!t){out.set(a);return}
@@ -137,7 +138,7 @@ export function previewDecoder(body,samples,layouts,stride,track,first=0,items){
       out.supportB.set(last.support)
       out.supportMix=t
     }
-    if(step&&a.expressions?.[step-1])restoreFaceKey(out,a.expressions[step-1],track.raw.subarray(global*263,global*263+263))
+    if(step&&a.expressions?.[step-1])restoreFaceKey(out,a.expressions[step-1],takeFace(track,global))
     if(join){
       if(a.motion)mix(motion,a.motion,boundary.motion,t)
       if(a.contact)blendContacts(contact,a.contact,boundary.contact,t)
@@ -152,7 +153,10 @@ export function previewDecoder(body,samples,layouts,stride,track,first=0,items){
         ;(out.deferred??=[]).push(j)
         return dst
       }
-      return normals(positions[j+6],index,dst)
+      normals(positions[j+6],index,dst)
+      const skin=items?.find(item=>item.id===id)?.geometry?.skin
+      if(skin)seamNormals(skin,dst)
+      return dst
     })
     out.normal=take(positions[0].length)
     if(detail){

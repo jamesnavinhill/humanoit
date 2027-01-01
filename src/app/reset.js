@@ -1,3 +1,4 @@
+import {backgroundSlot} from '../studio/background-settings.js'
 import {creatorOn,skinFor} from '../skin/creator.js'
 import {fidelityKeys} from '../portrait/fidelity-settings.js'
 import {posedSlots} from '../skin/posed-settings.js'
@@ -7,7 +8,7 @@ import {beardKeys,appearanceControls} from '../portrait/complexion.js'
 import {accents} from '../portrait/accents.js'
 import {ocularControls} from '../head/ocular.js'
 import {materialFiles} from '../studio/material-slots.js'
-import {textureSlots} from '../studio/overrides.js'
+import {paintSlots} from '../studio/overrides.js'
 import {responseDefaults} from '../extremities/foot-response.js'
 import {digitControls} from '../extremities/index.js'
 import {resetGenesisPart} from '../genesis/state.js'
@@ -109,9 +110,10 @@ export function restoreTab(s,base,tab,sub,head){
     }
   }
   if(tab==='Clothing'){
-    restoreKeys(s,base,['wardrobe'])
+    restoreKeys(s,base,['wardrobe','accessories'])
     restoreKeys(s.look,base.look,clothing)
-    restoreKeys(s.attachments,base.attachments,['head','bottom','outer'])
+    restoreKeys(s.attachments,base.attachments,['head','bottom','outer',
+      ...(base.accessories??[]).map(a=>a.source.slot).filter(Boolean)])
     return s
   }
   if(tab==='Style'){
@@ -121,7 +123,7 @@ export function restoreTab(s,base,tab,sub,head){
       'shade','renderStyle','pipelineSettings','drawingFit','calibrateDrawings','sideArmPose'])
     const keys=new Set([...Object.keys(s.look),...Object.keys(base.look)])
     restoreKeys(s.look,base.look,[...keys].filter(k=>!keep.has(k)))
-    restoreKeys(s.attachments,base.attachments,[...textureSlots,...materialFiles,...posedSlots])
+    restoreKeys(s.attachments,base.attachments,[...paintSlots,...materialFiles,...posedSlots,backgroundSlot])
   }
   return s
 }

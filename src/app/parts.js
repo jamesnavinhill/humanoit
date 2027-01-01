@@ -2,6 +2,7 @@ import {groomMismatch,bindGroom} from '../portrait/fiber-recipe.js'
 import {hasClothing} from '../clothing/visibility.js'
 import {toeOutline} from './toe-outline.js'
 import {footTestsPanel} from './foot-tests.js'
+import {nailControlAvailable,nailSupport} from '../extremities/nails.js'
 import {footContactSupport} from '../extremities/foot-contact.js'
 import {responseDefaults} from '../extremities/foot-response.js'
 import {liftButtons,footStudies,restPanel} from './foot-identity.js'
@@ -28,14 +29,12 @@ import {makeupPanel} from './makeup-panel.js'
 import {measurePanel} from './digit-measure.js'
 import {contactInspector} from './contact-inspector.js'
 import {texturePanel} from './texture-panel.js'
-import {qualityPanel} from './quality-panel.js'
-import {closeLightPanel} from './close-light-panel.js'
+import {scenePanel} from './scene-panel.js'
 import {templateFor} from '../posing/templates.js'
 import {div,h,span,button,tool,choose,toggle,select,row,titleRow,info,slider,section,component,groupBy,picker,colorPicker,pressed,fmt,attr} from './ui.js'
 import {hairPanel} from '../hair-studio/panel.js'
 import {skinPanel} from '../skin/panel.js'
 import {appearanceControls} from '../studio/fabric.js'
-import {moods,defaultKeyElevation,localLights} from '../studio/rig-light.js'
 import {wardrobeItems} from '../wardrobe/index.js'
 import {digitControls,digitPresets} from '../extremities/index.js'
 import {project,lookFor,poseChoices,poseLabels} from './models.js'
@@ -151,9 +150,9 @@ export function stylePanel(ctx){
     if(epic&&s.look.faceFidelity===true){
       const mismatch=groomMismatch(s.look,ctx.body)
       if(mismatch){
-        const rebind=()=>ctx.edit(s=>bindGroom(s.look,ctx.body),'commit',{panel:true})
+        const rebind=()=>ctx.edit(s=>bindGroom(s.look,ctx.body,{discardStaleSites:true}),'commit',{panel:true})
         panel.append(div('pad stack',
-          info(mismatch+' Brush and photo edits are paused. Rebind to apply them at their saved positions. Check the result and use Undo if they moved.'),
+          info(mismatch+' Rebind to restore brush strokes and spatial photo grids. Check the result and use Undo to restore the original groom.'),
           button('Rebind groom',rebind,'RotateCcw','secondary')))
       }else panel.append(groomBrushPanel(ctx))
       panel.append(...fiberPanel(ctx,hair,editShape),lashPanel(ctx))
@@ -168,34 +167,7 @@ export function stylePanel(ctx){
       ...appearanceControls.filter(c=>c.group==='Beard'&&c.type==='range').map(c=>component(ctx,c,look,{onSet:visible}))))
     return panel
   }
-  if(ctx.sub==='Scene'){
-    const options=Object.entries(moods).map(([id,m])=>{
-      const chip=h('button','mood',span('lamp'),span('',m.name))
-      chip.firstChild.style.background=m.bg
-      chip.onclick=()=>ctx.edit(s=>s.look.light=id,'commit',{panel:true})
-      return pressed(chip,id===s.look.light)
-    })
-    const params=[
-      ['lightAngle','Light rotation',-180,180,0,'°'],['keyElevation','Key elevation',-30,80,moods[s.look.light]?.elevation??defaultKeyElevation,'°'],
-      ['exposure','Exposure',-2,2,0,'EV',.05],['keyPower','Key light',0,200,100,'%'],
-      ['keyShadow','Key shadow strength',0,100,76,'%'],
-      ['keyWarmth','Key warmth',-100,100,0,'%'],['fillPower','Fill light',0,200,100,'%'],
-      ['edgePower',s.look.rimIndependent===true?'Back light':'Rim light',0,200,100,'%'],
-      ['ambientPower','Ambient light',0,200,100,'%']
-    ].map(([id,label,min,max,v,unit,step=1])=>component(ctx,{id,label,min,max,unit,step,default:v},look))
-    panel.append(qualityPanel(ctx),div('pad stack',titleRow('Light rig'),div('mood-grid',options),params,
-      toggle('Ground shadow',s.look.floor!==false,v=>ctx.edit(s=>s.look.floor=v))),closeLightPanel(ctx))
-    const tints=['#ffb277','#ffd4ac','#ffebd9','#ffffff','#e4efff','#c8e5ff','#b3cbff']
-    for(const {label,color,controls} of localLights){
-      const rows=controls.map(c=>component(ctx,c,look,{aria:label+' '+c.label.toLowerCase()}))
-      panel.append(section(ctx,label,[
-        info('Move the light in the scene. Set intensity to zero to turn it off.'),
-        ...rows,colorPicker(ctx,'Light color',tints,()=>ctx.s.look[color]??'#ffffff',
-          (value,phase)=>ctx.edit(s=>s.look[color]=value,phase))
-      ]))
-    }
-    return panel
-  }
+  if(ctx.sub==='Scene')return scenePanel(ctx,panel)
   const slot=(key,label)=>{
     const item=ctx.s.attachments[key]
     // Retired meshes are editable while worn by an older project.
@@ -239,8 +211,11 @@ export function partsPanel(ctx){
   const surface=area==='Feet'&&!pose&&ctx.s.engine==='epic'
   const contact=area==='Feet'&&footContactSupport(ctx.runtime.root,ctx.s.engine)
   const hands=area==='Hands'&&!pose&&ctx.s.engine==='epic'
-  const nail=hands?'Fingernail':'Toenail',plate=hands?'fingerPlate':'toePlate'
-  const subset=digitControls.filter(x=>x.area===area&&(x.kind===kind||surface&&x.kind==='response'||
+  const fingers=area==='Hands'
+  const nail=fingers?'Fingernail':'Toenail',plate=fingers?'fingerPlate':'toePlate'
+  const support=!pose&&nailSupport(ctx.runtime.root,fingers?'fingers':'toes',ctx.side)
+  const subset=digitControls.filter(x=>x.area===area&&
+    nailControlAvailable(ctx.runtime.root,ctx.side,x)&&(x.kind===kind||surface&&x.kind==='response'||
     !pose&&contact.status==='available'&&x.group==='Plantar response'))
   const read=id=>ctx.s.digits[ctx.side==='right'?'right':'left']?.[id]??ctx.s.digits[id]??responseDefaults[id]??0
   const put=(s,id,v)=>{
@@ -306,6 +281,7 @@ export function partsPanel(ctx){
     })))
   }
   panel.append(top)
+  if(support&&support.status!=='available')panel.append(info(support.reason))
   if(hands)panel.append(handDetailPanel(ctx))
   if(surface)panel.append(toeOutline(ctx),restPanel(ctx))
   else if(area==='Feet')panel.append(restPanel(ctx))
@@ -364,20 +340,20 @@ export function partsPanel(ctx){
     if(group==='Individual springs')list.unshift(info('Each toe scales the resting curvature in Toe springs.'))
     if(group==='Toe gaps')list.unshift(info('Master and pair adjustments multiply from the resting gaps, limited to 0.25–2×. Contact can change the result.'))
     if(group==='Nails'){
-      const scope=creatorOn(ctx.s.look)?hands?'both hands':'both feet':'all fingernails and toenails'
-      list.splice(1,0,...polishControls(ctx,nail),info('Polish applies to '+scope+'. '+(hands?
+      const scope=creatorOn(ctx.s.look)?fingers?'both hands':'both feet':'all fingernails and toenails'
+      list.splice(1,0,...polishControls(ctx,nail),info('Polish applies to '+scope+'. '+(fingers?
         'Adjust the free edge, tilt and taper in each finger section.':'Adjust raised plates in each toe section. Hosiery hides the plates.')))
-      const natural=hands?naturalHandNails:surface?naturalFootNails:null
+      const natural=fingers?naturalHandNails:naturalFootNails
       if(natural){
         // Per-digit nail controls live in the other sections, so the chip
         // covers every nail control rather than only this group.
-        const nails=subset.filter(c=>c[hands?'fingerPlate':'plate'])
+        const nails=subset.filter(c=>c[fingers?'fingerPlate':'plate'])
         const chip=button(natural.name,()=>preset(natural.values,nails),'','chip',natural.description)
         chip.dataset.id=natural.id
         ctx.watch(()=>pressed(chip,nails.every(c=>saved(ctx.s,c.id).every(v=>v===(natural.values[c.id]??0)))))
         list.unshift(div('chip-grid',chip))
       }
-      if(!hands&&ctx.s.look.clothing!==false&&ctx.s.look.stockings>0)
+      if(!fingers&&ctx.s.look.clothing!==false&&ctx.s.look.stockings>0)
         list.push(button('Remove hosiery',()=>ctx.edit(s=>{s.look.stockings=0},'commit',{panel:true}),'Eye','secondary fill'))
     }
     panel.append(section(ctx,group,list,['Gesture','Action','Palm','Sole','Thumb','Big toe','Nails'].includes(group),reset))

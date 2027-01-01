@@ -41,7 +41,7 @@ export const commands={
   ...group('design',design),...group('faceGroom',faceGroom),
   ...kernelOps,
   humanoit_inspect:{
-    description:'Check access, active panel, hair and garment IDs and colors. No filenames or images.',
+    description:'Check access, busy state, active panel, hair and garment colors. With editor control, files and capture report separate permissions. Check projects.writable before saving. No filenames or images.',
     inputSchema:z.strictObject({}),readOnly:true
   },
   humanoit_open_panel:{

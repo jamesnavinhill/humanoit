@@ -1,3 +1,5 @@
+import {faceChromaControl} from '../skin/face-chroma.js'
+import {armControl,armValue,setArmValue} from '../epic/arm-controls.js'
 import {ageControl,ageOf,setAge} from '../character/age.js'
 import {poseJoints,poseLocked} from './pose.js'
 import {forgetEstimate} from '../app/fit-targets.js'
@@ -27,6 +29,7 @@ import {accents} from '../portrait/accents.js'
 import {creatorEyesOn,editedPair,eyeLimits,eyeSide} from '../portrait/creator-eyes.js'
 import {eyeFields,eyeLook,paintEye} from '../portrait/eye-settings.js'
 import {skinGroups} from '../skin/parameters.js'
+import {channels} from '../studio/overrides.js'
 import {isRigged} from '../rig/modes.js'
 import {CommandError} from './errors.js'
 
@@ -163,7 +166,9 @@ export function controlCatalog(ctx,changes=[]){
     const id=prefix+'.'+c.id
     if(entries.has(id))throw Error('Duplicate slider definition '+id)
     const info={id,label:c.label,group,unit:c.unit??'',min:c.min,max:c.max,step:c.step??1,value,readOnly}
-    entries.set(id,{info,write})
+    const entry={info,write}
+    entries.set(id,entry)
+    return entry
   }
   function fields(prefix,group,items,record,readOnly=locked){
     for(const c of items)add(prefix,group||c.group,c,record[c.id]??c.default??0,v=>record[c.id]=v,readOnly)
@@ -199,10 +204,19 @@ export function controlCatalog(ctx,changes=[]){
     }
     if(!ctx.fixed){
       for(const [prefix,key,items] of [['proportion','proportions',proportions],['contour','localContours',contourControls]]){
-        for(const c of items)add(prefix,c.group??'Proportions',c,s.detail[key]?.[c.id]??0,v=>{
-          const values=key==='proportions'?editProportions(s.detail):(s.detail[key]??={})
-          values[c.id]=v
-        })
+        const edit=()=>key==='proportions'?editProportions(s.detail):(s.detail[key]??={})
+        for(const c of items){
+          const group=c.group??'Proportions'
+          if(!armControl(c.id)){
+            add(prefix,group,c,s.detail[key]?.[c.id]??0,v=>edit()[c.id]=v)
+            continue
+          }
+          const values=sides.map(side=>armValue(s.detail[key],c.id,side))
+          const write=side=>v=>setArmValue(edit(),c.id,side,v)
+          const pair=add(prefix,group,c,(values[0]+values[1])/2,write('both'))
+          pair.mixed=values[0]!==values[1]
+          for(const [i,side] of sides.entries())add(prefix+'.'+side,group+' · '+side,c,values[i],write(side))
+        }
       }
     }
     if(!ctx.fixed&&(ctx.runtime?.root?.definitionField||ctx.runtime?.athletic))fields('bodyDetail','Definition',[
@@ -273,9 +287,17 @@ export function controlCatalog(ctx,changes=[]){
   if(b.head){
     const h=s.head
     lashControls(add,s,changes,fidelity)
-    if(['BaseColor','Normal'].some(k=>s.attachments?.['mapFace'+k]))fields('appearance','Face maps',[
-      {id:'mapFaceStrength',label:'Face map strength',min:0,max:100,unit:'%',step:1,default:100},
-      {id:'mapFaceDetail',label:'Skin detail over maps',min:0,max:100,unit:'%',step:1,default:0}
+    if(channels.some(k=>s.attachments?.['mapFace'+k])){
+      fields('appearance','Face maps',[
+        {id:'mapFaceStrength',label:'Face map strength',min:0,max:100,unit:'%',step:1,default:100}
+      ],s.look)
+      if(['BaseColor','Normal'].some(k=>s.attachments?.['mapFace'+k]))fields('appearance','Face maps',[
+        {id:'mapFaceDetail',label:'Skin detail over maps',min:0,max:100,unit:'%',step:1,default:0}
+      ],s.look)
+    }
+    if(s.attachments?.mapFaceChroma)fields('appearance','Face maps',[faceChromaControl],s.look)
+    if(s.attachments?.mapFaceNormal)fields('appearance','Face maps',[
+      {id:'mapFaceScatter',label:'Normal map in skin scattering',min:0,max:100,unit:'%',step:1,default:0}
     ],s.look)
     fields('head','Head parameters',fidelity?headFields.map(c=>c.id==='detailScale'?{...c,label:'Fit correction'}:c):headFields,h)
     if(fidelity&&b.head.reliefCount){
@@ -366,9 +388,12 @@ function lookup(catalog,id){
 export function setControls(ctx,changes,{resetFit=false}={}){
   const catalog=controlCatalog(ctx,changes),seen=new Set(),writers=[]
   for(const {id,value,expected} of changes){
-    const {info,write}=lookup(catalog,id)
+    const {info,write,mixed}=lookup(catalog,id)
     if(seen.has(id))throw new CommandError('Duplicate slider ID in batch.')
     seen.add(id)
+    // Equal averages do not imply that either arm still has its previous value.
+    if(expected!==undefined&&mixed)
+      throw new CommandError('Mixed arm values for '+id+'. Use left and right IDs with separate expected values.')
     if(expected!==undefined&&expected!==info.value)
       throw new CommandError('Slider changed: '+id+'. Read controls again before editing.')
     if(info.readOnly)throw new CommandError('Slider is currently locked: '+id)
@@ -380,6 +405,11 @@ export function setControls(ctx,changes,{resetFit=false}={}){
       throw new CommandError('Use a nonnegative value or −1 to follow the beard: '+id)
     if(info.step===1&&!Number.isInteger(value))throw new CommandError('Expected a whole number: '+id)
     writers.push(()=>write(value))
+  }
+  for(const id of seen){
+    const single=/^(proportion|contour)\.(left|right)\.(.+)$/.exec(id)
+    if(single&&seen.has(single[1]+'.'+single[3]))
+      throw new CommandError('Choose either both arms or individual sides for '+single[3])
   }
   const state=ctx.s
   resetFit||=changes.some(({id})=>id.startsWith('identity.'))

@@ -1,3 +1,6 @@
+import {projectInputLimit} from '../platform/project-file.js'
+import {reflectionStatusLabel} from './reflection-status.js'
+import {sceneSpan,sceneTimingFailure} from '../studio/scene-timing.js'
 import {groomMismatch,recordGroomEdit} from '../portrait/fiber-recipe.js'
 import {moduleFailure} from '../platform/module-errors.js'
 import {prepareAtlas} from '../head/tissue/atlas/index.js'
@@ -48,10 +51,12 @@ import {knownEngine,savedEngine,UnsupportedEngine} from './studio-presets.js'
 import {bindRuntime,engineFor,openPreset,stateFor} from './runtime.js'
 import {editorSession} from '../automation/session.js'
 import {projectWorkspace,previousWorkspace,readWorkspaceProject} from './projects.js'
+import {rememberTabWorkspace,tabSavedProject,workspaceFileTarget} from './workspace-identity.js'
 import {bindDialogs} from './dialogs.js'
 import {h,span,button,$,readFile,download,slug} from './ui.js'
 import {preference} from './preferences.js'
 import {capture,thumbnail} from './photo.js'
+import {workshop} from '../accessories/workshop.js'
 import {freeze,sameValue} from './snapshots.js'
 
 const clone=structuredClone
@@ -153,12 +158,12 @@ const ctx={
     const state=pose?{...ctx.s,head:{...ctx.s.head,expression:pose,rawExpression:{}}}:ctx.s
     const dragging=bodyEditing&&!ctx.motion.active&&!ctx.motion.dynamic
     const sample=dragging&&ctx.bodyPreview.fit?.sample
-    const m=ctx.fitIdentity(follow,sample?{...state,targets:sample.targets}:state,{
+    const m=sceneSpan('Character identity fit',()=>ctx.fitIdentity(follow,sample?{...state,targets:sample.targets}:state,{
       inspectTeeth:ctx.showDental()&&!pose,
       measurementPreview:dragging?ctx.bodyPreview.fit:undefined,
       posePreview:dragging?ctx.bodyPreview.pose:undefined,
       blendPreview:dragging?blendPreview:undefined
-    })
+    }))
     ctx.drawnDentalPose=pose
     ctx.model=m
     if(ranges)ctx.cachedBounds=ctx.tab==='Body'&&ctx.sub==='Blend'?null:ctx.rangeTable()
@@ -175,7 +180,7 @@ const ctx={
       ctx.clothing.previewSurface(ctx.bodyPreview)
     }
     const simulate=!dragging&&(ctx.dynamics.active()||preview.clothing!==false&&ctx.dynamics.hasGarments())
-    const shown=simulate&&!ctx.motion.active?ctx.dynamics.update(m,0,true):m
+    const shown=simulate&&!ctx.motion.active?sceneSpan('Cloth/dynamics update',()=>ctx.dynamics.update(m,0,true)):m
     if(!ctx.footLift.active||!dragging)ctx.stage.update(shown,preview,fit)
     if(ctx.footLift.active)ctx.footLift.update(shown,dragging)
     ctx.motion?.refresh()
@@ -211,7 +216,7 @@ const ctx={
   edit(write,phase='commit',options={}){
     if(ctx.loading)return
     const first=!ctx.pending
-    if(first)ctx.pending=ctx.checkpoint()
+    if(first)ctx.pending=sceneSpan('Undo checkpoint',()=>ctx.checkpoint())
     const end=phase!=='drag',{panel,measure,resetFit,scene=true,range,fit}=options
     try{
       const goal=ctx.gazeGoal
@@ -284,7 +289,7 @@ const ctx={
       const adjust=end&&(range||measure||ctx.rebounds)
       if(scene&&end&&pose&&ctx.supports?.size)applySupports(ctx)
       if(scene&&end&&ctx.gazeGoal&&(pose||ctx.tab==='Body'||ctx.s.pose!==ctx.pending.s.pose))aimAtTarget(ctx)
-      if(scene)ctx.draw(!!fit,measure&&!resetFit,adjust,bodyEditing,options.blendPreview)
+      if(scene)sceneSpan('Editor character draw',()=>ctx.draw(!!fit,measure&&!resetFit,adjust,bodyEditing,options.blendPreview))
       else if(adjust)ctx.cachedBounds=ctx.rangeTable()
       // A slider release is another solve. Preserve its result even after
       // the last pin disappears so undo, reload and rigging see the same body.
@@ -293,18 +298,19 @@ const ctx={
       }
       if(end){
         ctx.rebounds=false
-        const before=ctx.pending.s,after=ctx.frozen()
+        const before=ctx.pending.s,after=sceneSpan('Freeze editor state',()=>ctx.frozen())
         if(after!==before&&!sameValue(before,after))ctx.remember(ctx.pending)
         ctx.pending=null
-        if(panel)ctx.panel(true)
+        if(panel)sceneSpan('Rebuild editor panel',()=>ctx.panel(true))
       }
       // Stage render already repaints guides and camera controls. Between
       // the first input and release only the bound fields have changed.
       if(bodyEditing&&!first)ctx.refresh()
-      else ctx.repaint()
+      else sceneSpan('Repaint editor UI',()=>ctx.repaint())
     }catch(err){ctx.abortEdit(err)}
   },
   abortEdit(err){
+    sceneTimingFailure('Editor edit aborted')
     ctx.bodyPreview=null;ctx.measurements.cancel()
     const snapshot=ctx.pending;ctx.pending=null
     if(snapshot){ctx.s=clone(snapshot.s);ctx.draw(false,false,true);ctx.panel(true);ctx.repaint()}
@@ -318,6 +324,7 @@ const ctx={
     ctx.footCloseUp=null
     ctx.gazeGoal=null
     if(newProject){
+      ctx.armSide='both'
       ctx.resumeDynamic=null
       if(ctx.assistant.enabled&&!ctx.assistant.openingProject(assistantSignal))ctx.assistant.leaveProject()
     }
@@ -358,7 +365,14 @@ const ctx={
       ctx.joint=ctx.boneEnd=null
       ctx.eyes.set('off')
       ctx.view?.dispose();ctx.guides?.dispose();ctx.stage?.dispose()
-      ctx.stage=await createStage(ctx.dom.host,ctx.runtime.root,{panOnDrag:true,safeGraphics,onGraphics})
+      ctx.stage=await createStage(ctx.dom.host,ctx.runtime.root,{panOnDrag:true,safeGraphics,onGraphics,
+        syntheticComparison:new URL(location.href).searchParams.get('syntheticComparison')==='1',
+        onReflectionStatus:status=>{
+          const badge=ctx.dom.reflections,text=reflectionStatusLabel(status)
+          if(badge.textContent!==text)badge.textContent=text
+          badge.hidden=!text
+          badge.dataset.state=status.state
+        }})
       ctx.dom.diagnostics.attach()
       ctx.dom.references.attach()
       ctx.view=cameraTools(ctx.stage,ctx.dom.host)
@@ -368,6 +382,8 @@ const ctx={
     ctx.comparing=false
     ctx.view.stop()
     ctx.clothing.attach()
+    ctx.workshop??=workshop(ctx)
+    ctx.workshop.attach()
     ctx.stage.setOptics(state.camera)
     ctx.stage.setProjection(!!state.camera?.ortho)
     if(!keep&&!restore||tab&&tab!=='Style'||sub&&sub!=='Textures')ctx.leaveTextureInspection(true)
@@ -393,6 +409,7 @@ const ctx={
     }
     ctx.guides.hover(null,false)
     ctx.draw(fit||changeEngine,false,true)
+    await ctx.workshop.ready()
     if(isLab(ctx.tab))ctx.dynamics.enter()
     ctx.dom.tabsUI();ctx.dom.library();ctx.panel(keep||restore);ctx.repaint()
     if(viewpoint){
@@ -926,7 +943,9 @@ export async function start(choice,previousEntry=history.state){
       }),
     ]).catch(()=>{})
     const workspace=choice||(requestedFile?{file:requestedFile}:previousWorkspace())
-    const record=workspace?.id?ctx.saved.find(row=>row.id===workspace.id):workspace?null:lastSavedProject(ctx.saved)
+    // A tab may restore only the project identity it carried itself. The
+    // browser-wide saved selection is a library highlight, not startup state.
+    const record=tabSavedProject(workspace,ctx.saved)
     const prev=record?.state
     let origin
     const key=params.get('source')==='creator'?'neutral':params.get('preset')||choice?.preset||preview?.key
@@ -966,7 +985,7 @@ export async function start(choice,previousEntry=history.state){
       (params.has('preset')?params.get('study'):preview?.study??draft?.study)==='face-fidelity'
     if(portraitStudy)faceFidelityStudy(state,data.root)
     const tryOn=!portraitStudy&&!footStudy&&!study&&!choice&&!requestedFile&&engine==='epic'&&
-      starter.bodies.some(body=>body.id===key)&&starter.garments.some(g=>g.id===garment)
+      starter.bodies.some(body=>body.id===key)&&starter.garments.some(g=>g.id===garment&&!g.sewn)
     if(tryOn)addGarmentPreset(state,garment)
     params.delete('garment')
     if(study)crossedHands(state)
@@ -974,13 +993,15 @@ export async function start(choice,previousEntry=history.state){
     if(workspace?.id&&!record)warning='This browser save is no longer available.'
     if(choice?.external){
       try{
-        if(choice.external.size>256e6)throw Error('Choose a file under 256 MB.')
+        if(choice.external.size>projectInputLimit(choice.external.name))throw Error('The file exceeds its supported size.')
         state=await readProject(new Uint8Array(await choice.external.arrayBuffer()),data.library)
       }catch(e){warning=e.message}
     }
     if(restoreWorkspace&&workspace?.file){
-      try{
-        const opened=await readWorkspaceProject(workspace.file,data.library)
+      const target=workspaceFileTarget(workspace,ctx.files.folderId,{allowCurrentFolder:!!requestedFile||!!choice,source:ctx.files.projectsAccess?.source})
+      if(!target)warning='Could not reopen '+workspace.file+'. Its original Projects folder is no longer selected. Choose that folder and open the project from the project menu.'
+      else try{
+        const opened=await readWorkspaceProject(target.file,data.library,target.folderId)
         state=opened.state;origin=opened.origin;origin.updated??=workspace.updated
       }catch(e){warning='Could not reopen '+workspace.file+'. '+e.message}
     }
@@ -1114,8 +1135,12 @@ export async function start(choice,previousEntry=history.state){
     if(footStudy)linkedPreset.study='footsie'
     if(portraitStudy)linkedPreset.study='face-fidelity'
     const entry=linked?{presetPreview:linkedPreset}:restoreWorkspace&&workspace&&!choice?{workspace}:null
-    const nextEntry=recovered||copy?{...entry,assistantRecovery:recover}:entry
-    history.replaceState(warning?previousEntry:nextEntry,'',location.pathname+(params.size?'?'+params:'')+location.hash)
+    const failedTabRestore=!!(warning&&!choice&&!requestedFile&&restoreWorkspace&&workspace?.file)
+    const recoveryKey=recovered||copy?recover:failedTabRestore?history.state?.assistantRecovery:undefined
+    const nextEntry=recoveryKey?{...entry,assistantRecovery:recoveryKey}:entry
+    history.replaceState(warning&&!failedTabRestore?previousEntry:nextEntry,'',location.pathname+(params.size?'?'+params:'')+location.hash)
+    if(nextEntry?.workspace)rememberTabWorkspace(nextEntry.workspace)
+    else if(!failedTabRestore&&!warning)rememberTabWorkspace(null)
     const converting=ctx.origin.migration
     if(!recovered&&!warning&&converting)await ctx.files.finishMigration()
     if(!warning&&converting&&!converting.file)notice='Save As to keep the converted copy. The original is unchanged.'
@@ -1124,7 +1149,7 @@ export async function start(choice,previousEntry=history.state){
     if(copy)ctx.files.recovery.keepCopy(recover,{...copy,name:copy.name+' recovered'})
     if(!warning&&(choice||requestedFile||converting))ctx.files.remember()
     ctx.events()
-    if(warning&&(choice||requestedFile||workspace?.draft)&&!custom)ctx.files.show(true)
+    if(warning&&(choice||requestedFile||workspace?.draft||workspace?.file)&&!custom)ctx.files.show(true)
     if(warning)ctx.notify(warning,true)
     else if(notice)ctx.notify(notice,!recovered)
     else if(presetWarning)ctx.notify(presetWarning,true)

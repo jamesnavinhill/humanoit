@@ -335,12 +335,14 @@ test('Realistic preview toggles and diffusion round-trip through MCP as typed se
   ctx.stage={figure:{}}
   const expected=call('get_preview')
   const renderStyle='realistic'
-  const settings={portrait:true,deepDiffusion:true,matteFloor:true,diffusion:35}
+  assert.equal(expected.settings.realistic.dermisSplit,false)
+  const settings={portrait:true,deepDiffusion:true,dermisSplit:true,matteFloor:true,diffusion:35}
   const result=call('set_preview',{renderStyle,settings,expected})
   assert.deepEqual(result.settings.realistic,{...expected.settings.realistic,...settings})
   assert.deepEqual(call('get_preview'),result)
   assert.throws(()=>call('set_preview',{renderStyle,settings:{portrait:1}}))
   assert.throws(()=>call('set_preview',{renderStyle,settings:{diffusion:true}}))
+  assert.throws(()=>call('set_preview',{renderStyle,settings:{dermisSplit:1}}))
   assert.throws(()=>call('set_preview',{renderStyle,expected}),/Preview changed/)
   assert.equal(ctx.undo.length,1)
 })
@@ -403,16 +405,71 @@ test('T stance control sets the base pose at full strength and keeps joint edits
   assert.throws(()=>call('set_controls',{changes:[{id:'pose.t',value:0}]}),/locked/)
 })
 
-test('face map layering appears only with a face map and clamps to its range',()=>{
+test('face map strength follows any primary channel while skin detail stays on base color or normals',()=>{
   const {ctx,call}=editor()
-  const ids=['appearance.mapFaceDetail']
-  assert.throws(()=>call('list_controls',{ids}))
-  ctx.s.attachments={mapFaceNormal:{id:'a'}}
-  assert.equal(call('list_controls',{ids}).controls[0].value,0)
-  call('set_controls',{changes:[{id:ids[0],value:60}]})
-  assert.equal(ctx.s.look.mapFaceDetail,60)
-  assert.throws(()=>call('set_controls',{changes:[{id:ids[0],value:140}]}))
+  const strength='appearance.mapFaceStrength',detail='appearance.mapFaceDetail'
+  const read=ids=>call('list_controls',{ids}).controls
+  assert.throws(()=>call('list_controls',{ids:[strength]}),/Unknown slider/)
+  assert.throws(()=>call('list_controls',{ids:[detail]}),/Unknown slider/)
+
+  for(const channel of ['Specular','Roughness']){
+    ctx.s.look.mapFaceStrength=100
+    ctx.s.attachments={['mapFace'+channel]:{id:channel}}
+    assert.deepEqual(read([strength])[0],{
+      id:strength,label:'Face map strength',group:'Face maps',unit:'%',min:0,max:100,step:1,value:100,readOnly:false
+    })
+    assert.throws(()=>call('list_controls',{ids:[detail]}),/Unknown slider/)
+    const before=structuredClone(ctx.s),undo=ctx.undo.length
+    assert.throws(()=>call('set_controls',{changes:[
+      {id:strength,value:65,expected:100},{id:detail,value:30}
+    ]}),/Unknown slider/)
+    assert.deepEqual(ctx.s,before)
+    assert.equal(ctx.undo.length,undo)
+    assert.throws(()=>call('set_controls',{changes:[{id:strength,value:65,expected:99}]}),/Slider changed/)
+    assert.throws(()=>call('set_controls',{changes:[{id:strength,value:101,expected:100}]}),/outside slider range/)
+    call('set_controls',{changes:[{id:strength,value:65,expected:100}]})
+    assert.equal(ctx.s.look.mapFaceStrength,65)
+  }
+
+  for(const channel of ['BaseColor','Normal']){
+    ctx.s.attachments={['mapFace'+channel]:{id:channel}}
+    assert.equal(read([detail])[0].value,ctx.s.look.mapFaceDetail??0)
+    call('set_controls',{changes:[{id:detail,value:60,expected:ctx.s.look.mapFaceDetail??0}]})
+    assert.equal(ctx.s.look.mapFaceDetail,60)
+  }
 })
+test('independent face chroma is discoverable while attached and cannot enable inactive overrides',()=>{
+  const {ctx,call}=editor()
+  const ids=['appearance.mapFaceChromaStrength']
+  const controls=()=>call('list_controls',{ids}).controls
+  assert.throws(controls)
+  ctx.s.attachments={mapFaceChroma:{id:'a'}}
+  Object.assign(ctx.s.look,{textureOverrides:false,mapFaceStrength:43,mapFaceDetail:74,mapFaceScatter:12})
+  const original={...ctx.s.look}
+  assert.equal(controls()[0].value,100)
+  for(const value of [0,61,100]){
+    call('set_controls',{changes:[{id:ids[0],value}]})
+    assert.equal(controls()[0].value,value)
+    assert.deepEqual(ctx.s.look,{...original,mapFaceChromaStrength:value})
+  }
+  assert.throws(()=>call('set_controls',{changes:[{id:ids[0],value:101}]}))
+  delete ctx.s.attachments.mapFaceChroma
+  assert.throws(controls)
+})
+
+test('each face map attachment exposes only the sliders that affect it',()=>{
+  const {ctx,call}=editor()
+  const listed=(...slots)=>{
+    ctx.s.attachments=Object.fromEntries(slots.map(k=>['mapFace'+k,{id:k}]))
+    return call('list_controls',{query:'mapFace'}).controls.map(c=>c.id.replace('appearance.mapFace','')).sort()
+  }
+  assert.deepEqual(listed('Roughness'),['Strength'])
+  assert.deepEqual(listed('Chroma'),['ChromaStrength'])
+  assert.deepEqual(listed('Roughness','Chroma'),['ChromaStrength','Strength'])
+  assert.deepEqual(listed('BaseColor'),['Detail','Strength'])
+  assert.deepEqual(listed('Normal'),['Detail','Scatter','Strength'])
+})
+
 test('arm pose batches keep other axes, respect locks and label manual target edits as pins',()=>{
   const {ctx,call}=editor()
   ctx.s.angles={upperarm_l:[1,2,3]}
@@ -452,4 +509,58 @@ test('adult age preserves the solved fit and follows identity locks and undo',()
   assert.throws(()=>write(20),/locked/)
   ctx.fixed=true
   assert.throws(()=>write(20),/Unknown slider/)
+})
+
+test('arm sliders keep side overrides, shared edits, undo and rig locks consistent',()=>{
+  const {ctx,call}=editor()
+  const ids=['proportion.arm','proportion.left.arm','proportion.right.arm',
+    'contour.left.forearmLength','contour.right.forearmLength','contour.right.Armdepth8']
+  const read=()=>call('list_controls',{ids}).controls.map(c=>c.value)
+  const set=(...changes)=>call('set_controls',{changes:changes.map(([id,value])=>({id,value}))})
+  set([ids[0],12])
+  assert.deepEqual(read(),[12,12,12,0,0,0])
+  set([ids[1],0],[ids[3],4],[ids[4],-3.5],[ids[5],1.25])
+  assert.equal(ctx.s.detail.proportionVersion,2)
+  assert.deepEqual(read(),[6,0,12,4,-3.5,1.25])
+  for(const batch of [[[ids[1],5],[ids[0],2]],[[ids[0],2],[ids[2],5]],[[ids[1],7],['contour.left.rise',3]]])
+    assert.throws(()=>set(...batch),CommandError)
+  assert.equal(ctx.undo.length,2)
+  set([ids[0],8],['contour.forearmLength',0])
+  assert.deepEqual(read(),[8,8,8,0,0,1.25])
+  assert.deepEqual(ctx.s.detail.proportions,{arm:8})
+  ctx.s=ctx.undo.pop()
+  assert.deepEqual(read(),[6,0,12,4,-3.5,1.25])
+  ctx.s.rig={version:1,mode:'joints'}
+  assert.throws(()=>set([ids[1],4]),/locked/)
+})
+
+test('crossing zero during a shared arm edit keeps a legacy fit on its original mapping',()=>{
+  const {ctx,call}=editor()
+  ctx.s.detail.proportions={arm:5}
+  for(const value of [0,-3])call('set_controls',{changes:[{id:'proportion.arm',value}]})
+  assert.equal(ctx.s.detail.proportionVersion,undefined)
+  assert.deepEqual(ctx.s.detail.proportions,{arm:-3})
+})
+
+test('a shared mean cannot guard an asymmetric edit or bypass the integer step',()=>{
+  const {ctx,call}=editor()
+  const [both,left,right]=['proportion.arm','proportion.left.arm','proportion.right.arm']
+  const read=()=>call('list_controls',{ids:[both,left,right]}).controls.map(c=>c.value)
+  const set=(...changes)=>call('set_controls',{changes})
+  set({id:both,value:0,expected:0})
+  set({id:left,value:10},{id:right,value:-10})
+  assert.deepEqual(read(),[0,10,-10])
+  const before=ctx.undo.length
+  assert.throws(()=>set({id:'body.age',value:70},{id:both,value:3,expected:0}),/left and right IDs/)
+  assert.throws(()=>set({id:left,value:0,expected:10},{id:right,value:0,expected:0}),/Slider changed/)
+  assert.equal(ctx.undo.length,before)
+  assert.deepEqual(read(),[0,10,-10])
+  set({id:left,value:13,expected:10},{id:right,value:0,expected:-10})
+  assert.deepEqual(read(),[6.5,13,0])
+  assert.throws(()=>set({id:both,value:6.5,expected:6.5}),/left and right IDs/)
+  assert.throws(()=>set({id:both,value:6.5}),/whole number/)
+  set({id:both,value:7})
+  assert.deepEqual(read(),[7,7,7])
+  set({id:'contour.right.forearmLength',value:3.5})
+  assert.throws(()=>set({id:'contour.forearmLength',value:0,expected:1.75}),/left and right IDs/)
 })

@@ -32,7 +32,7 @@ Everything Companion installs or downloads lives in one folder: `HUMANOIT_HOME` 
 | Folder | Contents |
 | --- | --- |
 | `Companion/<release>` | Installed releases |
-| `Tools` | Node.js downloaded by the install command when no compatible one is present |
+| `Tools` | Node.js downloaded when needed and any [Python installer archive](#if-the-python-installer-download-fails) you save here |
 | `PrivateAssets/Companion` | Character packages (`Packages`, `Imported`), saved connections (`connections.json`) and Nano Banana and Tripo job records (`hair-jobs`) |
 | `PrivateAssets/Epic`, `Speech`, `Motion`, `Models` | Local source packs and licensed models |
 | `Runtimes/safe-hair`, `Runtimes/cloth-bake`, `Runtimes/python` | Portrait hair runtime, cloth solvers and the Python that uv downloads for them |
@@ -92,6 +92,16 @@ Do not delete the data root itself. `PrivateAssets` holds your character package
 | 3D hair from a portrait | Optional SAFE-Hair setup on macOS 14+ or Windows 10+ x64. Internal noncommercial research only. Inference runs locally with Metal on supported Macs, CUDA on compatible NVIDIA PCs, or CPU. The Mac fitting pass uses the CPU. |
 | Nano Banana, Meshy and Tripo | The companion manages credentials and jobs locally. Cloud requests can send prompts or images to the selected provider and incur charges on the user's account. |
 | MCP | The local MCP client launches the bundled stdio process using the copied configuration. The assistant may use an external LLM. Review the client's data policy before sharing editor state. |
+
+### If the Python installer download fails
+
+Companion uses Astral’s uv to install a private Python for portrait hair and character conversion. If the **Downloading the Python installer** step fails, try saving the same archive through your browser.
+
+1. Use the exact GitHub download link in the error. For Windows x64 with uv 0.12.23, the file is [uv-x86_64-pc-windows-msvc.zip](https://github.com/astral-sh/uv/releases/download/0.12.23/uv-x86_64-pc-windows-msvc.zip). Keep the original filename and leave the archive packed.
+2. Create the folder shown in the error. For this version on Windows, enter `%USERPROFILE%\Humanoit` in File Explorer and create `Tools\uv-0.12.23` there. On macOS and Linux the default folder is `~/Humanoit/Tools/uv-0.12.23`. If you set `HUMANOIT_HOME`, use that folder in place of `~/Humanoit`.
+3. Copy the archive there and retry the original setup. For hair, review the terms and choose **Download** again. Companion checks the exact file size and SHA-256 before unpacking a temporary copy. If the file is incomplete or for another platform, replace it or remove it to resume automatic downloads.
+
+Only the installer download is skipped. Python, the required packages and any models still need a connection. You can delete the archive after setup. Leave your system Python and Node settings unchanged.
 
 ### Optional models and solvers
 
@@ -192,3 +202,9 @@ To repeat the browser test with a trusted extracted native package, set `HUMANOI
 ### Public release work
 
 The optional native Mac builds use ad hoc signatures. Complete [Developer ID signing and notarization](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution) and test on clean Macs before distributing those launchers. The Windows package is a portable developer build. Verify setup, CPU and CUDA execution on Windows and prepare a signed launcher before a general release. Repeat the approval and download tests on the actual HTTPS origin. Complete the [asset and license review](../LICENSES.md) before publishing.
+
+## Community extension recipes
+
+The independent [Humanoit Plugin Suite](https://github.com/grtninja/Humanoit-Plugin-Suite) catalog organizes optional external tools by workflow: garment patterns and cloth, fit validation, hair, materials, rigging, motion, and local asset management. Its manifest distinguishes documented upstream dependencies from prospective adapters and research-only references.
+
+This is a community resource, not an official plugin loader or a claim of compatibility for every entry. Verify licenses and versions before using external tools; the catalog does not distribute private character assets or model weights. Existing Humanoit and Companion setup remains unchanged.

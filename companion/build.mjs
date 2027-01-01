@@ -23,6 +23,7 @@ const read=async name=>readFile(await checkedSource(name),'utf8')
 // Do not copy the checkout recursively. A developer machine can contain
 // credentials, private character packs, exports and local Python environments.
 const sources=[
+  'src/app/i18n/companion-approval.zh-CN.json',
   'companion/main.mjs','companion/update.mjs','companion/ports.mjs','companion/native.mjs','companion/server.mjs','companion/pairing.mjs',
   'services/humanoit-home.mjs','services/character-catalog.mjs','services/character-pins.json','services/character-download.mjs','services/character-install.mjs',
   'services/character-maps/index.mjs','services/character-maps/bake.mjs','services/character-maps/recipe.json',
@@ -59,21 +60,23 @@ const entries=['companion/unpack.mjs','mcp/server.mjs','services/package-convert
   'services/character-tools/archive.mjs','services/projects.mjs']
 const kernelSources=['src/kernel/index.js','src/automation/kernel-protocol.js',...[
   'document/canonical.js','document/capabilities.js','document/index.js','document/json-schema.js','document/migrations.js','document/schema.js',
-  'providers/catalog.js','providers/gltf-provider.js','providers/gnm-provider.js','providers/alive-provider.js','providers/index.js','providers/look-provider.js','providers/manifest.js','providers/registry.js','providers/vrm-provider.js',
+  'providers/catalog.js','providers/gltf-provider.js','providers/gnm-provider.js','providers/mhr-provider.js','providers/alive-provider.js','providers/index.js','providers/look-provider.js','providers/manifest.js','providers/registry.js','providers/vrm-provider.js',
   'operations/animation.js','operations/character.js','operations/core.js','operations/delivery.js','operations/errors.js','operations/index.js','operations/registry.js',
   'assets/access.js','assets/index.js','assets/store.js',
   'jobs/cache.js','jobs/companion.js','jobs/index.js','jobs/manifest.js',
-  'standards/alive.js','standards/arkit.js','standards/bvh.js','standards/delivery.js','standards/gltf.js','standards/gltf-optimize.js','standards/gnm.js','standards/gnm-body-presets.js','standards/gnm-body-face-shape.js','standards/gnm-face-shape.js','standards/gmr-fit.js','standards/index.js','standards/liminara-rig.js','standards/openxr.js','standards/otio.js','standards/retarget.js','standards/soma.js','standards/spark.js','standards/spark-export.js','standards/utterance.js','standards/viseme-track.js','standards/visemes.js','standards/vrm.js','standards/vrm-export.js',
+  'standards/alive.js','standards/alive-mhr.js','standards/arkit.js','standards/bvh.js','standards/delivery.js','standards/gltf.js','standards/gltf-optimize.js','standards/gnm.js','standards/gnm-body-presets.js','standards/gnm-body-face-shape.js','standards/gnm-face-shape.js','standards/gmr-fit.js','standards/index.js','standards/liminara-rig.js','standards/mhr-donors-data.js','standards/openxr.js','standards/otio.js','standards/retarget.js','standards/soma.js','standards/spark.js','standards/spark-export.js','standards/utterance.js','standards/viseme-track.js','standards/visemes.js','standards/vrm.js','standards/vrm-export.js',
   'runtime/index.js','runtime/stage-adapter.js',
 ].map(name=>'src/kernel/'+name)]
 const bundledSources=new Set([...entries,'services/humanoit-home.mjs','src/platform/hairstyles.js','services/anatomy-source.mjs','companion/ports.mjs','mcp/bridge.mjs','mcp/paired-editor.mjs','mcp/discovery.mjs','src/automation/protocol.js',...kernelSources,
-  'src/clothing/shader-settings.js','src/automation/garment-maps-protocol.js','src/automation/sewing-protocol.js',
+  'src/clothing/shader-settings.js','src/clothing/shirt-settings.js','src/clothing/stored-maps.js',
+  'src/clothing/texture-budget.js','src/platform/image-header.js','src/automation/garment-maps-protocol.js','src/automation/sewing-protocol.js',
   'src/automation/garment-fit-protocol.js','src/automation/garment-capture-protocol.js',
   'src/automation/garment-import-protocol.js','src/automation/garment-bake-protocol.js',
   'src/automation/wizard-protocol.js','src/automation/groom-protocol.js','src/automation/outfit-protocol.js',
   'src/automation/face-groom-protocol.js',
   'src/automation/tool-catalog.js','src/automation/hair-guidance.js','src/automation/design-protocol.js','src/hair-studio/design/schema.js',
-  'src/studio/preview-fields.js','src/automation/controls-protocol.js','src/automation/files-protocol.js','src/rig/bone-names.js','src/automation/fit-protocol.js','src/automation/headfit-protocol.js','src/platform/project-file.js',
+  'src/studio/preview-fields.js','src/automation/controls-protocol.js','src/automation/files-protocol.js','src/rig/bone-names.js','src/automation/fit-protocol.js','src/automation/headfit-protocol.js','src/platform/project-file.js','src/studio/background-settings.js',
+  'src/accessories/contract.mjs',
   ...['dna','geometry','rig','archive'].map(name=>'services/character-body/'+name+'.mjs')])
 
 async function bundleMcp(stage){
@@ -113,6 +116,7 @@ async function bundleMcp(stage){
       notices.push(notice.replace(/^\/\/ ?/gm,''))
     }
   }
+  notices.push('Humanoit Plugin Suite · accessory project validation',(await read('src/accessories/LICENSE')).trim())
   await writeFile(join(stage,'mcp/Dependencies.txt'),notices.join('\n\n')+'\n')
 }
 

@@ -59,7 +59,10 @@ test('MCP advertises executable hair tools, offline help and an agent prompt',as
   const {tools}=await client.listTools()
   const {contents}=await client.readResource({uri:'humanoit://hair'})
   const {messages}=await client.getPrompt({name:'hair'})
-  assert.ok(tools.some(t=>t.name==='humanoit_measure_hair_guides'))
+  assert.match(messages[0].content.text,/humanoit_inspect.*Allow project files/)
+  for(const name of ['humanoit_measure_hair_guides','humanoit_design_hair','humanoit_apply_hair_design','humanoit_fit_hair_groups','humanoit_curl_hair']){
+    assert.match(tools.find(tool=>tool.name===name).description,/Allow project files.*humanoit_inspect/)
+  }
   for(const term of ['reference-hair.py','humanoit_measure_hair_guides']){
     assert.ok(contents[0].text.includes(term))
     assert.ok(messages[0].content.text.includes(term))
@@ -141,4 +144,37 @@ test('measurement follows named settled guide centers in signed portrait mm',asy
   assert.equal(tool.readOnly,true)
   assert.equal(tool.inputSchema.safeParse({groups:[]}).success,false)
   assert.ok(tool.outputSchema.safeParse({locks:[group]}).success)
+})
+
+test('a crop follows the hairline with layered ends and honours its end heights',()=>{
+  const tips=(spec,near)=>designHair({family:'crop',...spec}).recipe.locks.map(l=>l.points.at(-1)).filter(near)
+  const side=([x,,z])=>x>55&&Math.abs(z)<35,nape=([x,y,z])=>Math.abs(x)<45&&z<-30&&y<60
+  const lowest=(spec,near)=>Math.min(...tips(spec,near).map(p=>p[1]))
+  const high=lowest({ends:[20,20],backEnd:-30},side),low=lowest({ends:[-5,-5],backEnd:-30},side)
+  assert.ok(high-low>15,'side ends '+high+' '+low)
+  assert.ok(lowest({backEnd:-30},nape)-lowest({backEnd:-65},nape)>20)
+  // Long-hair heights stay valid: a crop stops at the lowest line it can follow.
+  for(const v of [-850,-200,90,850])assert.doesNotThrow(()=>authorHair(designHair({family:'crop',ends:[v,v],backEnd:v}).recipe))
+  // One shared cut line reads as a wig. Ends need several levels on each side.
+  for(const near of [side,nape]){
+    const y=tips({},near).map(p=>p[1]).sort((a,b)=>a-b)
+    assert.ok(y.at(-1)-y[0]>35,'layer range '+(y.at(-1)-y[0]))
+    assert.ok(new Set(y.map(v=>Math.round(v/8))).size>=4,'levels '+y)
+  }
+  // The lowest layer is short and lies close to the head.
+  const fade=designHair({family:'crop'}).recipe.locks.filter(l=>/ fade /.test(l.name))
+  assert.ok(fade.length>=12)
+  for(const {points} of fade){
+    const length=points.slice(1).reduce((s,p,i)=>s+Math.hypot(...p.map((v,k)=>v-points[i][k])),0)
+    assert.ok(length<40,'fade length '+length)
+  }
+})
+
+test('generated crop locks pass back through the design contract',()=>{
+  const {locks}=designHair({family:'crop'}).recipe
+  assert.ok(locks.some(l=>l.scatter>0))
+  const design={family:'crop',locks}
+  assert.ok(commands.humanoit_design_hair.inputSchema.safeParse({design}).success)
+  assert.deepEqual(designHair(design).recipe.locks.map(l=>l.scatter),locks.map(l=>l.scatter))
+  for(const scatter of [-1,41])assert.equal(designSchema.safeParse({family:'crop',locks:[{...locks[0],scatter}]}).success,false)
 })
