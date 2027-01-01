@@ -247,7 +247,11 @@ now also rotate the donor eyes).
 
 ## First Look identity + official portrait look layer (2027-01-01)
 
-Supersedes the mouth-recess / four-part notes in the v1 face section above for the current GLB.
+> **Historical (iteration 1).** The current iteration-2 shape, donor refit, eye/brow look, official
+> spectral skin and Momentum editor wiring are documented in the **Iteration 2** section at the end of
+> this file. Identity weights, refit scales, eye/lip numbers and QA counts in this section are superseded.
+>
+> Supersedes the mouth-recess / four-part notes in the v1 face section above for the iteration-1 GLB.
 
 - **Identity:** MHR native 45-dim identity blendshapes at `scripts/mhr/mhr_look.py`
   (`LOOK_IDENTITY`, body + face weights) are the single source for the donor layer, anchors and
@@ -277,3 +281,96 @@ Supersedes the mouth-recess / four-part notes in the v1 face section above for t
 - **Open:** hair/clothing deliberately not started; nose width/neck thickness, seat depth/bust
   projection; runtime identity switching; fibre-card lashes/brows; nail gloss/plate geometry;
   5-toe foot graft.
+
+---
+
+## Iteration 2 face + official Humanoit spectral skin (2027-01-01)
+
+Full handoff (locked route, file inventory, gaps, next steps):
+`handoff/2027-01-01-mhr-iteration2-spectral-skin.md`.
+
+**Locked route:** native MHR mesh/rig/skinning/rest pose stays native; official Humanoit spectral skin
+(`createSurface` / `skinMaterial` / `complexion` / `vermilion`) renders it in both the official
+Momentum editor (raw MHR) and Canon Lab (MHR + donors). SOMA-X remains retarget/control only; Handcraft
+remains hand motion; clay is fallback only if spectral setup throws. No route changes or restarts.
+
+### Shape, face and donors (`apps/body-lab`, uncommitted)
+- `scripts/mhr/mhr_look.py`: `LOOK_NAME = "first-look-2"`; retuned `LOOK_IDENTITY` (29 nonzero
+  MHR identity targets; e.g. `identity_00 -0.85`, `identity_20 -1.5`, `identity_39 1.4`). Adds
+  `LOOK_FACE` static MHR FACS lip blend (16 weights) and `face_warp()` with `NOSE_SLIM = 0.18`
+  (mouth warp knobs exist but are neutral).
+- `scripts/mhr/phase3_glb.py`: bakes `face_warp` into body base + all 117 morph targets (identity
+  deltas around `W(base)`, expression deltas around `W(look)`, residual folded into active identity
+  targets). GLB is **30,758,420 bytes**; validator **25/25 PASS** (rest 0.0004 mm, jaw 0.0042,
+  look-left 0.0004, blink 0.0005, brow-up 0.0004, tongue-out 0.0167 mm).
+- `scripts/mhr/phase3_donors.py`: evaluates identity + `LOOK_FACE` then `face_warp`; rebuilds
+  expression shape vectors at the warped rest and adds Torch `_look_rest_mod` for linear GLB parity.
+  Eye refit uses an anatomical **12.2 mm globe radius** and **+1.6 mm forward** (`EYE_LOOK_RADIUS_M`,
+  `EYE_LOOK_FORWARD_M`), scaling cornea cap/pupil with the refit; eye aperture cuts the whole zipper
+  fan. Current refit: mouth width x1.1797, +9.23 mm Y, +3.43 mm Z (seam width 47.95 mm); eye scale
+  ~0.80874 at x ±0.031364, y 1.623634/1.623583, z 0.106449/0.106544.
+- `scripts/mhr/export_mhr_face_anchors.py`: adds `mouth.curve` `[|x|mm, ymm, zmm]` every 2 mm
+  from the lip-seam strip so lip masks follow the curved seam.
+- Regenerated: `src/canon-lab/mhr-face-anchors.js`,
+  `src/kernel/standards/mhr-donors-data.js`.
+
+### Canon Lab look + spectral masks (`src/canon-lab/mhr-portrait.js`, `main.js`)
+- **Eyes:** muted gray-green/hazel iris, `eyeIris 50` (6.04 mm radius; old 96 hid sclera), small
+  pupil 22, soft ring 58; new convex-hull 5-row socket lining + pink caruncle at inner canthus
+  (`MHR_Portrait_Socket_<side>`), morph-bound to the head; donor eye/lash meshes cast no shadows.
+- **Brows:** thicker, lower, softly arched groom (`BROW_SHIFT [0, 0.0126, 0]`; gauge 66, inner 68,
+  mid 50, outer 18, head -30, start -55, tail 18), warm dark colour 0.050/0.030/0.019, plus soft
+  powder fill (`browTintVerts`) under the fibres. **Lashes:** opacity 0.74.
+- **Spectral masks in `decorateSkin`:** `features = (lip, inner, vascular flush, nail)` and
+  `lipBand = (mm inside rim, signed across-lip, exterior access)`; lip mask follows `mouth.curve`
+  (upper 9.6 mm / lower 12.6 mm centre heights, tapers u^1.70/u^1.85); continuous `lipBand`
+  neighbourhood (init -24, edge clamp -14) avoids LOD1 stair-step blocks. Flush spots: cheek (38,2)
+  .84, nose (5,-17) .61, tear trough (18,18) .40. Nail mask goes to `features.w`. Legacy clay
+  vertex tints remain only for the fallback material.
+- **Renderer:** `NoToneMapping` exposure 1.0; official `makeLight(scene)` rig replaces hand lights;
+  grid removed; intra-oral donor materials retuned for NoToneMapping (teeth 0.66/0.61/0.52, tongue
+  0.42/0.155/0.15, gum 0.30/0.09/0.10, mucosa 0.10/0.028/0.03). `window.__canon` exposes
+  `skin` and `light`.
+
+### Official spectral skin on MHR (`src/canon-lab/mhr-skin.js` + shader patches)
+- `mhrOptics()` computes curvature (1/mm; **vertices are metres, so ×0.001**) and tissue thickness
+  (32 mm flat face/torso; only `k > 0.045` thins toward `2/k`) from the identity-baked rest mesh.
+  Missing the unit conversion saturated optics and produced grey cheek/neck transmission blobs.
+- `createMhrSkin({portrait})` builds momentum body adapter, awaits `createSurface(body,{studio:true})`,
+  overwrites `features`/`lipBand` with MHR masks, sets `material.defines.MHR_SKIN=1`, replaces the
+  GLB body material with the official spectral surface, uses `realisticShading:{portrait:true}`,
+  `shade:'studio'`, and hides the studio suit. Clay fallback stays if setup throws.
+- `MHR_SKIN_LOOK`: warm tan `#b37f63` (melanin 4, blood 36, oxygen 73, flush 76, mottle 40, freckles 8,
+  texture 105, normal 185, pore scale 82, crevice 68, grain 8, lip `#784143`/`#814947`, feather 12,
+  definition 15, gloss 24; full table in `mhr-skin.js`).
+- `MHR_FACE_MAP`: `src [1.5650,1.5840,1.6236,1.6600]`, `dst [1.5350,1.5840,1.5980,1.6410]`,
+  `dz -0.019` — remaps official template face zones onto MHR landmark rows inside `material.js`,
+  `complexion.js`, `periocular.js`, `vermilion.js`; identity defaults keep Epic behavior intact.
+- `MHR_SKIN` guards remove foot/hand detail vertex attributes in `studio/fabric.js` and
+  `extremities/foot-skin.js` (skinned 117-morph MHR mesh must stay under the 16-attribute WebGL limit).
+- `vite.config.js` serves `/studio/momentum.skin` and `/studio/momentum.ao`.
+
+### Official Momentum editor proof (raw MHR)
+- Built `~/Humanoit/PrivateAssets/Epic/Addons/body/momentum.fmr` (**42,592,437 bytes**, matches pin).
+- `scripts/body/pack_mhr_optics.py` generates `momentum_editor.skin` and neutral `momentum_editor.ao`
+  (151,332 bytes each, 75,666 expanded UV vertices; k p50 0.013/mm, thickness p50 32.0 mm) under
+  `_ops/proof/mhr-v1/phase1/skin/`.
+- Editor `/editor.html` → Project → Change body engine → Momentum loads without errors; default is
+  official **Clay**, clicking **Full** shows the official spectral skin. Screenshots:
+  `_ops/proof/mhr-v1/phase1/plates/official_editor_momentum_full.png` and `..._head.png`.
+- Raw editor MHR has **no lips/eyes/brows/lashes donor layer** (closed eyelids, no lip/brow mask, one-piece
+  suit remains); it proves native MHR + official engine + spectral optics only.
+
+### Verification and open items
+- Canon Lab Playwright capture (`scripts/qa/_cap_iter.mjs`, temp): **17 plates, ERRORS 0**; plates
+  `_ops/proof/mhr-v1/phase3/plates/_inspect/i2_*.png`. Skin is warm tan with readable pores/lip
+  film/fine lines in close-ups; brows, eyes, lashes, smile, blink, brow-raise intact.
+- Kernel tests **79/79**; donor rig tests **10/11** (one stale expectation: test line 202 expects
+  `identity_20 -0.8`, actual **-1.5**; line 203 expects 0.8, actual **1.4**).
+  `scripts/qa/canon-mhr-face.mjs` is stale (same identity values + still expects `MHR_Clay_Proof` body
+  material/vertex colors); face QA and `canon-mhr.mjs` were not rerun after the spectral switch.
+- **Open:** `jaw 1.0` still shows a small stray lip-coloured blob + white chip on chin-left (tongue-out
+  smaller) — pre-existing, not fixed; full-face skin still somewhat smooth at MHR LOD1 density; teeth/tongue
+  materials are simple; temp `scripts/qa/_*.mjs` must be deleted before commit; stale ignored
+  `mhr_lab_lod1.skin` should be removed; local commits only (no push).
+

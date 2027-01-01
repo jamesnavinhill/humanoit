@@ -22,9 +22,16 @@ uniform vec4 footFinish;
 uniform vec2 toeMatte,studySkin;
 uniform float footLayer;
 uniform vec2 toeJoints[5];
+#ifndef MHR_SKIN
 varying vec4 vFootField,vFootVein;
 varying vec4 vFootStyle;
 varying vec4 vFootRelief;
+#else
+// Native MHR body: no foot/hand detail fields; keep the skin shader's foot
+// and hand passes compiling to their neutral early-outs without extra
+// vertex attributes (the skinned 117-morph mesh needs those slots).
+const vec4 vFootField=vec4(0.),vFootVein=vec4(0.),vFootStyle=vec4(0.),vFootRelief=vec4(0.);
+#endif
 float footGauss(float x){return exp(-x*x);}
 ${ankleNormalGLSL}
 ${fineContourGLSL}

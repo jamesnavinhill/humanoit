@@ -77,6 +77,7 @@ float wetMargin(vec3 p){
   return lidBand(y-line,.45)*smoothstep(20.,25.,x)*(1.-smoothstep(42.,46.,x));
 }
 vec3 lidColour(vec3 p,vec4 detail){
+  if(abs(skinFaceZ)>1.e-5)return vec3(1.);
   float x=abs(p.x)*1000.,y=p.y*1000.-1600.;
   if(x<18.||x>49.||y< -8.||y>22.||p.z<.086)return vec3(1.);
   float span=smoothstep(18.,25.,x)*(1.-smoothstep(42.,49.,x));

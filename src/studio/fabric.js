@@ -285,7 +285,7 @@ export async function createSurface(body,{studio=false}={}){
   // have different lifetimes, so each owns a separate component.
   const ao=new Float32Array(n*4)
   for(let i=0;i<n;i++)ao[4*i]=ao[4*i+1]=1
-  const [optics,res]=await Promise.all([opticsAttribute(body.engine,n),
+  const [optics,res]=await Promise.all([body.optics??opticsAttribute(body.engine,n),
     body.engine==='epic'?fetchRuntime('studio/epic.ao'):packFetch((import.meta.env?.BASE_URL||'./')+'studio/'+body.engine+'.ao')])
   if(res.ok){
     const bytes=new Uint8Array(await res.arrayBuffer())
@@ -350,12 +350,18 @@ export async function createSurface(body,{studio=false}={}){
     varying vec3 vLipBand;
     attribute vec3 optics;
     attribute vec4 shade;
+    #ifndef MHR_SKIN
     attribute vec4 footRelief;
     varying vec4 vFootRelief;
+    #endif
     centroid varying vec3 vOptics;
     attribute vec2 cut;
+    #ifndef MHR_SKIN
     attribute vec4 features,footField,footVein,footStyle;
     varying vec4 vFootField,vFootVein,vFootStyle;
+    #else
+    attribute vec4 features;
+    #endif
     varying vec4 vFeatures;
     varying vec2 vCut;
     varying vec3 vForm,vPigment;
@@ -367,7 +373,7 @@ export async function createSurface(body,{studio=false}={}){
     material.defines.HUMANOIT_TILES=1
     material.defaultAttributeValues={...material.defaultAttributeValues,tileUV:[0,0]}
   }
-  const assign='vNativeUV=uv; vTileUV=uv; vLipBand=lipBand; vOptics=optics; vFeatures=features; vCut=cut; vForm=form; vPigment=pigment; vShade=shade; vFootRelief=footRelief; vFootField=footField; vFootVein=footVein; vFootStyle=footStyle;'
+  const assign='vNativeUV=uv; vTileUV=uv; vLipBand=lipBand; vOptics=optics; vFeatures=features; vCut=cut; vForm=form; vPigment=pigment; vShade=shade;\n#ifndef MHR_SKIN\nvFootRelief=footRelief; vFootField=footField; vFootVein=footVein; vFootStyle=footStyle;\n#endif\n';
   const shadows=jewelryShadows(material)
   const keyDisk=keyDiskReceiver(material)
   material.onBeforeCompile=shader=>{

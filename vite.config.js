@@ -47,13 +47,17 @@ function mhrProofAssets(){
     '/body/mhr/mhr_body_lod1.glb':resolve(humanRoot,'_ops/proof/mhr-v1/phase1/glb/mhr_body_lod1.glb'),
     '/body/mhr/mhr_body_lod1_probe.glb':resolve(humanRoot,'_ops/proof/mhr-v1/phase1/glb/mhr_body_lod1_probe.glb'),
     '/body/mhr/mhr_face_lod1.glb':resolve(humanRoot,'_ops/proof/mhr-v1/phase3/glb/mhr_face_lod1.glb'),
+    // Authored MHR skin optics (curvature / thickness per vertex) for the
+    // official Momentum engine editor. Generated from native MHR geometry.
+    '/studio/momentum.skin':resolve(humanRoot,'_ops/proof/mhr-v1/phase1/skin/momentum_editor.skin'),
+    '/studio/momentum.ao':resolve(humanRoot,'_ops/proof/mhr-v1/phase1/skin/momentum_editor.ao'),
   }
   const serve=(req,res,next)=>{
     const path=(req.url||'').split('?')[0]
     const file=files[path]
     if(!file||!existsSync(file))return next()
     res.statusCode=200
-    res.setHeader('Content-Type','model/gltf-binary')
+    res.setHeader('Content-Type',path.endsWith('.glb')?'model/gltf-binary':'application/octet-stream')
     res.setHeader('Content-Length',String(statSync(file).size))
     res.setHeader('Cache-Control','no-store')
     createReadStream(file).pipe(res)

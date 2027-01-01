@@ -81,7 +81,7 @@ try {
   });
   report.meshes = meshes;
   report.checks.donorMeshes16 = meshes.donor.length === 16;
-  report.checks.donorMaterials = ['DonorBrow', 'DonorGum', 'DonorIris', 'DonorLash', 'DonorMucosa', 'DonorPupil', 'DonorSclera', 'DonorTeeth', 'DonorTongue'].every((m) => meshes.materials.includes(m)) && meshes.materials.includes('MHR_Clay_Proof');
+  report.checks.donorMaterials = ['DonorBrow', 'DonorGum', 'DonorIris', 'DonorLash', 'DonorMucosa', 'DonorPupil', 'DonorSclera', 'DonorTeeth', 'DonorTongue'].every((m) => meshes.materials.includes(m));
   report.checks.bodyMorphs117 = meshes.bodyTargets === 117;
   report.checks.lashMorphs = !!meshes.lashTargets && meshes.lashTargets.includes('eyesClosed_L') && meshes.lashTargets.includes('eyesLookLeft_L');
   report.checks.browMorphs = !!meshes.browTargets && meshes.browTargets.includes('innerBrowRaiser_L') && meshes.browTargets.includes('browLowerer_L');
@@ -95,13 +95,16 @@ try {
     const identity = {};
     for (let i = 0; i < 45; i++) { const w = inf[dict['identity_' + String(i).padStart(2, '0')]] || 0; if (Math.abs(w) > 1e-6) identity['identity_' + String(i).padStart(2, '0')] = +w.toFixed(3); }
     return {portrait: !!p, skinLook: p?.skinLook || null, hidden: p?.hidden || [], portraitMeshes: names.sort(), identity,
-      bodyColor: !!body?.geometry?.attributes?.color, bodyMaterial: body?.material?.name || null, bodyVertexColors: !!body?.material?.vertexColors};
+      bodyColor: !!body?.geometry?.attributes?.color, bodyMaterial: body?.material?.name || null, bodyVertexColors: !!body?.material?.vertexColors,
+      spectral: !!c.skin, mhrSkinDefine: !!body?.material?.defines?.MHR_SKIN,
+      shade: c.skin?.look?.shade || null, portraitShading: !!c.skin?.look?.realisticShading?.portrait,
+      hasFaceMap: !!c.skin?.look?.mhrFaceMap};
   });
   report.look = look;
   report.checks.lookLayerActive = look.portrait && !!look.skinLook && look.skinLook.lipVerts > 100 && look.skinLook.nailVerts > 30;
   report.checks.lookDonorsHidden = look.hidden.length === 10 && look.portraitMeshes.includes('MHR_Portrait_Eye_l_eye') && look.portraitMeshes.includes('MHR_Portrait_Eye_r_eye') && look.portraitMeshes.some((n) => n.startsWith('MHR_Portrait_Lashes_')) && look.portraitMeshes.includes('MHR_Portrait_BrowGroup');
-  report.checks.lookIdentityDefault = look.identity.identity_00 === -2 && look.identity.identity_20 === -2.1 && look.identity.identity_39 === 2.2;
-  report.checks.lookSkinVertexColors = look.bodyColor && look.bodyVertexColors && look.bodyMaterial === 'MHR_Clay_Proof';
+  report.checks.lookIdentityDefault = look.identity.identity_00 === -0.85 && look.identity.identity_20 === -1.5 && look.identity.identity_39 === 1.4;
+  report.checks.lookSpectralSkin = look.spectral && look.mhrSkinDefine && look.bodyMaterial !== 'MHR_Clay_Proof' && !look.bodyColor && look.shade === 'studio' && look.portraitShading && look.hasFaceMap;
 
   // isolate the face: no clip, no hand take, no alive, no skeleton overlay
   await page.uncheck('#cl-alive');

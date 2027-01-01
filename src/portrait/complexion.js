@@ -144,6 +144,19 @@ export const dermisGLSL=`
 uniform highp sampler2DArray dermis;
 uniform vec4 skinFinish;
 uniform vec3 cosmetics,enamelTint,vermilionTint;
+// Reference-face zone frame. Identity for the authored template; Canon Lab
+// supplies the measured MHR landmark rows and forward offset for Momentum.
+uniform vec4 skinFaceSrc,skinFaceDst;
+uniform float skinFaceZ;
+float skinFaceY(float y){
+  if(y<=skinFaceSrc.x)return skinFaceDst.x+(y-skinFaceSrc.x)*(skinFaceDst.y-skinFaceDst.x)/max(1.e-6,skinFaceSrc.y-skinFaceSrc.x);
+  if(y<=skinFaceSrc.y)return mix(skinFaceDst.x,skinFaceDst.y,(y-skinFaceSrc.x)/max(1.e-6,skinFaceSrc.y-skinFaceSrc.x));
+  if(y<=skinFaceSrc.z)return mix(skinFaceDst.y,skinFaceDst.z,(y-skinFaceSrc.y)/max(1.e-6,skinFaceSrc.z-skinFaceSrc.y));
+  if(y<=skinFaceSrc.w)return mix(skinFaceDst.z,skinFaceDst.w,(y-skinFaceSrc.z)/max(1.e-6,skinFaceSrc.w-skinFaceSrc.z));
+  return skinFaceDst.w+(y-skinFaceSrc.w)*(skinFaceDst.w-skinFaceDst.z)/max(1.e-6,skinFaceSrc.w-skinFaceSrc.z);
+}
+vec3 skinFacePoint(vec3 p){return vec3(p.x,skinFaceY(p.y),p.z+skinFaceZ);}
+float skinFaceCheekY(){return abs(skinFaceZ)>1.e-5?2.:-16.;}
 ${lipGLSL}
 varying vec4 vFeatures;
 vec4 complexionSample(vec3 p) {
@@ -175,15 +188,17 @@ vec3 complexionColor(vec3 color,vec3 p,vec4 detail,float separateAO,float lipPig
   return color;
 }
 float complexionRoughness(vec3 p,vec4 detail){
-  float central=(1.-smoothstep(.012,.038,abs(p.x)))*smoothstep(.083,.111,p.z)*smoothstep(1.545,1.585,p.y);
+  vec3 fp=skinFacePoint(p);
+  float mapped=step(1.e-5,abs(skinFaceZ));
+  float central=(1.-smoothstep(.012,.038,abs(fp.x)))*smoothstep(.083,.111,fp.z)*smoothstep(1.545,1.585,fp.y);
   float rough=.344+.389*skinFinish.y-.039*central+.032*vFeatures.z;
   rough+=skinFinish.x*(.087*(detail.g-.5)+.13*(.52-detail.r));
   float wet=1.-smoothstep(.07,.86,abs(vLipBand.y));
   float polish=.51-.236*cosmetics.y-.032*wet+.036*smoothstep(.0,.32,vLipBand.y);
   rough=mix(rough,polish,lipBorder(p)*(.68+.32*wet));
   rough=mix(rough,.431-.196*cosmetics.z,smoothstep(.12,.78,vFeatures.w));
-  vec3 duct=(vec3(abs(p.x),p.y,p.z)-vec3(.0196,1.6057,.1045))*vec3(317.,559.,455.);
-  rough=mix(rough,.235,exp(-dot(duct,duct)));
-  rough=mix(rough,.318,wetMargin(p));
+  vec3 duct=(vec3(abs(fp.x),fp.y,fp.z)-vec3(.0196,1.6057,.1045))*vec3(317.,559.,455.);
+  rough=mix(rough,.235,exp(-dot(duct,duct))*(1.-mapped));
+  rough=mix(rough,.318,wetMargin(fp)*(1.-mapped));
   return mix(rough,.86,vFeatures.y);
 }`

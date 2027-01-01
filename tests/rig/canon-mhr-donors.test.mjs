@@ -198,12 +198,12 @@ test('createMhrDonorRuntime returns null for a body-only GLB (no donor extras)',
 test('donor layer data carries the look identity and refit (eyes + mouth)', () => {
   const layer = MHR_FACE_DONOR_LAYER;
   assert.ok(layer.identity && Object.keys(layer.identity).length > 20);
-  assert.equal(layer.identity.identity_00, -2);
-  assert.equal(layer.identity.identity_20, -2.1);
-  assert.equal(layer.identity.identity_39, 2.2);
+  assert.equal(layer.identity.identity_00, -0.85);
+  assert.equal(layer.identity.identity_20, -1.5);
+  assert.equal(layer.identity.identity_39, 1.4);
   assert.ok(layer.refit?.eyes?.l_eye?.centre?.length === 3);
-  assert.ok(layer.refit.eyes.l_eye.scale > 0.9 && layer.refit.eyes.l_eye.scale <= 1.12);
-  assert.ok(layer.refit?.mouth && layer.refit.mouth.ty > 0.004 && layer.refit.mouth.sx < 0.97);
+  assert.ok(layer.refit.eyes.l_eye.scale > 0.75 && layer.refit.eyes.l_eye.scale <= 1.12);
+  assert.ok(layer.refit?.mouth && layer.refit.mouth.ty > 0.004 && layer.refit.mouth.sx > 1.1 && layer.refit.mouth.width1 > 0.047);
 });
 
 test('createMhrDonorRuntime tongueDrop pitches c_tongue0..4 with jawDrop unless tongueOut is on', () => {

@@ -24,6 +24,8 @@ import {adapterCoverageReport} from '../../src/rig/canon-mhr-adapters.js';
 import {aliveMhrTarget} from '../../src/rig/canon-alive-mhr.js';
 import {createMhrDonorRuntime} from '../../src/rig/canon-mhr-donors.js';
 import {createMhrPortrait} from './mhr-portrait.js';
+import {createMhrSkin} from './mhr-skin.js';
+import {makeLight} from '../studio/rig-light.js';
 import {ALIVE_DEFAULT_LAYERS, normalizeAliveLayers} from '../../src/kernel/standards/alive.js';
 
 const params = new URLSearchParams(location.search);
@@ -69,8 +71,8 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
+renderer.toneMapping = THREE.NoToneMapping;
+renderer.toneMappingExposure = 1.0;
 container.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
@@ -85,22 +87,8 @@ orbit.enableDamping = true;
 orbit.minDistance = 0.5;
 orbit.maxDistance = 9;
 
-scene.add(new THREE.HemisphereLight(0xa9c7ff, 0x2b2a33, 1.35));
-const key = new THREE.DirectionalLight(0xfff4e6, 2.2);
-key.position.set(3.2, 4.6, 3.4);
-key.castShadow = true;
-key.shadow.mapSize.set(2048, 2048);
-key.shadow.bias = -0.0004;
-key.shadow.normalBias = 0.025;
-key.shadow.camera.near = 0.5; key.shadow.camera.far = 12;
-key.shadow.camera.left = -2.2; key.shadow.camera.right = 2.2; key.shadow.camera.top = 2.4; key.shadow.camera.bottom = -0.4;
-scene.add(key);
-const fill = new THREE.DirectionalLight(0x9fc4ff, 0.7);
-fill.position.set(-3.5, 2.2, 1.6);
-scene.add(fill);
-const rim = new THREE.DirectionalLight(0xffd7b0, 0.8);
-rim.position.set(-1.2, 2.8, -3.2);
-scene.add(rim);
+// Official Humanoit studio light rig (same rig/levels as the editor stage).
+const light = makeLight(scene);
 
 const floor = new THREE.Mesh(
   new THREE.PlaneGeometry(14, 14),
@@ -109,9 +97,6 @@ const floor = new THREE.Mesh(
 floor.rotation.x = -Math.PI / 2;
 floor.receiveShadow = true;
 scene.add(floor);
-const grid = new THREE.GridHelper(6, 24, 0x2f3550, 0x1c2033);
-grid.position.y = 0.002;
-scene.add(grid);
 
 // ------------------------------------------------------------------ state
 const state = {
@@ -132,7 +117,7 @@ const state = {
 };
 const SAMPLE = {data: null, error: null};
 let rig = null, gltf = null, overlay = null;
-let donorRuntime = null, donorReport = null, portraitRuntime = null;
+let donorRuntime = null, donorReport = null, portraitRuntime = null, mhrSkin = null;
 let bodyTracks = [], bodyDuration = 1, bodyClipName = null;
 const tmpEuler = new THREE.Euler();
 const tmpQuat = new THREE.Quaternion();
@@ -167,6 +152,12 @@ async function loadAll() {
   if (coverage.missingNative.length) throw new Error('GLB is missing native MHR joints: ' + coverage.missingNative.join(', '));
   donorRuntime = createMhrDonorRuntime({gltf, rig});
   portraitRuntime = createMhrPortrait({gltf, rig});
+  try {
+    mhrSkin = await createMhrSkin({portrait: portraitRuntime});
+    light.setMood(mhrSkin.look.light, mhrSkin.look);
+  } catch (e) {
+    console.error('[Canon lab] official spectral skin unavailable; keeping clay proof material', e);
+  }
 
   // Body clip from the probe GLB (probe_action) or any embedded clip. Tracks
   // are sampled directly each frame (rest -> clip -> Handcraft -> alive), which
@@ -205,7 +196,7 @@ async function loadAll() {
       rig.controls.reset();
     },
     setFacePreset(name) { state.facePreset = name; refreshControls(); },
-    donorRuntime, portrait: portraitRuntime,
+    donorRuntime, portrait: portraitRuntime, skin: mhrSkin, light,
     setTongueOut(v) {
       state.tongueOut = !!v;
       // the tongueOut target is authored for the jawDrop 0.8 preset: snap the jaw so they stay paired

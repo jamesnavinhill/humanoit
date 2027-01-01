@@ -18,24 +18,31 @@ import * as T from 'three';
 import {irisEditor, globeUV, irisCentre} from '../portrait/iris.js';
 import {cornea, lids as CORNEA_LIDS, lidRims as CORNEA_RIMS} from '../portrait/cornea.js';
 import {Surface, path, smooth, random, PI, sin} from '../portrait/surface.js';
-import {createBrows, browWarp, browStyle} from '../portrait/brows.js';
+import {createBrows, browWarp, browStyle, browSection} from '../portrait/brows.js';
 import {MHR_FACE_ANCHORS} from './mhr-face-anchors.js';
 
 const EYE_LOOK = {
-  // hazel-green iris with a warm amber centre and a defined limbal ring (first-look reference)
-  eyeColor: '#6b735d', eyeInnerColor: '#9a7a4a', eyeInnerMix: 36, eyeIris: 96, eyePupil: 34,
-  eyeRing: 86, eyeVeins: 10, eyeVesselReach: 22, eyeFibres: 56, eyeCrypts: 44,
-  eyeWetness: 68, eyeIrisDepth: 58, faceFidelity: false,
+  // muted gray-green / hazel iris sized to an anatomical ~12 mm diameter (eyeIris 50 = 6.04 mm
+  // radius): soft grey-olive rim, warm amber centre, pale sclera, small pupil (reference iris
+  // mid #6e6f64, dark ring #3a352c, amber centre #8a6a48).  The old eyeIris 96 drew a 14.6 mm
+  // iris that filled the whole opening and hid the sclera.
+  eyeColor: '#666a5c', eyeInnerColor: '#876745', eyeInnerMix: 28, eyeIris: 50, eyePupil: 22,
+  eyeRing: 58, eyeVeins: 5, eyeVesselReach: 40, eyeFibres: 34, eyeFractal: 44, eyeCrypts: 26,
+  eyeFurrows: 46, eyeRelief: 48, eyeWetness: 72, eyeIrisDepth: 58, faceFidelity: false,
 };
-const BROW_LOOK = {browLength: 8, browSoftness: 18, browDensity: 100};
-// official browStyle anatomy (each value in -100..100): bolder, wider, softly arched groom
+const BROW_LOOK = {browLength: 8, browSoftness: 20, browDensity: 100};
+// official browStyle anatomy (each value in -100..100): thick, low, softly arched groom with
+// full inner heads, a gentle rise peaking around t~0.57 and a tapered tail
 const BROW_ANATOMY_SIDE = {
-  hairGauge: 52, hairSpread: 54, hairInnerWidth: 38, hairMidWidth: 44, hairOuterWidth: 26,
-  hairHead: 26, hairPeak: 36, hairApex: 8, hairBend: 6, hairFan: 12, hairTuft: 0, hairDip: 0,
-  hairStart: 0, hairEnd: 0, hairTail: 0, hairBodyY: 0, hairBrush: 0,
+  hairGauge: 66, hairSpread: 50, hairInnerWidth: 68, hairMidWidth: 50, hairOuterWidth: 18,
+  hairHead: -30, hairPeak: 14, hairApex: 0, hairBend: 0, hairFan: 6, hairTuft: 0, hairDip: 0,
+  hairStart: -55, hairEnd: -12, hairTail: 18, hairBodyY: 0, hairBrush: 8,
 };
 const BROW_ANATOMY = {left: BROW_ANATOMY_SIDE, right: BROW_ANATOMY_SIDE};
-const BROW_SHIFT = [0, 0.0252, 0];
+// vertical offset from the official reference face frame onto the MHR look rest: puts the brow
+// body centre ~17 mm above the pupil (~10 mm above the upper lid margin, target ~0.28 IPD).
+// Was +0.0252 (25 mm), which floated the brows high on the forehead above the orbital shadow.
+const BROW_SHIFT = [0, 0.0126, 0];
 const SKIP_MORPHS = new Set(['tongueOut']);
 
 // ------------------------------------------------------------------ lid curves for the cornea shader
@@ -103,9 +110,100 @@ function buildEyeGlobe(side, radius, bulge) {
   geo.computeBoundingSphere();
   return geo;
 }
-function createMhrEyes({headBone, restQuats, bones, headRestInverse}) {
+// ------------------------------------------------------------------ socket lining + caruncle
+// The native MHR almond aperture is wider than the anatomical eyeball, so the canthus corners
+// sit off the globe.  A small funnel of lid-margin / conjunctiva tissue bridges from the rim
+// loop to the globe surface: dark warm lid line at the rim, wet rose inside, a lighter pink
+// caruncle at the inner corner.  (Cutting the zipper only inside a circle used to leave a
+// closed-eye shelf in front of the globe with deep dark pockets at both corners.)
+function socketMaterial() {
+  const mat = new T.MeshStandardMaterial({vertexColors: true, roughness: 0.42, metalness: 0, side: T.DoubleSide});
+  mat.name = 'MHR_Portrait_Socket';
+  return mat;
+}
+function convexHullFront(pts) {
+  // 2D (x,y) convex hull of the rim points: a clean convex almond outline for the funnel rim
+  // (the raw rim loop zig-zags along the lid margins and made bow-tie quads at the corners)
+  const P = pts.map((p) => [p[0], p[1], p[2]]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lower = [], upper = [];
+  for (const p of P) { while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) lower.pop(); lower.push(p); }
+  for (let i = P.length - 1; i >= 0; i--) { const p = P[i]; while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) upper.pop(); upper.push(p); }
+  lower.pop(); upper.pop();
+  return lower.concat(upper);
+}
+function buildSocketLining(side, e, material, skin) {
+  const sign = side === 'l_eye' ? 1 : -1;
+  const c = new T.Vector3(e.centre[0], e.centre[1], e.centre[2]);
+  const R = e.radius * 1.002;
+  const loop = convexHullFront(e.upper.concat(e.lower));
+  const n = loop.length, ROWS = 5;
+  const pos = new Float32Array(n * ROWS * 3), col = new Float32Array(n * ROWS * 3), idx = [];
+  const bindings = new Float32Array(n * ROWS * 6);
+  let innerI = 0, bestX = Infinity;
+  const dist = [0];
+  for (let i = 0; i < n; i++) {
+    const p = loop[i];
+    if (Math.abs(p[0]) < bestX) { bestX = Math.abs(p[0]); innerI = i; }
+    if (i > 0) { const q = loop[i - 1]; dist.push(dist[i - 1] + Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2])); }
+  }
+  const totalLen = dist[n - 1] + Math.hypot(loop[0][0] - loop[n - 1][0], loop[0][1] - loop[n - 1][1], loop[0][2] - loop[n - 1][2]);
+  const rowCol = [[0.26, 0.135, 0.105], [0.33, 0.142, 0.118], [0.36, 0.148, 0.126], [0.27, 0.098, 0.088], [0.16, 0.052, 0.050]];
+  const carCol = [[0.40, 0.19, 0.165], [0.50, 0.235, 0.205], [0.55, 0.27, 0.235], [0.46, 0.20, 0.18], [0.29, 0.105, 0.095]];
+  for (let i = 0; i < n; i++) {
+    const p = loop[i];
+    const sid = skin ? nearestSkinVertex(skin, p[0], p[1], p[2], 0.006) : -1;
+    const vx = p[0] - c.x, vy = p[1] - c.y, vz = p[2] - c.z;
+    const rp = Math.hypot(vx, vy, vz), dxy = Math.hypot(vx, vy);
+    // Target on the globe: along the lids, a wall straight back (-Z) to the globe surface at
+    // the same x,y (edge-on from the front, no pink shelf over the iris); at the canthus
+    // corners (outside the globe silhouette) a radial funnel into the corner pocket.
+    let tx, ty, tz;
+    if (dxy < e.radius * 0.955) {
+      tx = vx; ty = vy; tz = Math.sqrt(Math.max(0, R * R - vx * vx - vy * vy));
+    } else {
+      const k = R / Math.max(rp, 1e-9); tx = vx * k; ty = vy * k; tz = vz * k;
+    }
+    const k0 = 1 - 0.0002 / Math.max(rp, 1e-9);
+    const ax = vx * k0, ay = vy * k0, az = vz * k0;
+    const dIn = Math.min(Math.abs(dist[i] - dist[innerI]), totalLen - Math.abs(dist[i] - dist[innerI]));
+    const rc = i === innerI ? 1 : Math.exp(-((dIn / 0.0045) ** 2));
+    for (let r = 0; r < ROWS; r++) {
+      const u = r / (ROWS - 1), tt = u * u * (3 - 2 * u);
+      const o = 3 * (i * ROWS + r);
+      pos[o] = c.x + ax + (tx - ax) * tt;
+      pos[o + 1] = c.y + ay + (ty - ay) * tt;
+      pos[o + 2] = c.z + az + (tz - az) * tt;
+      const a = rowCol[r], b = carCol[r];
+      col[o] = a[0] + (b[0] - a[0]) * rc; col[o + 1] = a[1] + (b[1] - a[1]) * rc; col[o + 2] = a[2] + (b[2] - a[2]) * rc;
+      const bi = 6 * (i * ROWS + r);
+      if (sid >= 0) { bindings[bi] = sid; bindings[bi + 1] = sid; bindings[bi + 2] = sid; bindings[bi + 3] = 1; }
+      else { bindings[bi] = bindings[bi + 1] = bindings[bi + 2] = -1; }
+    }
+  }
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    for (let r = 0; r < ROWS - 1; r++) {
+      const a = i * ROWS + r, b = j * ROWS + r, c2 = i * ROWS + r + 1, d = j * ROWS + r + 1;
+      if (sign > 0) idx.push(a, c2, b, b, c2, d); else idx.push(a, b, c2, b, d, c2);
+    }
+  }
+  const geo = new T.BufferGeometry();
+  geo.setAttribute('position', new T.BufferAttribute(pos, 3));
+  geo.setAttribute('color', new T.BufferAttribute(col, 3));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  const mesh = new T.Mesh(geo, material);
+  mesh.name = 'MHR_Portrait_Socket_' + side;
+  mesh.frustumCulled = false;
+  mesh.castShadow = false;
+  mesh.receiveShadow = false;
+  return {mesh, base: Float32Array.from(pos), bindings};
+}
+function createMhrEyes({headBone, restQuats, bones, headRestInverse, headMatrixInverse, skin}) {
   const data = {anchor: buildLidAnchor()};
   const eyes = {};
+  const sockMat = socketMaterial();
   for (const side of ['l_eye', 'r_eye']) {
     const e = MHR_FACE_ANCHORS.eyes[side];
     const sign = side === 'l_eye' ? 1 : -1;
@@ -117,12 +215,18 @@ function createMhrEyes({headBone, restQuats, bones, headRestInverse}) {
     const mesh = new T.Mesh(geo, material);
     mesh.name = 'MHR_Portrait_Eye_' + side;
     mesh.frustumCulled = false;
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
     const pivot = new T.Group();
     pivot.name = 'MHR_Portrait_EyePivot_' + side;
     pivot.position.copy(headBone.worldToLocal(centre.clone()));
     pivot.add(mesh);
     headBone.add(pivot);
-    eyes[side] = {pivot, mesh, material, update, bone: bones[side], restQuatInverse: restQuats[side].clone().invert(), headRestInverse};
+    // socket funnel is fixed to the head (does not rotate with gaze) but follows the lid morphs
+    const lining = buildSocketLining(side, e, sockMat, skin);
+    headBone.add(lining.mesh);
+    headMatrixInverse.decompose(lining.mesh.position, lining.mesh.quaternion, lining.mesh.scale);
+    eyes[side] = {pivot, mesh, material, update, lining, bone: bones[side], restQuatInverse: restQuats[side].clone().invert(), headRestInverse};
   }
   return eyes;
 }
@@ -202,7 +306,7 @@ function nearestSkinVertex(src, x, y, z, maxD = 0.006) {
 function lashMaterial() {
   const mat = new T.MeshStandardMaterial({color: 0x2f1b16, roughness: 0.77, vertexColors: true, side: T.DoubleSide, transparent: true, depthWrite: false});
   mat.name = 'Lashes';
-  mat.opacity = 0.83;
+  mat.opacity = 0.74;
   mat.forceSinglePass = true;
   mat.onBeforeCompile = (shader) => {
     shader.vertexShader = 'varying vec2 vStrand;\n' + shader.vertexShader.replace('#include <begin_vertex>',
@@ -294,6 +398,8 @@ function buildOfficialLashes(side, src) {
   const mesh = new T.Mesh(geo, lashMaterial());
   mesh.name = 'MHR_Portrait_Lashes_' + side;
   mesh.frustumCulled = false;
+  mesh.castShadow = false;
+  mesh.receiveShadow = false;
   return {mesh, base: Float32Array.from(out.verts), bindings: out.bind};
 }
 
@@ -386,7 +492,8 @@ function buildOfficialBrows(src) {
   warp(pos.array, null);
   pos.needsUpdate = true;
   obj.geometry.computeBoundingSphere();
-  mat.color.setRGB(0.030, 0.019, 0.013);
+  mat.color.setRGB(0.050, 0.030, 0.019);   // warm dark brown (reference lit brow ~ #4b3729)
+  obj.castShadow = false;
   // the last bind() call inside browWarp is our projector; re-bind the same dst to read its bindings
   // (browWarp calls bind(dst) once; recreate the projection from the final base positions instead)
   const base = Float32Array.from(pos.array);
@@ -431,6 +538,19 @@ const NAIL_BEDS = {
 };
 const NAIL_REF = {thumb: [31, 9.5], index: [26, 7.8], middle: [26, 7.8], ring: [24, 7.4], pinky: [25, 6.6]};
 
+function buildBrowTintSamples() {
+  const style = browStyle(BROW_LOOK, 0.5, BROW_ANATOMY);
+  const out = [];
+  for (const sgn of [-1, 1]) {
+    for (let k = 0; k <= 64; k++) {
+      const t = k / 64, sec = browSection(t, sgn, style);
+      out.push([sgn * sec.x, sec.y + BROW_SHIFT[1] * 1000, sec.radius]);
+    }
+  }
+  return out;
+}
+const browTintSamples = buildBrowTintSamples();
+
 function decorateSkin(gltf, rig, skin, anchors) {
   const body = skin.body, geo = body.geometry, pos = geo.attributes.position;
   const si = geo.attributes.skinIndex, sw = geo.attributes.skinWeight;
@@ -439,34 +559,104 @@ function decorateSkin(gltf, rig, skin, anchors) {
   const W = skin.world;
   const n = pos.count;
   const col = new Float32Array(n * 3).fill(1);
-  // ---- lip vermilion mask (official featureMasks lip formula, mapped to the MHR lip seam)
+  // Official spectral-skin masks: features = (lip, inner occlusion, vascular flush, nail),
+  // lipBand = (mm inside the outer lip rim, signed across-lip coordinate, exterior access).
+  const features = new Float32Array(n * 4);
+  const lipBand = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) lipBand[3 * i] = -24;
+  // ---- lip vermilion mask: follows the exported MHR lip seam curve (anchors.mouth.curve:
+  // [|x|mm, ymm, zmm]); the seam curves ~12 mm back from centre to corner, so a fixed z
+  // anchor would miss the outer lip.  Vermilion heights/taper are fitted to the MHR lip
+  // silhouette (upper ~9.6 mm, lower ~12.6 mm at centre, tapering to the seam corners).
   const m = anchors.mouth;
-  const shiftY = m.seamYmm - 1600 + 63.4;   // MHR mm (y rel 1.6) -> reference face mm
-  const shiftZ = m.seamZmm - 124.1;
+  const lipCurve = (m.curve && m.curve.length > 1) ? m.curve : [[0, m.seamYmm, m.seamZmm], [25, m.seamYmm, m.seamZmm - 12]];
+  function seamAt(xAbs) {
+    if (xAbs <= lipCurve[0][0]) return lipCurve[0];
+    const last = lipCurve[lipCurve.length - 1];
+    if (xAbs >= last[0]) return last;
+    for (let k = 0; k < lipCurve.length - 1; k++) {
+      const p0 = lipCurve[k], p1 = lipCurve[k + 1];
+      if (xAbs >= p0[0] && xAbs <= p1[0]) {
+        const f = (xAbs - p0[0]) / Math.max(p1[0] - p0[0], 1e-6);
+        return [xAbs, p0[1] + (p1[1] - p0[1]) * f, p0[2] + (p1[2] - p0[2]) * f];
+      }
+    }
+    return last;
+  }
+  const LIP_HALF = m.width / 2;            // mm: half seam width
+  const LIP_HUP = 9.6, LIP_HLO = 12.6;     // centre vermilion heights above / below the seam (mm)
+  const LIP_PUP = 1.70, LIP_PLO = 1.85;    // taper exponents toward the corners
   let lipVerts = 0;
   for (let i = 0; i < n; i++) {
-    const x = Math.abs(W[3 * i]) * 1000, y0 = W[3 * i + 1] * 1000 - 1600, z0 = W[3 * i + 2] * 1000;
-    if (x > 30 || z0 < 95) continue;
-    // hard gate around the actual lip seam (mm from the MHR seam): outer vermilion only
-    const yRel = y0 - (m.seamYmm - 1600);
-    const zRel = z0 - m.seamZmm;
-    if (yRel < -8.5 || yRel > 9.8 || zRel < 0.2 || zRel > 12.5) continue;
-    const y = y0 - shiftY, z = z0 - shiftZ;
-    if (y >= -45 || y <= -84 || z <= 90) continue;
-    const top = contourY(LIP_UPPER, x), bottom = contourY(LIP_LOWER, x);
-    const edge = Math.min(top - y, y - bottom);
-    const envelope = smooth(26.8, 23.8, x);
-    const lip = smooth(-1.12, 0.78, edge) * envelope;
-    if (lip <= 0.002) continue;
-    const line = -63.39 - 0.037 * x + 0.22 * Math.sin(0.26 * x);
-    const seal = bell((y - line) / 1.65);
-    const deep = smooth(124.1 - 0.019 * x * x, 119 - 0.021 * x * x, z);
-    const inner = lip * Math.max(deep, seal);
-    // rosy vermilion; the wet inner lip darkens slightly
-    col[3 * i] *= 1.0 - 0.04 * lip - 0.10 * inner;
-    col[3 * i + 1] *= 1.0 - 0.30 * lip - 0.22 * inner;
-    col[3 * i + 2] *= 1.0 - 0.27 * lip - 0.24 * inner;
-    lipVerts++;
+    const x = Math.abs(W[3 * i]) * 1000, Y = W[3 * i + 1] * 1000, Z = W[3 * i + 2] * 1000;
+    // Generous continuous neighbourhood: LOD1 triangles are 3-5 mm wide, so the
+    // lip contract fields must stay continuous across every rim triangle. A -24
+    // cliff on boundary vertices would interpolate into rectangular colour steps.
+    if (x > LIP_HALF + 9 || Z < 105) continue;
+    const seam = seamAt(Math.min(x, LIP_HALF + 4));
+    const yRel = Y - seam[1], zRel = Z - seam[2];
+    const u = Math.min(1, x / LIP_HALF);
+    const hUp = LIP_HUP * (1 - Math.pow(u, LIP_PUP));
+    const hLo = LIP_HLO * (1 - Math.pow(u, LIP_PLO));
+    const edge = Math.min(hUp - yRel, yRel + hLo);
+    if (x > LIP_HALF + 8 || yRel > hUp + 10 || yRel < -hLo - 10 || zRel < -11 || zRel > 13) continue;
+    const corner = smooth(LIP_HALF + 3.2, LIP_HALF - 2.2, x);
+    const access = smooth(seam[2] - 6.5, seam[2] + 3.5, Z) * corner;
+    const span = yRel > 0 ? hUp : hLo;
+    lipBand[3 * i] = Math.max(edge, -14);
+    lipBand[3 * i + 1] = Math.max(-2, Math.min(2, yRel / Math.max(1.3, span)));
+    lipBand[3 * i + 2] = access;
+    const lip = smooth(-1.12, 0.78, edge) * smooth(LIP_HALF + 2.4, LIP_HALF - 1.6, x);
+    const inner = lip * Math.max(smooth(seam[2] + 0.5, seam[2] - 5.5, Z), bell(yRel / 1.4));
+    features[4 * i] = lip;
+    features[4 * i + 1] = inner;
+    if (lip > 0.002) {
+      // Legacy clay fallback tint (the official spectral material uses lipBand/features).
+      const upper = smooth(-0.6, 1.6, yRel);
+      const seal = bell(yRel / 1.35);
+      const R = 0.94 + 0.02 * (1 - upper);
+      const G = 0.64 + 0.04 * (1 - upper);
+      const B = 0.90 + 0.08 * (1 - upper);
+      col[3 * i]     *= 1 + (R - 1) * lip - 0.10 * seal * lip;
+      col[3 * i + 1] *= 1 + (G - 1) * lip - 0.24 * seal * lip;
+      col[3 * i + 2] *= 1 + (B - 1) * lip - 0.14 * seal * lip;
+      lipVerts++;
+    }
+  }
+  // ---- vascular flush zones remapped to the MHR midface: cheekbones, nose, tear trough.
+  // (Official template y = 1600 sits between the MHR nose tip ~1584 and cheek ~1602.)
+  const flushSpot = (x, y, cx, cy, w, h) => Math.exp(-(((x - cx) / w) ** 2) - (((y - cy) / h) ** 2));
+  for (let i = 0; i < n; i++) {
+    const X = Math.abs(W[3 * i]) * 1000, Y = W[3 * i + 1] * 1000, Z = W[3 * i + 2] * 1000;
+    if (Z < 45) continue;
+    const yy = Y - 1600;
+    const cheek = flushSpot(X, yy, 38, 2, 24, 19);
+    const nose = flushSpot(X, yy, 5, -17, 16, 13);
+    const tear = flushSpot(X, yy, 18, 18, 3.2, 3.2);
+    features[4 * i + 2] = Math.min(1, 0.84 * cheek + 0.61 * nose + 0.40 * tear);
+  }
+  // ---- soft brow shading (powder fill) under the fibre groom, from the same official brow spine
+  let browTintVerts = 0;
+  if (browTintSamples) {
+    for (let i = 0; i < n; i++) {
+      const X = W[3 * i] * 1000, Y = W[3 * i + 1] * 1000 - 1600, Z = W[3 * i + 2] * 1000;
+      if (Math.abs(X) > 62 || Y < 24 || Y > 52 || Z < 70) continue;
+      const sgn = X >= 0 ? 1 : -1;
+      let best = 1e9, br = 3;
+      for (let k = 0; k < browTintSamples.length; k++) {
+        const s = browTintSamples[k];
+        if (s[0] * sgn < -4) continue;
+        const dx = X - s[0], dy = Y - s[1], d2 = dx * dx + dy * dy;
+        if (d2 < best) { best = d2; br = s[2]; }
+      }
+      const d = Math.sqrt(best) / Math.max(br, 0.6);
+      const shade = Math.exp(-d * d * 1.25);
+      if (shade < 0.02) continue;
+      col[3 * i] *= 1 - 0.30 * shade;
+      col[3 * i + 1] *= 1 - 0.43 * shade;
+      col[3 * i + 2] *= 1 - 0.50 * shade;
+      browTintVerts++;
+    }
   }
   // ---- nails (official createNailMask formula on the MHR distal phalanx frames; dorsal = -local y)
   let nailVerts = 0;
@@ -518,6 +708,7 @@ function decorateSkin(gltf, rig, skin, anchors) {
         col[3 * i] = col[3 * i] * (1 - 0.05 * mask) + 0.07 * free * mask;
         col[3 * i + 1] = col[3 * i + 1] * (1 - 0.16 * mask) + 0.14 * free * mask;
         col[3 * i + 2] = col[3 * i + 2] * (1 - 0.15 * mask) + 0.14 * free * mask;
+        features[4 * i + 3] = Math.max(features[4 * i + 3], mask);
         nailVerts++;
       }
     }
@@ -531,20 +722,23 @@ function decorateSkin(gltf, rig, skin, anchors) {
       if (!mat || !mat.isMeshStandardMaterial) continue;
       switch (mat.name) {
         case 'MHR_Clay_Proof':
-          mat.color.setRGB(0.58, 0.40, 0.285); mat.roughness = 0.50; mat.vertexColors = true; mat.needsUpdate = true; break;
+          // warm golden-tan skin (reference cheek ~ #b9805c in studio light; the old
+          // 0.58/0.40/0.285 linear rendered pale pink-beige)
+          mat.color.setRGB(0.50, 0.265, 0.135); mat.roughness = 0.50; mat.vertexColors = true; mat.needsUpdate = true; break;
+        // NoToneMapping (official editor pipeline): keep intra-oral materials below clipping.
         case 'DonorTeeth':
-          mat.color.setRGB(0.90, 0.87, 0.80); mat.roughness = 0.26; mat.emissive.setRGB(0.035, 0.033, 0.028); mat.needsUpdate = true; break;
+          mat.color.setRGB(0.66, 0.61, 0.52); mat.roughness = 0.30; mat.emissive.setRGB(0.010, 0.009, 0.007); mat.needsUpdate = true; break;
         case 'DonorGum':
-          mat.color.setRGB(0.48, 0.17, 0.18); mat.roughness = 0.5; mat.emissive.setRGB(0.018, 0.005, 0.005); mat.needsUpdate = true; break;
+          mat.color.setRGB(0.30, 0.09, 0.10); mat.roughness = 0.55; mat.emissive.setRGB(0.006, 0.002, 0.002); mat.needsUpdate = true; break;
         case 'DonorTongue':
-          mat.color.setRGB(0.68, 0.32, 0.30); mat.roughness = 0.42; mat.emissive.setRGB(0.03, 0.011, 0.009); mat.needsUpdate = true; break;
+          mat.color.setRGB(0.42, 0.155, 0.15); mat.roughness = 0.48; mat.emissive.setRGB(0.009, 0.0035, 0.0035); mat.needsUpdate = true; break;
         case 'DonorMucosa':
-          mat.color.setRGB(0.20, 0.055, 0.055); mat.roughness = 0.72; mat.emissive.setRGB(0.018, 0.005, 0.005); mat.needsUpdate = true; break;
+          mat.color.setRGB(0.10, 0.028, 0.03); mat.roughness = 0.75; mat.emissive.setRGB(0.004, 0.0012, 0.0012); mat.needsUpdate = true; break;
         default: break;
       }
     }
   });
-  return {lipVerts, nailVerts, nailMask: null};
+  return {lipVerts, nailVerts, browTintVerts, nailMask: null, features, lipBand, world: W, count: n};
 }
 
 // ------------------------------------------------------------------ runtime
@@ -569,7 +763,7 @@ export function createMhrPortrait({gltf, rig, anchors = MHR_FACE_ANCHORS}) {
   const headMatrixInverse = new T.Matrix4().copy(headBone.matrixWorld).invert();
   const skin = createSkinSource(gltf);
   const skinLook = skin ? decorateSkin(gltf, rig, skin, anchors) : null;
-  const eyes = createMhrEyes({headBone, restQuats, bones, headRestInverse});
+  const eyes = createMhrEyes({headBone, restQuats, bones, headRestInverse, headMatrixInverse, skin});
 
   function attachWorldGeometry(obj) {
     headBone.add(obj);
@@ -616,7 +810,16 @@ export function createMhrPortrait({gltf, rig, anchors = MHR_FACE_ANCHORS}) {
         arr.set(work.subarray(0, brows.base.length));
         brows.obj.geometry.attributes.position.needsUpdate = true;
       }
+      for (const side of ['l_eye', 'r_eye']) {
+        const lin = eyes[side].lining;
+        if (!lin) continue;
+        const geoL = lin.mesh.geometry, arr = geoL.attributes.position.array;
+        applyMorphs(skin, lin.base, lin.bindings, work.subarray(0, lin.base.length), face);
+        arr.set(work.subarray(0, lin.base.length));
+        geoL.attributes.position.needsUpdate = true;
+        geoL.computeVertexNormals();
+      }
     }
   }
-  return {update, eyes, hidden, lashes, brows, skinLook};
+  return {update, eyes, hidden, lashes, brows, skinLook, skin};
 }

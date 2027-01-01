@@ -36,7 +36,10 @@ export function skinMaterial(complexion){
   const lut=diffusionMap(),color=new T.Color()
   const map=complexion.uniforms.dermis.value
   let stamp,patchesLoaded=false
-  const uniforms={...identityUniforms(),skinDiffusion:{value:lut}}
+  const uniforms={...identityUniforms(),skinDiffusion:{value:lut},
+    skinFaceSrc:{value:new T.Vector4(1.535,1.584,1.598,1.641)},
+    skinFaceDst:{value:new T.Vector4(1.535,1.584,1.598,1.641)},
+    skinFaceZ:{value:0}}
   for(const key of ['Photo','Coverage','Surface','Gain','Spread','Back','Oil','Light','Relief','Pattern','Region','Specks','Patches']){
     uniforms['skin'+key]={value:new T.Vector4()}
   }
@@ -44,6 +47,10 @@ export function skinMaterial(complexion){
     const s=readSkin(look)
     const identity=look.faceFidelity===true
     updateIdentity(uniforms,s,identity)
+    const fm=look.mhrFaceMap
+    uniforms.skinFaceSrc.value.fromArray(fm?.src??[1.535,1.584,1.598,1.641])
+    uniforms.skinFaceDst.value.fromArray(fm?.dst??[1.535,1.584,1.598,1.641])
+    uniforms.skinFaceZ.value=fm?.dz??0
     if(!patchesLoaded&&(identity||s.skinPatchTone||s.skinPatchFlush)){
       map.image.data.set(bodyPatchMap(),8*mapSize*mapSize)
       patchesLoaded=true
@@ -102,17 +109,18 @@ struct SkinSample {
  float oil; float sweat; float rough; float height; vec2 fold; vec2 variation;
 };
 SkinSample sampleSkin(vec3 p,vec3 base){
-  vec2 q=vec2(abs(p.x),p.y-1.6)*1000.;
+  vec3 fp=skinFacePoint(p);
+  vec2 q=vec2(abs(fp.x),fp.y-1.6)*1000.;
   float zone=skinMask();
   float face=smoothstep(1.455,1.52,p.y);
-  float front=smoothstep(.054,.094,p.z)*face;
+  float front=smoothstep(.054,.094,fp.z)*face;
   float eyes=front*patchAt(q,vec2(32.,-2.),vec2(19.,7.));
   float center=front*min(1.,patchAt(q,vec2(0.,-18.),vec2(16.,29.))
                           +patchAt(q,vec2(0.,30.),vec2(45.,24.)));
   float shoulder=patchAt(vec2(abs(p.x),p.y),vec2(.178,1.36),vec2(.106,.08));
   float sun=clamp(shoulder+front*(.25+.7*center+.8*vFeatures.z),0.,1.);
   float region=(.68+.32*face)*(1.-.6*eyes)*(.79+.18*center+.21*vFeatures.z);
-  float cheek=front*patchAt(q,vec2(39.,-16.),vec2(25.,18.));
+  float cheek=front*patchAt(q,vec2(39.,skinFaceCheekY()),vec2(25.,18.));
   float nose=front*patchAt(q,vec2(0.,-16.),vec2(15.,25.));
   float pores=skinSurface.z*(nose+cheek);
   region*=1.+pores;

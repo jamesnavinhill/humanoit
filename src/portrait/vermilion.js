@@ -74,11 +74,14 @@ float lipBorder(vec3 p){
   float lower=1.-smoothstep(-.4,.35,vLipBand.y);
   // Edge width is an art control, not an anatomical constant. The centre
   // of the bow can stay legible while the outer third dissolves into skin.
-  float width=.94-.33*lipResponse.y+lipFinish.z*(6.15-2.55*lower+1.12*side);
+  // Canon Lab's MHR face has no captured vermilion map, so the mapped frame
+  // uses a tighter base edge and a shorter feather ramp.
+  float mapped=step(1.e-5,abs(skinFaceZ));
+  float width=mix(.94,.26,mapped)-.33*lipResponse.y+lipFinish.z*mix(6.15-2.55*lower+1.12*side,1.75-.7*lower+.35*side,mapped);
   // At high softness let the bow diffuse further without washing out the lower rim.
-  width+=smoothstep(.78,1.,lipFinish.z)*mix(1.55,-.32,lower)*(1.-.5*side);
+  width+=(1.-mapped)*smoothstep(.78,1.,lipFinish.z)*mix(1.55,-.32,lower)*(1.-.5*side);
   float limit=lipFinish.w*side*(1.24+1.45*lower);
-  float d=vLipBand.x-limit+lipFinish.z*(.26+.87*lower)*(1.-side);
+  float d=vLipBand.x-limit+lipFinish.z*mix(.26+.87*lower,.06+.18*lower,mapped)*(1.-side);
   if(lipFilm.x>.5&&lipControls.y<.5&&abs(d)<12.){
     // Preserve the peaks, leaving a soft edge near the commissures.
     float u=p.x*1000.;

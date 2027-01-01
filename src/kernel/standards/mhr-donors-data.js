@@ -4,7 +4,7 @@ export const MHR_FACE_DONOR_LAYER = Object.freeze({
  "schema": "mhr-face-donors/1",
  "lod": 1,
  "glb": "body/mhr/mhr_face_lod1.glb",
- "glbBytes": 30758116,
+ "glbBytes": 30758420,
  "source": "MHR v1.2.2 native body (Apache-2.0) + GNM v4 donor eyes/teeth+gums/tongue/mouth_sock (Apache-2.0, google/gnm-v4) + PR #150-style ribbon lashes/brows (Humanoit MIT)",
  "units": "metres; Y-up; +Z front; character left = +X; MHR A-pose rest",
  "calibration": {
@@ -112,60 +112,65 @@ export const MHR_FACE_DONOR_LAYER = Object.freeze({
   }
  },
  "identity": {
-  "identity_00": -2.0,
-  "identity_01": 2.8,
+  "identity_00": -0.85,
+  "identity_01": 2.6,
   "identity_02": 1.8,
-  "identity_03": 0.8,
-  "identity_04": -1.6,
+  "identity_03": 2.0,
+  "identity_04": -0.4,
+  "identity_05": 0.8,
   "identity_06": 1.0,
-  "identity_09": -1.2,
+  "identity_09": -0.8,
   "identity_10": 0.6,
   "identity_12": 0.6,
   "identity_13": 0.6,
-  "identity_14": 0.6,
-  "identity_20": -2.1,
-  "identity_21": 0.9,
+  "identity_14": 1.2,
+  "identity_17": 1.0,
+  "identity_20": -1.5,
+  "identity_21": 0.4,
   "identity_22": -1.8,
-  "identity_25": -1.5,
-  "identity_26": -0.8,
-  "identity_27": 1.2,
-  "identity_28": -0.6,
-  "identity_30": 1.2,
-  "identity_33": -0.6,
-  "identity_34": 1.0,
-  "identity_35": 1.0,
-  "identity_36": 0.8,
-  "identity_37": -1.2,
-  "identity_39": 2.2
+  "identity_24": 0.0,
+  "identity_25": -1.1,
+  "identity_26": 0.6,
+  "identity_27": 0.9,
+  "identity_28": -0.2,
+  "identity_29": 0.4,
+  "identity_30": 0.4,
+  "identity_33": -0.8,
+  "identity_34": 1.2,
+  "identity_35": 1.4,
+  "identity_36": 1.6,
+  "identity_37": 0.4,
+  "identity_38": -0.8,
+  "identity_39": 1.4
  },
  "refit": {
   "mouth": {
-   "sx": 0.9471295388354439,
-   "ty": 0.00928863525390633,
-   "tz": 0.0029099369049072066,
+   "sx": 1.1796710942990563,
+   "ty": 0.009231491088867338,
+   "tz": 0.0034348630905151334,
    "seamY0": 1.557707748413086,
    "seamZ0": 0.13598777294158937,
-   "seamY1": 1.5669963836669922,
-   "seamZ1": 0.13889770984649658,
+   "seamY1": 1.5669392395019532,
+   "seamZ1": 0.1394226360321045,
    "width0": 0.04064832210540772,
-   "width1": 0.03849922657012939
+   "width1": 0.04795165061950684
   },
   "eyes": {
    "l_eye": {
     "centre": [
-     0.03094404222944599,
-     1.62326085199223,
-     0.10455497255334986
+     0.03136386706164011,
+     1.6236344572564294,
+     0.10644850397119658
     ],
-    "scale": 0.9824560823496169
+    "scale": 0.8087433931245286
    },
    "r_eye": {
     "centre": [
-     -0.030941707920117106,
-     1.6232074246164407,
-     0.1046489622803835
+     -0.0313631298023852,
+     1.6235830176472152,
+     0.10654368707987479
     ],
-    "scale": 0.9820836626032232
+    "scale": 0.8087472803755087
    }
   }
  },
@@ -253,7 +258,7 @@ export const MHR_FACE_DONOR_LAYER = Object.freeze({
   "eye_r_sclera": {
    "material": "DonorSclera",
    "verts": 335,
-   "faces": 635,
+   "faces": 636,
    "joints": [
     "r_eye"
    ],
