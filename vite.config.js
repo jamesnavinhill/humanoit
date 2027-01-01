@@ -38,14 +38,15 @@ self.addEventListener('activate',event=>event.waitUntil((async()=>{
   for(const client of await self.clients.matchAll({type:'window'}))client.navigate(client.url)
 })()))`
 // Canon Lab proof assets: the native MHR GLB exports live in the git-ignored
-// proof folder (_ops/proof/mhr-v1/phase1/glb). Serve them in dev/preview without
-// copying 29 MB into the repo; a production build can fall back to
-// public/body/mhr/mhr_body_lod1_probe.glb if one is copied there.
+// proof folders (_ops/proof/mhr-v1/phase1/glb and phase3/glb). Serve them in dev/preview
+// without copying 30 MB into the repo; a production build can fall back to a
+// public/body/mhr copy if one is placed there.
 function mhrProofAssets(){
   const humanRoot=resolve(fileURLToPath(new URL('.',import.meta.url)),'../..')
   const files={
     '/body/mhr/mhr_body_lod1.glb':resolve(humanRoot,'_ops/proof/mhr-v1/phase1/glb/mhr_body_lod1.glb'),
     '/body/mhr/mhr_body_lod1_probe.glb':resolve(humanRoot,'_ops/proof/mhr-v1/phase1/glb/mhr_body_lod1_probe.glb'),
+    '/body/mhr/mhr_face_lod1.glb':resolve(humanRoot,'_ops/proof/mhr-v1/phase3/glb/mhr_face_lod1.glb'),
   }
   const serve=(req,res,next)=>{
     const path=(req.url||'').split('?')[0]

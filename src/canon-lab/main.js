@@ -2,8 +2,9 @@
 // alive layers (all 8) + Handcraft native hand take.
 //
 // Open http://127.0.0.1:5848/canon-lab.html (dev server). The native MHR GLB
-// exports are served from _ops/proof/mhr-v1/phase1/glb by the Vite
-// humanoit-mhr-proof-assets middleware; a public/body/mhr copy also works.
+// exports are served from _ops/proof/mhr-v1/phase1/glb and _ops/proof/mhr-v1/phase3/glb
+// by the Vite humanoit-mhr-proof-assets middleware; a public/body/mhr copy also works.
+// Default GLB: mhr_face_lod1.glb = native MHR body + GNM face donor layer (Phase 3).
 //
 // Controls:
 //   - Skeleton overlay: native 127 MHR joints coloured by Canon v2 group
@@ -11,6 +12,9 @@
 //   - Handcraft take: public/body/mhr/handcraft_sample.json (Line, both hands, 16 tracks/side)
 //   - Alive: all 8 layers mapped onto MHR blendshapes + spine/neck/head joints
 //   - Face presets: MHR 72 native blendshapes via Canon face controls
+//   - Donor layer (mhr_face_lod1.glb): eyes/teeth/tongue/mouth lining + lashes/brows skinned
+//     to native joints; the donor runtime drives c_jaw (calibrated jaw blendshape transform),
+//     l_eye/r_eye (fitted eyesLook* gaze) and the tongue "tongueOut" target
 
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
@@ -18,10 +22,11 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {createCanonMhrRig, CANON_MHR_GROUPS, CANON_FACE_CONTROLS, canonMhrStats, vrmCoverage} from '../../src/rig/canon-mhr.js';
 import {adapterCoverageReport} from '../../src/rig/canon-mhr-adapters.js';
 import {aliveMhrTarget} from '../../src/rig/canon-alive-mhr.js';
+import {createMhrDonorRuntime} from '../../src/rig/canon-mhr-donors.js';
 import {ALIVE_DEFAULT_LAYERS, normalizeAliveLayers} from '../../src/kernel/standards/alive.js';
 
 const params = new URLSearchParams(location.search);
-const GLB_URL = params.get('glb') || './body/mhr/mhr_body_lod1_probe.glb';
+const GLB_URL = params.get('glb') || './body/mhr/mhr_face_lod1.glb';
 const SAMPLE_URL = params.get('handcraft') || './body/mhr/handcraft_sample.json';
 
 // ------------------------------------------------------------------ DOM shell
@@ -121,10 +126,12 @@ const state = {
   aliveLayers: normalizeAliveLayers({}),
   facePreset: 'neutral',
   jaw: 0,
+  tongueOut: false,
   skeleton: true,
 };
 const SAMPLE = {data: null, error: null};
 let rig = null, gltf = null, overlay = null;
+let donorRuntime = null, donorReport = null;
 let bodyTracks = [], bodyDuration = 1, bodyClipName = null;
 const tmpEuler = new THREE.Euler();
 const tmpQuat = new THREE.Quaternion();
@@ -145,7 +152,8 @@ async function loadAll() {
       for (const m of mats) {
         if (!m) continue;
         if (m.isMeshStandardMaterial) {
-          m.roughness = Math.max(0.55, m.roughness ?? 0.7);
+          // donor materials (eyes, teeth, tongue, mucosa, lashes, brows) keep their authored gloss
+          if (!(m.name || '').startsWith('Donor')) m.roughness = Math.max(0.55, m.roughness ?? 0.7);
           m.metalness = 0;
         }
       }
@@ -154,6 +162,7 @@ async function loadAll() {
   rig = createCanonMhrRig({root});
   const coverage = rig.coverage();
   if (coverage.missingNative.length) throw new Error('GLB is missing native MHR joints: ' + coverage.missingNative.join(', '));
+  donorRuntime = createMhrDonorRuntime({gltf, rig});
 
   // Body clip from the probe GLB (probe_action) or any embedded clip. Tracks
   // are sampled directly each frame (rest -> clip -> Handcraft -> alive), which
@@ -192,8 +201,17 @@ async function loadAll() {
       rig.controls.reset();
     },
     setFacePreset(name) { state.facePreset = name; refreshControls(); },
+    donorRuntime,
+    setTongueOut(v) {
+      state.tongueOut = !!v;
+      // the tongueOut target is authored for the jawDrop 0.8 preset: snap the jaw so they stay paired
+      if (state.tongueOut) state.jaw = donorRuntime?.tongueOutPreset?.jawDrop ?? 0.8;
+      refreshControls();
+    },
+    setJaw(v) { state.jaw = Math.max(0, Math.min(1, Number(v) || 0)); refreshControls(); },
+    donorState() { return {report: donorReport, summary: donorRuntime ? donorRuntime.summary() : null, tongueOut: state.tongueOut, jaw: state.jaw}; },
     stats() {
-      return {coverage, groups: Object.fromEntries(Object.entries(CANON_MHR_GROUPS).map(([k, v]) => [k, v.length])), canon: canonMhrStats(), vrm: vrmCoverage(), adapters: adapterCoverageReport(), sample: SAMPLE.data ? {take: SAMPLE.data.take, frames: SAMPLE.data.frames, duration: SAMPLE.data.duration} : null};
+      return {coverage, groups: Object.fromEntries(Object.entries(CANON_MHR_GROUPS).map(([k, v]) => [k, v.length])), canon: canonMhrStats(), vrm: vrmCoverage(), adapters: adapterCoverageReport(), sample: SAMPLE.data ? {take: SAMPLE.data.take, frames: SAMPLE.data.frames, duration: SAMPLE.data.duration} : null, donors: donorRuntime ? donorRuntime.summary() : null};
     },
   };
   state.ready = true;
@@ -324,6 +342,8 @@ function evaluateFrame(dt) {
     aliveTarget = null;
   }
   rig.face.set(face);
+  // donor layer coupling: c_jaw (jaw blendshapes), l_eye/r_eye (gaze blendshapes), tongueOut target
+  if (donorRuntime) donorReport = donorRuntime.apply(face, {tongueOut: state.tongueOut ? 1 : 0});
   gltf.scene.updateMatrixWorld(true);
 }
 
@@ -381,9 +401,10 @@ function buildUI() {
     '<div class="cl-sep"></div>' +
     '<div class="cl-row"><label>Face preset</label><select id="cl-face">' + faceOptions + '</select></div>' +
     '<div class="cl-row"><label>Jaw open</label><input id="cl-jaw" type="range" min="0" max="1" step="0.01" value="0"></div>' +
+    (donorRuntime ? '<div class="cl-row"><label>Tongue out (jaw ' + (donorRuntime.tongueOutPreset?.jawDrop ?? 0.8) + ')</label><input id="cl-tongue" type="checkbox"></div>' : '') +
     '<div class="cl-hint" id="cl-hint"></div>';
   container.appendChild(panel);
-  document.getElementById('cl-sub').textContent = 'MHR v1.2.2 · A-pose · +X left · metres · ' + GLB_URL.split('/').pop();
+  document.getElementById('cl-sub').textContent = 'MHR v1.2.2 · A-pose · +X left · metres · ' + GLB_URL.split('/').pop() + (donorRuntime ? ' · donors ' + Object.keys(donorRuntime.parts).length : ' · body only (no donor layer)');
   const takeSel = document.getElementById('cl-take');
   takeSel.innerHTML = SAMPLE.data ? '<option value="off">off</option><option value="Line">Line · both hands</option>' : '<option value="off">off (sample not loaded)</option>';
   takeSel.value = SAMPLE.data ? state.handTake : 'off';
@@ -394,6 +415,7 @@ function buildUI() {
     play: document.getElementById('cl-play'), speed: document.getElementById('cl-speed'), alive: document.getElementById('cl-alive'),
     all: document.getElementById('cl-all'), seed: document.getElementById('cl-seed'), layers: document.querySelector('.cl-layers'),
     face: document.getElementById('cl-face'), jaw: document.getElementById('cl-jaw'), readout: null, hint: document.getElementById('cl-hint'),
+    tongue: document.getElementById('cl-tongue'),
   };
   uiRefs = refs;
   refs.hint.textContent = SAMPLE.error ? 'Handcraft sample: ' + SAMPLE.error : ('Handcraft ' + SAMPLE.data?.take + ' · ' + SAMPLE.data?.frames + ' frames · ' + SAMPLE.data?.fps + ' fps · 16 tracks/side');
@@ -412,6 +434,13 @@ function buildUI() {
   });
   refs.face.addEventListener('change', () => { state.facePreset = refs.face.value; });
   refs.jaw.addEventListener('input', () => { state.jaw = Number(refs.jaw.value); });
+  refs.tongue?.addEventListener('change', () => {
+    state.tongueOut = refs.tongue.checked;
+    if (state.tongueOut) {
+      state.jaw = donorRuntime?.tongueOutPreset?.jawDrop ?? 0.8;
+      refs.jaw.value = String(state.jaw);
+    }
+  });
 
   const readout = document.createElement('div');
   readout.className = 'cl-readout';
@@ -432,6 +461,7 @@ function refreshControls() {
   r.take.value = state.handTake;
   r.face.value = state.facePreset;
   r.jaw.value = String(state.jaw);
+  if (r.tongue) r.tongue.checked = !!state.tongueOut;
   for (const input of r.layers.querySelectorAll('input[data-layer]')) {
     input.checked = !!state.aliveLayers[input.dataset.layer]?.enabled;
   }
@@ -446,7 +476,8 @@ function updateReadout() {
   const layers = f ? Object.entries(f.layers).filter(([, v]) => v).map(([k]) => k).join(', ') || '—' : 'off';
   const faceCount = f ? Object.values(f.face).filter((v) => v > 0.001).length : 0;
   const joints = f ? Object.keys(f.joints).length : 0;
-  uiRefs.readout.textContent = 't ' + state.time.toFixed(2) + 's · take ' + state.handTake + ' · body clip ' + (state.bodyClip ? 'on' : 'off') + ' · alive ' + (state.aliveEnabled ? 'on' : 'off') + ' · active layers: ' + layers + ' · blendshapes ' + faceCount + ' · alive joints ' + joints;
+  const donorTxt = donorReport ? (' · jaw ' + donorReport.jawDeg.toFixed(1) + '° · gaze ' + donorReport.gazeDeg.l_eye.toFixed(1) + '/' + donorReport.gazeDeg.r_eye.toFixed(1) + '°' + (donorReport.tongueOut > 0 ? ' · tongueOut ' + donorReport.tongueOut : '')) : '';
+  uiRefs.readout.textContent = 't ' + state.time.toFixed(2) + 's · take ' + state.handTake + ' · body clip ' + (state.bodyClip ? 'on' : 'off') + ' · alive ' + (state.aliveEnabled ? 'on' : 'off') + ' · active layers: ' + layers + ' · blendshapes ' + faceCount + ' · alive joints ' + joints + donorTxt;
 }
 
 // ------------------------------------------------------------------ boot + loop

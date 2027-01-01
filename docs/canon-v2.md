@@ -180,13 +180,66 @@ eye-joint frame (scale 1.03975, midpoint translation; donor eye centre 0.006 cm 
 | lower teeth+gums | 934 teeth + 702 gum | `c_jaw` | calibrated rigid `c_jaw` transform per jaw blendshape (`jawDrop` 15.84 deg about +X, `jawSidewaysLeft/Right` ~2.3 deg, `jawThrust` 1.23 deg) — the `jawDrop` blendshape vs `c_jaw` joint resolution |
 | tongue | 933 / 1,824 | `c_tongue0..4` FK chain + jaw share 1.0 root -> 0.8 tip; rest pitch +6 deg cumulative, 1-2 mm down/back so the lower incisors show in front when the jaw opens | tongue joints pose directly (no MHR pose channels); tongue-out adds a tip-weighted forward translation, width taper and base-flange tuck (no lip crossing) |
 | mouth lining bag | 406 / 752 | GNM `mouth_sock`, mucosa material; narrowed and pushed 16 mm back behind the native lips/teeth; floor blended to the calibrated `c_jaw` transform (y smoothstep) | jaw blendshape rigid transform |
-| brows L/R | 100 ribbon strands per brow | native MHR brow ridge; each hair copies its root skin vertex's 72 face-blendshape deltas | brow raise/lower blends follow the native skin |
+| brows L/R | 132 ribbon strands per brow (0.34 mm -> 0.07 mm, 4 steps) | native MHR brow ridge; each hair copies its root skin vertex's 72 face-blendshape deltas | brow raise/lower blends follow the native skin |
 | lashes L/R | 52 ribbon strands, 564 v / 460 tris each | lid-margin root (rim vertex or edge midpoint) | each strand copies its root's 72 face-blendshape deltas, so it follows blink / lid raise / squint |
 
 Proof plates and numbers: `_ops/proof/mhr-v1/phase3/phase3_summary.md`,
 `_ops/proof/mhr-v1/phase3/calibration.json`, `_ops/proof/mhr-v1/phase3/layer/`,
 `_ops/proof/mhr-v1/visual/phase3_face_probe/`.  Not attached in this slice:
 fingernails/toenails (GNM/PR #150 plates need MHR fingertip fit), 5-toe foot graft
-(gated).  Brows are procedural ribbon hairs (100 strands per brow) on the native MHR
+(gated).  Brows are procedural ribbon hairs (132 strands per brow) on the native MHR
 brow ridge, not GNM hair fibres; lashes are 52 ribbon strands per eye — both are clay-proof
 level, a look-slice pass can upgrade them to fibre cards.
+
+## Donor GLB, runtime and kernel provider (Phase 3 wiring)
+
+**Export** (body-lab `scripts/mhr/phase3_glb.py` -> `_ops/proof/mhr-v1/phase3/glb/mhr_face_lod1.glb`,
+30.7 MB): the Phase 1 native MHR GLB (127 joints, 117 morphs, `probe_action` clip) plus the
+Phase 3 donor layer, with a numpy LBS validator (`mhr_face_lod1_report.json`, **25/25 checks**):
+
+- **Body edits:** eye-zipper faces removed (88; skin primitive 36,750 faces); the 36 lip-seam
+  faces are a second primitive with the `DonorMucosa` material and the 38 strip verts are
+  recessed 2.8 cm in the rest POSITION (mouth pocket); the body skin's 1,693
+  `c_jaw`-weighted verts move to `c_head` (c_jaw is the donor-jaw handle in the GLB; native
+  jaw motion is blendshape-driven, so rotating c_jaw for the donors does not double-move the
+  body).
+- **16 donor nodes** (skin 0, same 127 native joints, materials `Donor*`): eyes
+  (sclera/iris/pupil -> `l_eye`/`r_eye`), upper teeth+gums -> `c_head`, lower teeth+gums ->
+  `c_jaw`, `mouth_sock` -> `c_jaw`/`c_head` by `sock_jaw_w`, tongue -> `c_tongue0..4`
+  arc-length weights (rest = default placement; morph target `tongueOut` authored for the
+  `jawDrop` 0.8 preset: `inv_jaw(plate) - rest` so `jaw(rest + delta)` equals the native
+  plate), lashes/brows -> `c_head` + morph targets for the face blends that affect them
+  (`lash_l` 18, `lash_r` 17, `brow_l`/`brow_r` 20 targets; names = native face blendshapes).
+- **`asset.extras.mhrDonors`:** calibration (jaw rigid transforms per jaw blendshape,
+  eyesLook* rotvecs per eye), tongue defaults + tongueOut preset, part table, licences.
+- **Parity vs the Python builder (max abs, LBS read back from the GLB):** rest 0.0005 mm,
+  jawDrop 1.0 0.0042 mm (body, arches, sock, lashes, brows), eyesLookLeft 0.0005 mm, blink
+  0.0004 mm, browRaise 0.0005 mm, tongue-out (jawDrop 0.8 + tongueOut) 0.024 mm.  The tongue
+  at jawDrop 1.0 without the morph differs by design by 4.0 mm (GLB inherits the full c_jaw
+  rotation; the native builder blends 1.0 -> 0.8).
+
+**Runtime** (`src/rig/canon-mhr-donors.js`): pure quaternion math + `createMhrDonorRuntime`
+(no three import).  `apply(face, {tongueOut})` rotates `c_jaw` by the summed calibrated
+rigid transform (`jawDrop` 15.844 deg), rotates `l_eye`/`r_eye` by the fitted `eyesLook*`
+rotvecs in the `c_head` frame, and sets the tongue mesh `tongueOut` target; lash/brow morph
+targets ride `rig.face.set()` because their names are native blendshapes.  Canon Lab
+(`src/canon-lab/main.js`) now loads `mhr_face_lod1.glb` by default (Vite middleware route
+`/body/mhr/mhr_face_lod1.glb`), exposes a "Tongue out (jaw 0.8)" toggle (paired with
+jaw = 0.8), shows jaw/gaze/tongueOut in the readout, and leaves authored gloss on `Donor*`
+materials.
+
+**Kernel provider** (`src/kernel/providers/mhr-provider.js`): new capability `face.donors`
+and op `donorLayer()` returning the 16-part table (material, verts, faces, joints, targets,
+attach, motion), jaw blendshape order, gaze tables, tongueOut preset, licences and GLB check
+counts.  Data lives in `src/kernel/standards/mhr-donors-data.js` (generated from the GLB
+extras by `scripts/mhr/gen_canon_mhr_donor_data.py`; kernel modules may only import inside
+`src/kernel`).  Loss notes updated for the donor GLB.
+
+**Browser QA** (`scripts/qa/canon-mhr-face.mjs`): `_ops/proof/mhr-v1/phase3/plates/*_web.png`
++ `reports/canon_face_qa.json` — 17/17 checks, 0 errors / 0 console errors: 16 donor meshes,
+9 donor materials, 117 body morphs, lash/brow/tongue morph dictionaries, jaw 15.84 deg at
+jawDrop 1.0, tongue-out preset (jaw 12.68 deg + tongueOut 1), lookLeft 7.05/4.32 deg,
+lookUp 18.10/17.85 deg (`*0.85` lab preset scale), blinkL drives lash_l `eyesClosed_L`,
+browRaise drives `innerBrowRaiser_L`, surprise couples jaw 7.41 deg.  The earlier Canon Lab QA
+(`scripts/qa/canon-mhr.mjs`, 12 checks) still passes on the donor GLB (alive saccade/lookAt
+now also rotate the donor eyes).

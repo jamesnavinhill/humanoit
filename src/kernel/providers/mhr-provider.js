@@ -4,6 +4,7 @@
 // kept by the native Momentum/FMR runtime; the interchange GLB is LBS + morphs.
 import {defineProvider} from './manifest.js'
 import {aliveMhrTarget, MHR_FACE_EXPRESSIONS} from '../standards/alive-mhr.js'
+import {MHR_FACE_DONOR_LAYER} from '../standards/mhr-donors-data.js'
 
 // Canon v2 adapter coverage (src/rig/canon-mhr-adapters.js). Every required
 // external bone is mapped or explicitly listed as unsupported.
@@ -31,11 +32,12 @@ export const mhrProvider = defineProvider({
   outputs: ['mesh', 'rig', 'morph-targets', 'morph-weights', 'pose-correctives'],
   capabilities: [
     'body.mhr', 'body.parametric', 'body.correctives', 'rig.mhr', 'rig.canon', 'rig.adapters',
-    'face.expressions', 'face.gaze', 'alive.mhr', 'motion.handcraft',
+    'face.expressions', 'face.gaze', 'face.donors', 'alive.mhr', 'motion.handcraft',
   ],
   lossNotes: [
     'Pose correctives live in the native Momentum/FMR runtime (127 joints, 45 identity + 72 face morphs, 3000 corrective blendshapes); interchange GLB keeps skeleton, skinning, weights and 117 morphs but drops pose correctives (measured delta mean 0.18-0.28 cm, max 3.3 cm).',
-    'MHR has no eyeball/teeth/tongue geometry and no tongue blendshape; GNM/PR #150 donors attach to the native rig (eyes r_eye/l_eye, teeth c_jaw/c_teeth, tongue c_tongue0..4).',
+    'MHR has no eyeball/teeth/tongue geometry; the Phase 3 donor GLB (mhr_face_lod1.glb, 30.7 MB) attaches GNM v4 eyes/teeth+gums/tongue/mouth_sock and ribbon lashes/brows skinned to the native rig (eyes l/r_eye, teeth c_head/c_jaw, tongue c_tongue0..4) with face-blend morph targets on lashes/brows; calibration in asset.extras.mhrDonors.',
+    'Donor GLB notes: the body skin c_jaw weights (1,693 verts) move to c_head so the donor jaw handle does not double-move the body; the tongue inherits the full c_jaw rotation (max 4.0 mm vs the builder blend at jawDrop 1.0); the tongueOut morph target is authored for the jawDrop 0.8 preset.',
     'No toes at any LOD: the 5-toe foot is a gated PR #150 donor (10 toe extension bones in MHR_EXTENSIONS.toes).',
     'Alive blink/gaze/micro-expression map to the 72 native blendshapes; breath/sway/idle/speech map to spine/clavicle/neck/head joints.',
   ],
@@ -51,6 +53,18 @@ export const mhrProvider = defineProvider({
   },
   aliveTarget(document, time) {
     return aliveMhrTarget(document, time)
+  },
+  // Phase 3 face donor layer (skinned donor GLB): part table, calibration, tongueOut preset, licences.
+  donorLayer() {
+    return {
+      schema: MHR_FACE_DONOR_LAYER.schema, lod: MHR_FACE_DONOR_LAYER.lod, glb: MHR_FACE_DONOR_LAYER.glb,
+      glbBytes: MHR_FACE_DONOR_LAYER.glbBytes, glbChecks: {...MHR_FACE_DONOR_LAYER.glbChecks},
+      parts: Object.fromEntries(Object.entries(MHR_FACE_DONOR_LAYER.parts).map(([name, p]) => [name, {...p, joints: [...p.joints], targets: [...p.targets]}])),
+      jawBlendshapes: [...MHR_FACE_DONOR_LAYER.calibration.jawOrder],
+      gaze: Object.fromEntries(Object.entries(MHR_FACE_DONOR_LAYER.calibration.gaze).map(([side, t]) => [side, Object.keys(t)])),
+      tongueOut: {...MHR_FACE_DONOR_LAYER.tongue.tongueOut},
+      licences: {...MHR_FACE_DONOR_LAYER.licences},
+    }
   },
   // Native 72-blendshape weights: document expression weights + optional alive overlay.
   resolveFace(document, {aliveTime = null} = {}) {
